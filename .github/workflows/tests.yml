@@ -1,0 +1,26 @@
+# Prüft IRONLOG bei jedem Hochladen (Push) und jedem Pull Request automatisch.
+# 1) Logik-Tests ohne Browser (node --test) – Training, Timer, Backup, Ernährung, Körper, Import
+# 2) Konsistenz: gleiche Build-Kennung in index.html und sw.js, Inline-Skript syntaktisch gültig
+name: Tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  logik:
+    name: Logik-Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tests ausführen
+        run: npm test

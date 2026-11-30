@@ -27,7 +27,8 @@ function session(date, { rest = false, id = `s-${date}` } = {}) {
   });
 }
 function setSessions(list) {
-  app.S.sessions = list.filter(Boolean);
+  // Die App hält S.sessions immer neueste zuerst (sortSessions) – Tests bilden das nach
+  app.S.sessions = list.filter(Boolean).sort((a, b) => b.date.localeCompare(a.date) || b.timestamp - a.timestamp);
   app.Idx.touch();
 }
 
@@ -523,5 +524,78 @@ describe('Skip & Krank', () => {
       }
     };
     assert.equal(app.parseBackup(JSON.stringify(b)).data.sessions[0].skipKind, 'skip');
+  });
+});
+
+describe('Sicherheit & Robustheit', () => {
+  test('HTML-Vorlagen maskieren Eingaben (Schutz vor eingeschleustem HTML, z. B. aus Open Food Facts)', () => {
+    const name = '<img src=x onerror=alert(1)>"&\'';
+    const out = String(app.html`<b title="${name}">${name}</b>`);
+    assert.equal(out.includes('<img'), false);
+    assert.match(out, /&lt;img src=x onerror=alert\(1\)&gt;&quot;&amp;&#39;|&lt;img src=x onerror=alert\(1\)&gt;&quot;&amp;&#x27;/);
+    assert.equal(String(app.html`${app.raw('<i>ok</i>')}`), '<i>ok</i>');           // nur ausdrücklich erlaubtes HTML
+    assert.equal(String(app.html`${['<a>', '<b>']}`).includes('<a>'), false);         // auch in Listen
+  });
+  test('kaputte gespeicherte Daten führen nicht zum Absturz', () => {
+    assert.equal(app.normNutriEntry(null), null);
+    assert.equal(app.normNutriEntry('Text'), null);
+    assert.equal(app.normFood({ id: 'x' }), null);                                     // ohne Namen
+    same(app.normGoalList('kaputt'), []);
+    same(app.normWeightList({ a: 1 }), []);
+    assert.equal(app.normSession({ id: 's', date: TODAY, entries: 'kaputt' }).entries.length, 0);
+    const f = app.normFood({ id: 'f', name: 'X', per100: { kcal: 'abc', protein: -5 }, portions: [{ label: '', grams: 30 }, { label: 'Scoop', grams: 'x' }] });
+    same(f.per100, { kcal: 0, carbs: 0, protein: 0, fat: 0, fiber: 0 });
+    assert.equal(f.portions.length, 0);
+  });
+  test('Service Worker ist gültiges JavaScript', async () => {
+    const { readFileSync } = await import('node:fs');
+    const vm = await import('node:vm');
+    const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+    assert.doesNotThrow(() => new vm.Script(sw, { filename: 'sw.js' }));
+  });
+  test('index.html ist vollständig (der Service Worker cacht nur komplette Seiten)', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    assert.ok(html.trimEnd().endsWith('</html>'));
+    assert.equal((html.match(/<script>/g) || []).length, 1);
+  });
+});
+
+describe('Training: Zusammenfassung und Vorwerte', () => {
+  beforeEach(() => {
+    app.S.machines = [{ id: 'm1', exerciseId: 'ex1', name: 'Langhantel', unit: 'kg' }];
+    app.S.exercises = [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }];
+    setSessions([
+      app.normSession({ id: 'a', date: '2026-11-20', splitName: 'Push', entries: [{ exerciseId: 'ex1', machineId: 'm1', sets: [
+        { weight: 40, reps: 10, type: 'warmup', completed: true }, { weight: 80, reps: 8, completed: true }, { weight: 80, reps: 6, completed: true }] }] }),
+      app.normSession({ id: 'b', date: '2026-11-27', splitName: 'Push', entries: [{ exerciseId: 'ex1', machineId: 'm1', sets: [
+        { weight: 82.5, reps: 8, completed: true }] }] })
+    ]);
+  });
+  test('Aufwärmsätze zählen nicht als Arbeitssätze', () => {
+    const sum = app.sessionSummary(app.S.sessions.find((x) => x.id === 'a'));
+    assert.equal(sum.sets, 2);
+    assert.equal(sum.volumeKg, 80 * 8 + 80 * 6);
+  });
+  test('Vorwerte: letzte Einheit bis zum Datum, eigene Einheit beim Bearbeiten ausgenommen', () => {
+    const last = app.lastPerformance('ex1', 'm1', TODAY);
+    assert.equal(last.date, '2026-11-27');
+    const before = app.lastPerformance('ex1', 'm1', '2026-11-25');
+    assert.equal(before.date, '2026-11-20');
+    const excl = app.lastPerformance('ex1', 'm1', TODAY, 'b');
+    assert.equal(excl.date, '2026-11-20');
+  });
+});
+
+describe('Ernährung: Suche', () => {
+  test('Suche ignoriert Groß-/Kleinschreibung und Umlaute, Barcode-Teil findet Produkt', () => {
+    app.Nutri.foods = [
+      app.normFood({ id: 'a', name: 'Skyr Natur', brand: 'Arla', barcode: '4001234567890', per100: { kcal: 63 } }),
+      app.normFood({ id: 'b', name: 'Müsli Crunchy', per100: { kcal: 420 } }),
+      app.normFood({ id: 'c', name: 'Proteinshake', kind: 'recipe', per100: { kcal: 80 } })
+    ];
+    same(app.searchFoods('musli').map((f) => f.id), ['b']);
+    same(app.searchFoods('ARLA skyr').map((f) => f.id), ['a']);
+    same(app.searchFoods('34567').map((f) => f.id), ['a']);
+    assert.equal(app.searchFoods('').length, 3);
   });
 });
