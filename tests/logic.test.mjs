@@ -320,3 +320,70 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     assert.equal(app.linSlope([{ x: 1, y: 1 }, { x: 1, y: 2 }]), null);
   });
 });
+
+describe('Körper-Check-ins: Umfänge und Veränderung zum letzten Mal', () => {
+  const list = () => app.normWeightList([
+    { id: 'c1', date: '2026-11-02', kg: 82.4, m: { waist: 86, chest_r: 104, chest_t: 107, arm_r: 37.5 }, createdAt: 1 },
+    { id: 'c2', date: '2026-11-16', m: { waist: 85.2, armL_r: 37.8, armR_r: 38.1 }, createdAt: 2 },      // nur Maße
+    { id: 'c3', date: '2026-11-23', kg: 81.6, createdAt: 3 },                                            // nur Gewicht
+    { id: 'c4', date: TODAY, kg: 81.6, m: { waist: 85.2, chest_r: 104.6, neck: 39 }, note: 'morgens nüchtern', createdAt: 4 }
+  ]);
+
+  test('alle Felder optional, aber mindestens ein Wert; Unbekanntes und Unplausibles fällt heraus', () => {
+    assert.equal(app.normWeight({ date: TODAY }), null);
+    assert.equal(app.normWeight({ date: TODAY, m: { waist: 5 } }), null);
+    const c = app.normWeight({ date: TODAY, m: { waist: '84,3', foto: 'data:image/png;base64,AAAA', neck_t: 40 } });
+    same(c.m, { waist: 84.3 });
+    assert.equal(c.kg, undefined);
+    assert.equal('foto' in c, false);
+  });
+  test('Fotos werden nie übernommen (auch nicht aus einem Backup)', () => {
+    const c = app.normWeight({ date: TODAY, kg: 80, photo: 'data:image/jpeg;base64,/9j/', photos: ['x'] });
+    same(Object.keys(c).sort(), ['createdAt', 'date', 'id', 'kg']);
+  });
+  test('Feldschlüssel: Hals/Taille/Hüfte einfach, Paare entspannt/angespannt, Arme/Beine optional L/R', () => {
+    const keys = app.BODY_KEYS.map((f) => f.key);
+    for (const k of ['neck', 'waist', 'hip', 'chest_r', 'chest_t', 'shoulders_r', 'shoulders_t', 'arm_r', 'armL_t', 'armR_r', 'thigh_t', 'thighL_r', 'thighR_t']) {
+      assert.ok(keys.includes(k), k);
+    }
+    assert.equal(keys.includes('neck_t'), false);
+    assert.equal(keys.includes('chestL_r'), false);
+  });
+  test('Veränderung je Feld zum jeweils letzten Messwert (Lücken werden übersprungen)', () => {
+    const l = list();
+    const d = app.checkinDeltas(l, l[3]);
+    assert.equal(d.kg, 0);                                    // ±0,0 kg zu c3
+    near(d.waist, 0, 1e-9);                                   // 85,2 → 85,2 (c2)
+    near(d.chest_r, 0.6, 1e-9);                               // 104 (c1) → 104,6
+    assert.equal(d.neck, undefined);                          // erste Messung: kein Vorwert
+    const d3 = app.checkinDeltas(l, l[2]);
+    near(d3.kg, -0.8, 1e-9);                                  // 82,4 (c1) → 81,6 – c2 ohne Gewicht übersprungen
+    const d2 = app.checkinDeltas(l, l[1]);
+    near(d2.waist, -0.8, 1e-9);
+    assert.equal(d2.armL_r, undefined);                       // links/rechts ist ein eigenes Feld
+  });
+  test('Aktueller Stand je Feld mit Veränderung', () => {
+    const latest = app.latestBodyValues(list());
+    assert.equal(latest.kg.value, 81.6);
+    assert.equal(latest.kg.delta, 0);
+    assert.equal(latest.waist.date, TODAY);
+    assert.equal(latest.chest_t.value, 107);
+    assert.equal(latest.chest_t.delta, null);
+    assert.equal(latest.armR_r.value, 38.1);
+  });
+  test('Gewichts-Berechnungen ignorieren Check-ins ohne Gewicht', () => {
+    const l = list();
+    assert.equal(app.weightOn(l, '2026-11-20'), 82.4);         // c2 hat kein Gewicht
+    assert.equal(app.weightStats(l, TODAY).latest.id, 'c4');
+    assert.equal(app.proteinPerKg(163.2, app.weightOn(l, TODAY)), 2);
+  });
+  test('zweiter Check-in am selben Tag ergänzt den ersten', () => {
+    const morning = app.normWeight({ id: 'a', date: TODAY, kg: 80.9, createdAt: 1 });
+    const evening = app.normWeight({ id: 'b', date: TODAY, m: { waist: 84 }, note: 'abends', createdAt: 2 });
+    const merged = app.mergeCheckins(morning, evening);
+    assert.equal(merged.id, 'a');
+    assert.equal(merged.kg, 80.9);
+    same(merged.m, { waist: 84 });
+    assert.equal(merged.note, 'abends');
+  });
+});

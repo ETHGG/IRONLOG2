@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.4.0-ernaehrung">
+  <meta name="ironlog-build" content="2.5.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1334,6 +1334,48 @@
       .nnet-result-vals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     .nquick { gap: 16px; }
+    /* Statistik › Körper */
+    .bbody { display: flex; flex-direction: column; gap: 4px; }
+    .bkpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bkpi .tile--wide { grid-column: 1 / -1; }
+    .bkpi .tile-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .btdee.is-ok { background: var(--accent-tint); }
+    .btdee.is-ok .tile-value { color: var(--accent); }
+    .btdee .tile-note { line-height: 1.35; }
+    .bnote { font-size: 0.75rem; margin-top: 4px; }
+    .bdelta { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-style: normal; font-size: 0.6875rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .bdelta.is-up { color: #f6b93b; background: rgba(246, 185, 59, 0.12); }
+    .bdelta.is-down { color: var(--accent); background: var(--accent-tint); }
+    .bm-table { display: flex; flex-direction: column; margin: 0 2px; }
+    .bm-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; min-height: 38px; border-bottom: 1px solid var(--line); font-size: 0.875rem; }
+    .bm-row:last-child { border-bottom: 0; }
+    .bm-row--single { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr); }
+    .bm-head { min-height: 24px; color: var(--ink-2); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 0; }
+    .bm-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bm-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+    .bm-cell b { font-weight: 700; }
+    .bm-cell.is-empty { color: var(--ink-3); }
+    .nlog .log-body .bm-table { margin: 0 14px; }
+    .nlog .log-title { gap: 8px; align-items: center; }
+    .bcheck { gap: 14px; }
+    .bc-delta { display: block; min-height: 18px; margin-top: 4px; }
+    .bm-fields { display: flex; flex-direction: column; gap: 10px; }
+    .bm-grid { display: grid; gap: 8px; align-items: center; }
+    .bm-grid--single { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .bm-grid--pairs { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr); }
+    .bm-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .bm-f > span:first-child { display: flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; min-height: 18px; }
+    .bm-f .bc-d { font-style: normal; }
+    .bm-colhead { color: var(--ink-2); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+    .bm-pname { font-weight: 650; font-size: 0.8125rem; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
+    .bm-in > .input { padding-right: 40px; min-height: 46px; }
+    .bm-in > span { right: 10px; font-size: 0.75rem; }
+    .bm-switch { margin: 2px 0 0; }
+    .bc-photo { display: flex; align-items: flex-start; gap: 6px; font-size: 0.75rem; }
+    .bc-photo .icon { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+    .bteaser { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; }
+    .bteaser .row-title b { font-weight: 750; }
+    .bteaser > .icon { color: var(--ink-3); width: 18px; height: 18px; }
     .nweight .nsec-head { margin-bottom: 6px; }
     .nw-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .nw-now { display: flex; align-items: baseline; gap: 4px; }
@@ -1824,8 +1866,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.4.0';
-    const APP_BUILD = '2.4.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.5.0';
+    const APP_BUILD = '2.5.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -2333,7 +2375,8 @@
       lsOrphans: null,            // Einträge, die nur im alten Ersatzspeicher (localStorage) liegen
       ui: {
         tab: 'workout',
-        statsTab: 'overview',     // overview | progress | history
+        statsTab: 'overview',     // overview | progress | body | history
+        body: { open: new Set(), limit: 20 },
         planTab: 'plan',          // plan | library | goals
         nutri: { tab: 'track', date: null, detail: null, goalHistOpen: false, weightOpen: false, filter: 'all', pickLimit: 40, range: '7', from: null, to: null, metric: 'kcal', bar: null, open: new Set(), listLimit: 30 },
         calYear: new Date().getFullYear(),
@@ -6465,10 +6508,11 @@
       header() {
         return {
           title: 'Statistik',
-          subtitle: S.ui.statsTab === 'history' ? HistoryView.subtitle() : '',
+          subtitle: S.ui.statsTab === 'history' ? HistoryView.subtitle()
+            : S.ui.statsTab === 'body' ? (Nutri.weights.length ? plural(Nutri.weights.length, 'Check-in', 'Check-ins') : '') : '',
           extra: segmented({
             act: 'stats-tab', value: S.ui.statsTab, label: 'Bereich der Statistik',
-            options: [{ value: 'overview', label: 'Übersicht' }, { value: 'progress', label: 'Fortschritt' }, { value: 'history', label: 'Verlauf' }]
+            options: [{ value: 'overview', label: 'Übersicht' }, { value: 'progress', label: 'Fortschritt' }, { value: 'body', label: 'Körper' }, { value: 'history', label: 'Verlauf' }]
           })
         };
       },
@@ -6476,6 +6520,8 @@
         const host = $('#view-stats');
         if (S.ui.statsTab === 'history') {
           patch(host, historyMarkup());
+        } else if (S.ui.statsTab === 'body') {
+          patch(host, bodyMarkup());
         } else if (S.ui.statsTab === 'progress') {
           const st = progressState();
           patch(host, progressMarkup(st));
@@ -8133,7 +8179,7 @@
               ? html`<li><span>Ernährung</span><b>bleibt unverändert</b></li>`
               : html`<li><span>Ernährungseinträge</span><b>${Nutri.log.length} → ${c.nutriEntries}</b></li>
                      <li><span>Lebensmittel</span><b>${Nutri.foods.length} → ${c.foods}</b></li>
-                     <li><span>Gewichtseinträge</span><b>${c.weights === null ? 'bleiben unverändert' : `${Nutri.weights.length} → ${c.weights}`}</b></li>`}
+                     <li><span>Körper-Check-ins</span><b>${c.weights === null ? 'bleiben unverändert' : `${Nutri.weights.length} → ${c.weights}`}</b></li>`}
           </ul>
           ${res.dropped > 0 ? html`<p class="hint" style="margin:-8px 0 20px">${plural(res.dropped, 'beschädigter Datensatz wird', 'beschädigte Datensätze werden')} übersprungen.</p>` : ''}`,
         confirmLabel: 'Daten ersetzen'
@@ -8559,14 +8605,98 @@
     const WEIGHT_MIN = 25;
     const WEIGHT_MAX = 400;
 
+    const CM_MIN = 10;
+    const CM_MAX = 300;
+    /**
+     * Umfänge: Hals, Taille, Hüfte je ein Wert; Brust, Schultern, Oberarm, Oberschenkel entspannt (_r) und
+     * angespannt (_t). Oberarm/Oberschenkel wahlweise für beide Seiten zusammen oder links/rechts getrennt (L/R).
+     */
+    const BODY_SINGLE = [['neck', 'Hals'], ['waist', 'Taille'], ['hip', 'Hüfte']];
+    const BODY_PAIRS = [['chest', 'Brust', false], ['shoulders', 'Schultern', false], ['arm', 'Oberarm', true], ['thigh', 'Oberschenkel', true]];
+    const BODY_KEYS = (() => {
+      const out = BODY_SINGLE.map(([k, label]) => ({ key: k, label, short: label }));
+      for (const [base, label, sided] of BODY_PAIRS) {
+        for (const side of sided ? ['', 'L', 'R'] : ['']) {
+          for (const [suf, state] of [['r', 'entspannt'], ['t', 'angespannt']]) {
+            const sideTxt = side === 'L' ? ' links' : side === 'R' ? ' rechts' : '';
+            out.push({ key: `${base}${side}_${suf}`, label: `${label}${sideTxt} ${state}`, short: `${label}${sideTxt}`, state });
+          }
+        }
+      }
+      return out;
+    })();
+    const BODY_KEY_SET = new Set(BODY_KEYS.map((f) => f.key));
+
+    /** Check-in: Datum, optional Gewicht, optional Umfänge (cm), optional Notiz. Ohne einen einzigen Wert: null. */
     function normWeight(w) {
       if (!w || typeof w !== 'object' || !isValidIso(w.date)) return null;
+      const out = { id: str(w.id) || uid('bw'), date: w.date, createdAt: Number.isFinite(Number(w.createdAt)) ? Number(w.createdAt) : isoTs(w.date) };
       const kg = parseNum(w.kg);
-      if (kg === null || kg < WEIGHT_MIN || kg > WEIGHT_MAX) return null;
-      const out = { id: str(w.id) || uid('bw'), date: w.date, kg: Math.round(kg * 100) / 100, createdAt: Number.isFinite(Number(w.createdAt)) ? Number(w.createdAt) : isoTs(w.date) };
+      if (kg !== null && kg >= WEIGHT_MIN && kg <= WEIGHT_MAX) out.kg = Math.round(kg * 100) / 100;
+      const m = {};
+      if (w.m && typeof w.m === 'object') {
+        for (const [k, v] of Object.entries(w.m)) {
+          if (!BODY_KEY_SET.has(k)) continue;
+          const cm = parseNum(v);
+          if (cm !== null && cm >= CM_MIN && cm <= CM_MAX) m[k] = Math.round(cm * 10) / 10;
+        }
+      }
+      if (Object.keys(m).length) out.m = m;
+      if (out.kg === undefined && !out.m) return null;
       const note = str(w.note).trim().slice(0, 80);
       if (note) out.note = note;
       return out;
+    }
+    const kgList = (list) => list.filter((w) => w.kg !== undefined);
+
+    /** Letzter Wert eines Feldes vor einem Datum ('kg' oder Umfang-Schlüssel); null ohne Vorwert. */
+    function prevBodyValue(list, date, key) {
+      let hit = null;
+      for (const c of list) {
+        if (c.date >= date) break;
+        const v = key === 'kg' ? c.kg : c.m && c.m[key];
+        if (v !== undefined && v !== null) hit = v;
+      }
+      return hit;
+    }
+    /** Veränderung jedes Wertes eines Check-ins zum jeweils vorherigen Messwert desselben Feldes. */
+    function checkinDeltas(list, checkin) {
+      const out = {};
+      if (checkin.kg !== undefined) {
+        const p = prevBodyValue(list, checkin.date, 'kg');
+        if (p !== null) out.kg = Math.round((checkin.kg - p) * 100) / 100;
+      }
+      for (const [k, v] of Object.entries(checkin.m || {})) {
+        const p = prevBodyValue(list, checkin.date, k);
+        if (p !== null) out[k] = Math.round((v - p) * 10) / 10;
+      }
+      return out;
+    }
+    /** Jüngster Stand je Feld: { key: { value, date, delta } } (delta zum Messwert davor). */
+    function latestBodyValues(list) {
+      const out = {};
+      for (let i = list.length - 1; i >= 0; i--) {
+        const c = list[i];
+        const fields = { ...(c.kg !== undefined ? { kg: c.kg } : {}), ...(c.m || {}) };
+        for (const [k, v] of Object.entries(fields)) {
+          if (out[k]) continue;
+          const p = prevBodyValue(list, c.date, k);
+          out[k] = { value: v, date: c.date, delta: p === null ? null : Math.round((v - p) * (k === 'kg' ? 100 : 10)) / (k === 'kg' ? 100 : 10) };
+        }
+      }
+      return out;
+    }
+    /**
+     * Zwei Check-ins am selben Tag: der neuere ergänzt bzw. überschreibt nur die Felder, die er enthält
+     * (morgens Gewicht, abends Maße → ein Check-in).
+     */
+    function mergeCheckins(older, newer) {
+      return normWeight({
+        id: older.id, date: older.date, createdAt: newer.createdAt,
+        kg: newer.kg !== undefined ? newer.kg : older.kg,
+        m: { ...(older.m || {}), ...(newer.m || {}) },
+        note: newer.note || older.note
+      });
     }
     /** Nach Datum sortiert, je Datum höchstens ein Wert (der zuletzt angelegte gewinnt). */
     function normWeightList(list) {
@@ -8578,7 +8708,8 @@
       return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
     }
     /** Gewicht, das an einem Tag galt: letzter Wert ≤ Tag; davor der erste erfasste Wert. Ohne Werte null. */
-    function weightOn(list, date) {
+    function weightOn(all, date) {
+      const list = kgList(all);
       if (!list.length) return null;
       let hit = null;
       for (const w of list) { if (w.date <= date) hit = w; else break; }
@@ -8601,7 +8732,8 @@
      * Kennzahlen: aktueller Wert, Ø der letzten 7 Tage, Ø der 7 Tage davor, Trend (kg/Woche über bis zu 28 Tage,
      * ab 3 Messungen über mind. 7 Tage) und Veränderung seit der ersten Messung im 28-Tage-Fenster.
      */
-    function weightStats(list, today) {
+    function weightStats(all, today) {
+      const list = kgList(all);
       if (!list.length) return null;
       const latest = list[list.length - 1];
       const inRange = (from, to) => list.filter((w) => w.date >= from && w.date <= to).map((w) => w.kg);
@@ -8628,7 +8760,8 @@
      * der Tage zwischen erster und letzter Messung. Rein informativ – ändert keine Ziele.
      * kcalByDate: Map Datum → Kalorien (nur Tage mit Einträgen)
      */
-    function estimateTdee(weights, kcalByDate, today, windowDays = 28) {
+    function estimateTdee(all, kcalByDate, today, windowDays = 28) {
+      const weights = kgList(all);
       const from = addDays(today, -(windowDays - 1));
       const win = weights.filter((w) => w.date >= from && w.date <= today);
       const result = { ok: false, measurements: win.length, spanDays: 0, trackedDays: 0 };
@@ -8808,11 +8941,16 @@
         this.goals = apply(this.goals);
         this._persist('nutriGoals', apply);
       },
-      /** Ein Gewichtseintrag pro Tag: ein neuer Wert für ein vorhandenes Datum ersetzt den alten. */
+      /** Ein Check-in pro Tag: ein weiterer Check-in am selben Datum ergänzt den vorhandenen (Felder überschreiben). */
       saveWeight(w) {
         const next = normWeight(w);
         if (!next) return;
-        const apply = (list) => normWeightList([...(Array.isArray(list) ? list : []).filter((x) => x && x.id !== next.id && x.date !== next.date), next]);
+        const apply = (list) => {
+          const arr = (Array.isArray(list) ? list : []).filter((x) => x && x.id !== next.id);
+          const sameDay = normWeightList(arr).find((x) => x.date === next.date);
+          const merged = sameDay ? mergeCheckins(sameDay, next) : next;
+          return normWeightList([...arr.filter((x) => x.date !== next.date), merged]);
+        };
         this.weights = apply(this.weights);
         this._persist('bodyWeights', apply);
       },
@@ -9216,6 +9354,7 @@
           el.addEventListener('click', async (e) => {
             const b = e.target.closest('[data-n]');
             if (!b) return;
+            e.preventDefault();          // Morphing kann den Knopf umbauen – kein versehentliches Absenden
             const what = b.dataset.n;
             if (what === 'pick') {
               const food = Nutri.food(b.dataset.id);
@@ -9491,6 +9630,7 @@
           el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-n]');
             if (!b) return;
+            e.preventDefault();          // Morphing kann den Knopf umbauen – kein versehentliches Absenden
             if (b.dataset.n === 'grams-chip') {
               st.portion = null; st.factor = '1'; st.grams = numToInput(Number(b.dataset.g));
             } else if (b.dataset.n === 'portion') {
@@ -9748,6 +9888,7 @@
           el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-n]');
             if (!b) return;
+            e.preventDefault();          // Morphing kann den Knopf umbauen – kein versehentliches Absenden
             if (b.dataset.n === 'toggle') {
               if (picked.has(b.dataset.id)) picked.delete(b.dataset.id); else picked.add(b.dataset.id);
               haptic();
@@ -9892,6 +10033,7 @@
           el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-n]');
             if (!b) return;
+            e.preventDefault();          // Morphing kann den Knopf umbauen – kein versehentliches Absenden
             if (b.dataset.n === 'padd') {
               const p = { id: uid('por'), label: '', grams: '' };
               st.portions.push(p);
@@ -10331,6 +10473,7 @@
             if (s) submitKind = s.dataset.submit;
             const b = e.target.closest('[data-n]');
             if (!b) return;
+            e.preventDefault();          // Morphing kann den Knopf umbauen – kein versehentliches Absenden
             if (b.dataset.n === 'add') {
               openFoodPicker({ mode: 'pick', onPick: addIngredient });
             } else if (b.dataset.n === 'edit-item') {
@@ -10455,7 +10598,7 @@
 
       if (!Nutri.log.length) {
         return html`
-          ${weightCardMarkup()}
+          ${bodyTeaserMarkup()}
           ${rangeCtl}
           <div class="card">${emptyState({
             iconName: 'chart', title: 'Noch keine Daten',
@@ -10482,7 +10625,7 @@
         </div>`);
 
       return html`
-        ${weightCardMarkup()}
+        ${bodyTeaserMarkup()}
         ${rangeCtl}
         <section class="card card-pad" aria-labelledby="navg-title">
           <div class="nsec-head">
@@ -10668,9 +10811,20 @@
     };
 
 
-    /* ---------- Körpergewicht: Ansicht ------------------------------------------------------- */
+    /* ---------- Statistik › Körper: Gewicht, Umfänge, Verbrauch -------------------------------
+       Check-ins mit Gewicht und/oder Umfängen (alle Felder optional). Form-Fotos werden bewusst NICHT
+       gespeichert – weder in der Datenbank noch im Backup (Speicher und Backups bleiben schlank).
+       ------------------------------------------------------------------------------------------ */
     const fmtKg = (v, d = 1) => `${fmtNum(Math.round(v * Math.pow(10, d)) / Math.pow(10, d), d)} kg`;
     const fmtSignedKg = (v) => `${v > 0.005 ? '+' : v < -0.005 ? '−' : '±'}${fmtNum(Math.abs(Math.round(v * 10) / 10), 1)} kg`;
+    /** Veränderung mit Vorzeichen und fester Nachkommastelle: +0,6 cm · −0,8 kg · ±0,0 cm */
+    const fmtDelta = (v, unit) => {
+      const r = Math.round(Math.abs(v) * 10) / 10;
+      const sign = r === 0 ? '±' : v > 0 ? '+' : '−';
+      return `${sign}${r.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${unit}`;
+    };
+    const deltaChip = (v, unit) => (v === null || v === undefined ? '' : html`<i class="${cls('bdelta', v > 0.04 && 'is-up', v < -0.04 && 'is-down')}">${fmtDelta(v, unit)}</i>`);
+    const bodyLabel = (key) => (key === 'kg' ? 'Gewicht' : (BODY_KEYS.find((f) => f.key === key) || { label: key }).label);
 
     function nutriKcalByDate() {
       const m = new Map();
@@ -10679,13 +10833,12 @@
     }
 
     /** Kleiner Verlauf der letzten 8 Wochen: Messpunkte + gleitender 7-Tage-Schnitt. */
-    function weightSparkMarkup(list, today) {
-      const from = addDays(today, -55);
-      const pts = list.filter((w) => w.date >= from);
+    function weightSparkMarkup(all, today) {
+      const pts = kgList(all).filter((w) => w.date >= addDays(today, -55));
       if (pts.length < 2) return '';
       const W = 320;
       const H = 64;
-      const x0 = dayIndex(pts[0].date);               // Achse ab der ersten Messung im Fenster
+      const x0 = dayIndex(pts[0].date);
       const x1 = dayIndex(today);
       const ys = pts.map((p) => p.kg);
       const lo = Math.min(...ys) - 0.3;
@@ -10700,154 +10853,306 @@
       return raw(`<svg class="nw-spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gewichtsverlauf der letzten 8 Wochen"><path class="nw-avg" d="${avgPath}"/>${dots}</svg>`);
     }
 
-    function weightCardMarkup() {
-      const today = todayIso();
-      const list = Nutri.weights;
-      const st = weightStats(list, today);
-      const open = S.ui.nutri.weightOpen;
-      if (!st) {
-        return html`
-          <section class="card card-pad nweight" aria-labelledby="nw-title">
-            <div class="nsec-head">
-              <h2 class="card-title" id="nw-title">Körpergewicht</h2>
-            </div>
-            <p class="hint" style="margin-bottom:12px">Trag dein Gewicht regelmäßig ein (am besten morgens). Daraus entstehen Wochenschnitt, Trend, Eiweiß pro kg und nach 2–3 Wochen eine Schätzung deines realen Tagesverbrauchs.</p>
-            <button type="button" class="btn btn--primary btn--block" data-act="nutri-weight-add">${icon('plus')}Gewicht eintragen</button>
-          </section>`;
+    /** Umfänge eines Check-ins (oder des jüngsten Stands) gruppiert: Name · entspannt · angespannt */
+    function bodyMeasureRows(values, deltas) {
+      const cell = (key) => {
+        const v = values[key];
+        if (v === undefined || v === null) return html`<span class="bm-cell is-empty">–</span>`;
+        return html`<span class="bm-cell num"><b>${fmtNum(v, 1)}</b>${deltaChip(deltas ? deltas[key] : null, 'cm')}</span>`;
+      };
+      const rows = [];
+      for (const [k, label] of BODY_SINGLE) {
+        if (values[k] !== undefined) rows.push(html`<div class="bm-row bm-row--single"><span class="bm-name">${label}</span>${cell(k)}</div>`);
       }
-      const tdee = estimateTdee(list, nutriKcalByDate(), today);
-      const recent = list.slice().reverse();
-      const shown = recent.slice(0, 14);
+      for (const [base, label, sided] of BODY_PAIRS) {
+        for (const side of sided ? ['', 'L', 'R'] : ['']) {
+          const kr = `${base}${side}_r`;
+          const kt = `${base}${side}_t`;
+          if (values[kr] === undefined && values[kt] === undefined) continue;
+          rows.push(html`<div class="bm-row"><span class="bm-name">${label}${side === 'L' ? ' links' : side === 'R' ? ' rechts' : ''}</span>${cell(kr)}${cell(kt)}</div>`);
+        }
+      }
+      if (!rows.length) return '';
+      const hasPairs = BODY_PAIRS.some(([base, , sided]) => (sided ? ['', 'L', 'R'] : ['']).some((sd) => values[`${base}${sd}_r`] !== undefined || values[`${base}${sd}_t`] !== undefined));
       return html`
-        <section class="card card-pad nweight" aria-labelledby="nw-title">
-          <div class="nsec-head">
-            <h2 class="card-title" id="nw-title">Körpergewicht</h2>
-            <span class="card-sub num">zuletzt ${relativeDay(st.latest.date) ? relativeDay(st.latest.date).toLowerCase() : fmtDate(st.latest.date, 'numeric')}</span>
-          </div>
-          <div class="nw-top">
-            <p class="nw-now num"><b>${fmtNum(st.latest.kg, 1)}</b><small>kg</small></p>
-            <button type="button" class="btn btn--tonal" data-act="nutri-weight-add">${icon('plus')}Eintragen</button>
-          </div>
-          <div class="nw-stats">
-            <div class="nw-stat"><span>Ø 7 Tage</span><b class="num">${st.avg7 !== null ? fmtKg(st.avg7) : '–'}</b>
-              ${st.weekDelta !== null ? html`<i class="num">${fmtSignedKg(st.weekDelta)} zur Vorwoche</i>` : ''}</div>
-            <div class="nw-stat"><span>Trend</span><b class="num">${st.trendPerWeek !== null ? `${fmtSignedKg(st.trendPerWeek)}/Woche` : '–'}</b>
-              ${st.change28 !== null ? html`<i class="num">${fmtSignedKg(st.change28)} in 4 Wochen</i>` : html`<i>ab 3 Messungen</i>`}</div>
-          </div>
-          ${weightSparkMarkup(list, today)}
-          <div class="${cls('nw-tdee', tdee.ok && 'is-ok')}">
-            <span class="nw-tdee-label">Geschätzter Tagesverbrauch<small>${tdee.ok
-              ? `aus ${tdee.measurements} Messungen über ${tdee.spanDays} Tage und ${plural(tdee.trackedDays, 'erfasstem Tag', 'erfassten Tagen')} · Ø ${fmtN('kcal', tdee.avgIntake)} kcal gegessen`
-              : tdee.reason}</small></span>
-            <b class="num">${tdee.ok ? `≈ ${fmtNum(tdee.tdee, 0)} kcal` : '–'}</b>
-          </div>
-          <p class="hint nw-note">Nur zur Orientierung (7.700 kcal ≈ 1 kg) – deine Ziele bleiben unverändert.</p>
-          <div class="${cls('log nw-hist', open && 'is-open')}">
-            <button type="button" class="log-head" data-act="nutri-weight-hist" aria-expanded="${open ? 'true' : 'false'}">
-              <span class="log-main"><span class="log-title"><span>Alle Messungen</span></span><span class="log-sub">${plural(list.length, 'Eintrag', 'Einträge')}</span></span>
-              ${icon('chevron-down', 'log-chevron')}
-            </button>
-            <div class="log-body-wrap" ${open ? '' : raw('inert')}>
-              <div class="log-body">
-                <div class="nw-list">
-                  ${shown.map((w) => html`
-                    <button type="button" class="nw-row" data-act="nutri-weight-edit" data-id="${w.id}">
-                      <span class="num">${fmtDate(w.date, 'day')}</span>
-                      <span class="nw-row-note">${w.note || ''}</span>
-                      <b class="num">${fmtNum(w.kg, 2)} kg</b>
-                    </button>`)}
-                </div>
-                ${recent.length > shown.length ? html`<p class="hint">Ältere Messungen sind im Backup enthalten (${plural(recent.length - shown.length, 'weiterer Eintrag', 'weitere Einträge')}).</p>` : ''}
-              </div>
-            </div>
-          </div>
-        </section>`;
+        <div class="bm-table">
+          ${hasPairs ? html`<div class="bm-row bm-head"><span></span><span>entspannt</span><span>angespannt</span></div>` : ''}
+          ${rows}
+        </div>`;
     }
 
-    Actions['nutri-weight-hist'] = () => { S.ui.nutri.weightOpen = !S.ui.nutri.weightOpen; renderView('nutrition'); };
-    Actions['nutri-weight-add'] = () => openWeightSheet({});
-    Actions['nutri-weight-edit'] = (el) => {
-      const w = Nutri.weights.find((x) => x.id === el.dataset.id);
-      if (w) openWeightSheet({ weight: w });
-    };
-
-    function openWeightSheet({ weight = null }) {
+    function bodyMarkup() {
       const today = todayIso();
-      const last = Nutri.weights[Nutri.weights.length - 1];
+      const list = Nutri.weights;
+      if (!Nutri.loaded) return html`<div class="card">${emptyState({ iconName: 'alert', title: 'Körperdaten nicht erreichbar', text: 'Bitte die App neu starten.' })}</div>`;
+      const st = weightStats(list, today);
+      const tdee = estimateTdee(list, nutriKcalByDate(), today);
+      const latest = latestBodyValues(list);
+      const measureValues = {};
+      const measureDeltas = {};
+      for (const [k, v] of Object.entries(latest)) { if (k !== 'kg') { measureValues[k] = v.value; measureDeltas[k] = v.delta; } }
+      const newest = list.slice().reverse();
+      const limit = S.ui.body.limit;
+      const shown = newest.slice(0, limit);
+
+      const kpis = html`
+        <div class="tiles bkpi">
+          <div class="tile">
+            <p class="tile-label">Gewicht</p>
+            <p class="tile-value num">${latest.kg ? fmtNum(latest.kg.value, 1) : '–'}<small>kg</small></p>
+            <p class="tile-note num">${latest.kg
+              ? html`${deltaChip(latest.kg.delta, 'kg')} ${relativeDay(latest.kg.date) ? relativeDay(latest.kg.date).toLowerCase() : fmtDate(latest.kg.date, 'short')}`
+              : 'noch kein Wert'}</p>
+          </div>
+          <div class="tile">
+            <p class="tile-label">Ø 7 Tage</p>
+            <p class="tile-value num">${st && st.avg7 !== null ? fmtNum(Math.round(st.avg7 * 10) / 10, 1) : '–'}<small>kg</small></p>
+            <p class="tile-note num">${st && st.trendPerWeek !== null ? `Trend ${fmtSignedKg(st.trendPerWeek)}/Woche` : 'Trend ab 3 Messungen'}</p>
+          </div>
+          <div class="${cls('tile tile--wide btdee', tdee.ok && 'is-ok')}">
+            <p class="tile-label">Geschätzter Tagesverbrauch</p>
+            ${tdee.ok ? html`<p class="tile-value num">≈ ${fmtNum(tdee.tdee, 0)}<small>kcal</small></p>` : ''}
+            <p class="tile-note">${tdee.ok
+              ? `aus ${tdee.measurements} Messungen über ${tdee.spanDays} Tage · Ø ${fmtN('kcal', tdee.avgIntake)} kcal an ${tdee.trackedDays} erfassten Tagen`
+              : tdee.reason}</p>
+          </div>
+        </div>`;
+
+      return html`
+        <section class="card card-pad bbody" aria-label="Körper">
+          ${kpis}
+          ${weightSparkMarkup(list, today)}
+          <p class="hint bnote">Verbrauch nur zur Orientierung (7.700 kcal ≈ 1 kg Körpermasse) – deine Ernährungsziele bleiben unverändert.</p>
+        </section>
+
+        <button type="button" class="btn btn--primary btn--lg btn--block" data-act="body-checkin">${icon('plus')}Neuer Check-in</button>
+
+        ${Object.keys(measureValues).length ? html`
+          <section class="card card-pad" aria-labelledby="bm-title">
+            <div class="nsec-head"><h2 class="card-title" id="bm-title">Aktuelle Maße</h2><span class="card-sub">cm · Veränderung zum letzten Messwert</span></div>
+            ${bodyMeasureRows(measureValues, measureDeltas)}
+          </section>` : ''}
+
+        ${newest.length ? html`
+          <section class="card nlog-card" aria-labelledby="bh-title">
+            <div class="card-head"><div><h2 class="card-title" id="bh-title">Check-ins</h2><p class="card-sub">${plural(newest.length, 'Eintrag', 'Einträge')} · Antippen für Details</p></div></div>
+            <div class="nlog-list">
+              ${shown.map((c) => {
+                const open = S.ui.body.open.has(c.id);
+                const d = checkinDeltas(list, c);
+                const mCount = c.m ? Object.keys(c.m).length : 0;
+                const [, mm, dd] = c.date.split('-');
+                return html`
+                  <div class="${cls('log nlog', open && 'is-open')}" data-key="${c.id}">
+                    <button type="button" class="log-head" data-act="body-toggle" data-id="${c.id}" aria-expanded="${open ? 'true' : 'false'}">
+                      <span class="log-date"><b class="num">${Number(dd)}</b><i>${MONTHS_SHORT[Number(mm) - 1]}</i></span>
+                      <span class="log-main">
+                        <span class="log-title"><span class="num">${c.kg !== undefined ? fmtKg(c.kg, 2) : 'Nur Maße'}</span>${c.kg !== undefined ? deltaChip(d.kg, 'kg') : ''}</span>
+                        <span class="log-sub">${[relativeDay(c.date) || fmtDate(c.date, 'day'), mCount ? plural(mCount, 'Maß', 'Maße') : '', c.note || ''].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      ${icon('chevron-down', 'log-chevron')}
+                    </button>
+                    <div class="log-body-wrap" ${open ? '' : raw('inert')}>
+                      <div class="log-body">
+                        ${mCount ? bodyMeasureRows(c.m, d) : html`<p class="hint" style="margin:0 14px">Keine Umfänge bei diesem Check-in.</p>`}
+                        <button type="button" class="btn btn--tonal" data-act="body-edit" data-id="${c.id}">${icon('pencil')}Bearbeiten</button>
+                      </div>
+                    </div>
+                  </div>`;
+              })}
+            </div>
+            ${newest.length > shown.length ? html`<button type="button" class="btn btn--ghost btn--block" data-act="body-more">${plural(newest.length - shown.length, 'weiterer Check-in', 'weitere Check-ins')} anzeigen</button>` : ''}
+          </section>` : html`
+          <div class="card">${emptyState({
+            iconName: 'target', title: 'Noch keine Check-ins',
+            text: 'Trag dein Gewicht und auf Wunsch Umfänge ein – alle Felder sind optional. Morgens nur kurz wiegen reicht.'
+          })}</div>`}`;
+    }
+
+    Actions['body-toggle'] = (el) => toggleFold(el, S.ui.body.open, el.dataset.id);
+    Actions['body-more'] = () => { S.ui.body.limit += 20; renderView('stats'); };
+    Actions['body-checkin'] = () => openCheckinSheet({});
+    Actions['body-edit'] = (el) => {
+      const c = Nutri.weights.find((x) => x.id === el.dataset.id);
+      if (c) openCheckinSheet({ checkin: c });
+    };
+    // Kompatibel zu 2.4 (Gewicht aus der Ernährungs-Übersicht)
+    Actions['nutri-weight-add'] = () => openCheckinSheet({});
+    Actions['goto-body'] = () => { S.ui.statsTab = 'body'; switchTab('stats'); };
+
+    /**
+     * Check-in-Formular: Datum (Standard heute), Gewicht, Umfänge – alles optional außer mindestens einem Wert.
+     * Ein zweiter Check-in am selben Tag ergänzt den vorhandenen.
+     */
+    function openCheckinSheet({ checkin = null }) {
+      const today = todayIso();
+      const list = Nutri.weights;
+      const lastSided = list.slice().reverse().find((c) => c.m && Object.keys(c.m).some((k) => /^(arm|thigh)[LR]_/.test(k)));
       const st = {
-        date: weight ? weight.date : today,
-        kg: weight ? numToInput(weight.kg) : '',
-        note: weight ? weight.note || '' : ''
+        date: checkin ? checkin.date : today,
+        kg: checkin && checkin.kg !== undefined ? numToInput(checkin.kg) : '',
+        note: checkin ? checkin.note || '' : '',
+        m: Object.fromEntries(Object.entries((checkin && checkin.m) || {}).map(([k, v]) => [k, numToInput(v)])),
+        sided: checkin ? Object.keys(checkin.m || {}).some((k) => /^(arm|thigh)[LR]_/.test(k)) : Boolean(lastSided),
+        showMeasures: Boolean(checkin && checkin.m)
       };
-      const existingFor = (date) => Nutri.weights.find((x) => x.date === date && (!weight || x.id !== weight.id)) || null;
+      const prevOf = (key) => prevBodyValue(Nutri.weights, st.date, key);
+      const hintPrev = (key, unit) => {
+        const p = prevOf(key);
+        return p === null ? '' : `zuletzt ${fmtNum(p, unit === 'kg' ? 2 : 1)}`;
+      };
+      const liveDelta = (key, raw0, unit) => {
+        const v = parseNum(raw0);
+        const p = prevOf(key);
+        return v === null || p === null ? '' : deltaChip(v - p, unit);
+      };
+      const mInput = (key, label) => html`
+        <span class="input-unit bm-in">
+          <input class="input num" type="text" inputmode="decimal" autocomplete="off" value="${st.m[key] || ''}" placeholder="${(() => { const p = prevOf(key); return p === null ? '' : numToInput(p); })()}"
+                 data-n-input="m" data-k="${key}" data-select-on-focus aria-label="${label} in cm">
+          <span>cm</span>
+        </span>`;
       const body = () => {
-        const clash = existingFor(st.date);
+        const existing = !checkin ? Nutri.weights.find((x) => x.date === st.date) : null;
         return html`
-          <form class="form" novalidate>
+          <form class="form bcheck" novalidate>
             <div class="namount-row">
               <div class="field namount-grams">
-                <label class="field-label" for="nw-kg">Gewicht</label>
+                <label class="field-label" for="bc-kg">Gewicht <small>${hintPrev('kg', 'kg')}</small></label>
                 <div class="input-unit">
-                  <input class="input num" id="nw-kg" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
-                         value="${st.kg}" placeholder="${last ? numToInput(last.kg) : '75,0'}" data-autofocus="select" data-select-on-focus data-n-input="kg">
+                  <input class="input num" id="bc-kg" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
+                         value="${st.kg}" data-autofocus="select" data-select-on-focus data-n-input="kg" placeholder="optional">
                   <span>kg</span>
                 </div>
+                <span class="bc-delta" data-delta="kg">${liveDelta('kg', st.kg, 'kg')}</span>
               </div>
               <div class="field namount-time">
-                <label class="field-label" for="nw-date">Datum</label>
-                <input class="input num" id="nw-date" type="date" value="${st.date}" max="${today}" data-n-input="date">
+                <label class="field-label" for="bc-date">Datum</label>
+                <input class="input num" id="bc-date" type="date" value="${st.date}" max="${today}" data-n-input="date">
               </div>
             </div>
-            ${clash ? html`<p class="field-hint" style="color:var(--warn)">Für diesen Tag gibt es schon ${fmtKg(clash.kg)} – wird ersetzt.</p>` : ''}
+            ${existing ? html`<p class="field-hint">Für diesen Tag gibt es schon einen Check-in – neue Werte ergänzen bzw. ersetzen ihn.</p>` : ''}
+
+            ${st.showMeasures ? html`
+              <fieldset class="field bm-fields">
+                <legend class="field-label">Umfänge <small>alle optional · leer lassen, was du nicht misst</small></legend>
+                <div class="bm-grid bm-grid--single">
+                  ${BODY_SINGLE.map(([k, label]) => html`
+                    <label class="bm-f"><span>${label} ${raw(`<i class="bc-d" data-delta="${k}">`)}${liveDelta(k, st.m[k], 'cm')}${raw('</i>')}</span>${mInput(k, label)}</label>`)}
+                </div>
+                <div class="bm-grid bm-grid--pairs">
+                  <span></span><span class="bm-colhead">entspannt</span><span class="bm-colhead">angespannt</span>
+                  ${BODY_PAIRS.map(([base, label, sided]) => (sided && st.sided ? ['L', 'R'] : ['']).map((side) => {
+                    const name = `${label}${side === 'L' ? ' L' : side === 'R' ? ' R' : ''}`;
+                    return html`
+                      <span class="bm-pname">${name}</span>
+                      ${mInput(`${base}${side}_r`, `${name} entspannt`)}
+                      ${mInput(`${base}${side}_t`, `${name} angespannt`)}`;
+                  }))}
+                </div>
+                <label class="switch-row bm-switch">
+                  <span class="switch-text"><b>Arme & Beine links/rechts getrennt</b><small>Sonst ein Wert für beide Seiten</small></span>
+                  <input type="checkbox" class="switch" data-n-input="sided" ${st.sided ? raw('checked') : ''}>
+                </label>
+              </fieldset>` : html`
+              <button type="button" class="add-set" data-n="measures">${icon('plus')}Umfänge erfassen (Hals, Taille, Brust …)</button>`}
+
             <div class="field">
-              <label class="field-label" for="nw-note">Notiz <small>optional</small></label>
-              <input class="input" id="nw-note" type="text" maxlength="80" value="${st.note}" placeholder="z. B. nach dem Training, viel Salz gestern" autocomplete="off" data-n-input="note">
+              <label class="field-label" for="bc-note">Notiz <small>optional</small></label>
+              <input class="input" id="bc-note" type="text" maxlength="80" value="${st.note}" placeholder="z. B. morgens nüchtern, nach Training" autocomplete="off" data-n-input="note">
             </div>
+            <p class="hint bc-photo">${icon('info')} Form-Fotos speichert IRONLOG bewusst nicht – am besten in der Fotos-App mit dem Datum ablegen.</p>
             <p class="form-error" role="alert" hidden></p>
-            <button type="submit" class="btn btn--primary btn--lg btn--block">${weight ? 'Speichern' : 'Eintragen'}</button>
-            ${weight ? html`<button type="button" class="btn btn--ghost btn--lg btn--block" style="color:var(--danger)" data-n="delete">${icon('trash')}Messung löschen</button>` : ''}
+            <button type="submit" class="btn btn--primary btn--lg btn--block">${checkin ? 'Speichern' : 'Check-in speichern'}</button>
+            ${checkin ? html`<button type="button" class="btn btn--ghost btn--lg btn--block" style="color:var(--danger)" data-n="delete">${icon('trash')}Check-in löschen</button>` : ''}
           </form>`;
       };
+
       Sheets.open({
-        title: weight ? 'Gewicht bearbeiten' : 'Gewicht eintragen',
-        subtitle: last && !weight ? `Zuletzt ${fmtKg(last.kg)} · ${fmtDate(last.date, 'day')}` : '',
+        title: checkin ? 'Check-in bearbeiten' : 'Neuer Check-in',
+        subtitle: checkin ? fmtDate(checkin.date, 'full') : 'Gewicht und/oder Umfänge',
+        className: 'layer--tall',
         body: body(),
         onMount(el, handle) {
+          const rerender = () => handle.setBody(body());
+          // Live-Differenz ohne komplettes Neuzeichnen (Fokus bleibt im Feld)
+          const updDelta = (key, raw0, unit) => {
+            const slot = el.querySelector(`[data-delta="${key}"]`);
+            if (slot) patch(slot, liveDelta(key, raw0, unit));
+          };
           el.addEventListener('input', (e) => {
-            const k = e.target.dataset.nInput;
-            if (k === 'kg') st.kg = e.target.value;
-            else if (k === 'note') st.note = e.target.value;
+            const t = e.target;
+            const k = t.dataset.nInput;
+            if (k === 'kg') { st.kg = t.value; updDelta('kg', t.value, 'kg'); }
+            else if (k === 'note') st.note = t.value;
+            else if (k === 'm') { st.m[t.dataset.k] = t.value; updDelta(t.dataset.k, t.value, 'cm'); }
           });
           el.addEventListener('change', (e) => {
-            if (e.target.dataset.nInput === 'date' && isValidIso(e.target.value)) { st.date = e.target.value; handle.setBody(body()); }
+            const t = e.target;
+            if (t.dataset.nInput === 'date' && isValidIso(t.value)) { st.date = t.value > today ? today : t.value; rerender(); }
+            else if (t.dataset.nInput === 'sided') { st.sided = t.checked; rerender(); }
           });
           el.addEventListener('click', (e) => {
-            if (!e.target.closest('[data-n="delete"]') || !weight) return;
-            handle.close();
-            Nutri.deleteWeight(weight.id);
-            renderView();
-            toast('Messung gelöscht', { action: { label: 'Rückgängig', run: () => { Nutri.saveWeight(weight); renderView(); } } });
+            const b = e.target.closest('[data-n]');
+            if (!b) return;
+            e.preventDefault();          // Morphing kann den Knopf umbauen – kein versehentliches Absenden
+            if (b.dataset.n === 'measures') {
+              st.showMeasures = true;
+              rerender();
+              const f = el.querySelector('[data-k="waist"]');
+              if (f) f.focus();
+            } else if (b.dataset.n === 'delete' && checkin) {
+              handle.close();
+              Nutri.deleteWeight(checkin.id);
+              renderView();
+              toast('Check-in gelöscht', { action: { label: 'Rückgängig', run: () => { Nutri.saveWeight(checkin); renderView(); } } });
+            }
           });
           el.addEventListener('submit', (e) => {
             e.preventDefault();
             const errEl = el.querySelector('.form-error');
-            const kg = parseNum(st.kg);
-            if (kg === null || kg < WEIGHT_MIN || kg > WEIGHT_MAX) {
-              errEl.textContent = `Bitte ein Gewicht zwischen ${WEIGHT_MIN} und ${WEIGHT_MAX} kg eintragen.`;
-              errEl.hidden = false;
-              haptic('warn');
-              el.querySelector('#nw-kg').focus();
-              return;
+            const fail = (msg, sel) => { errEl.textContent = msg; errEl.hidden = false; haptic('warn'); const f = sel && el.querySelector(sel); if (f) f.focus(); };
+            const kgRaw = String(st.kg || '').trim();
+            const kg = kgRaw === '' ? null : parseNum(kgRaw);
+            if (kgRaw !== '' && (kg === null || kg < WEIGHT_MIN || kg > WEIGHT_MAX)) return fail(`Gewicht: bitte einen Wert zwischen ${WEIGHT_MIN} und ${WEIGHT_MAX} kg eintragen.`, '#bc-kg');
+            const m = {};
+            // nur sichtbare Felder übernehmen (Umschalten links/rechts ↔ gemeinsam verwirft die ausgeblendeten)
+            const visible = new Set(Array.from(el.querySelectorAll('[data-n-input="m"]')).map((x) => x.dataset.k));
+            for (const [k, v] of Object.entries(st.m)) {
+              if (!visible.has(k)) continue;
+              const rv = String(v || '').trim();
+              if (rv === '') continue;
+              const cm = parseNum(rv);
+              if (cm === null || cm < CM_MIN || cm > CM_MAX) return fail(`${bodyLabel(k)}: bitte einen Wert zwischen ${CM_MIN} und ${CM_MAX} cm eintragen.`, `[data-k="${k}"]`);
+              m[k] = cm;
             }
-            if (!isValidIso(st.date) || st.date > today) st.date = today;
-            Nutri.saveWeight({ id: weight ? weight.id : uid('bw'), date: st.date, kg, note: st.note, createdAt: Date.now() });
+            if (kg === null && !Object.keys(m).length) return fail('Bitte mindestens das Gewicht oder ein Maß eintragen.', '#bc-kg');
+            const date = isValidIso(st.date) && st.date <= today ? st.date : today;
+            // Bearbeiten: ausgeblendete Felder des alten Check-ins bleiben erhalten, wenn die Maße gar nicht geöffnet wurden
+            const keepM = checkin && !st.showMeasures ? (checkin.m || {}) : {};
+            Nutri.saveWeight({ id: checkin ? checkin.id : uid('bw'), date, kg: kg === null ? undefined : kg, m: { ...keepM, ...m }, note: st.note, createdAt: Date.now() });
             haptic('success');
             handle.close();
             renderView();
-            toast(`${fmtKg(kg)} gespeichert`, { type: 'success', duration: 1800 });
+            toast(checkin ? 'Check-in gespeichert' : `Check-in gespeichert${kg !== null ? ` · ${fmtKg(kg, 2)}` : ''}`, { type: 'success', duration: 1800 });
           });
         }
       });
+    }
+
+    /** Kompakter Hinweis in der Ernährungs-Übersicht: Gewicht + Verbrauch, Details unter Statistik › Körper. */
+    function bodyTeaserMarkup() {
+      const st = weightStats(Nutri.weights, todayIso());
+      const tdee = estimateTdee(Nutri.weights, nutriKcalByDate(), todayIso());
+      return html`
+        <button type="button" class="card bteaser" data-act="goto-body">
+          <span class="row-icon">${icon('target')}</span>
+          <span class="row-text">
+            <span class="row-title">${st ? html`Gewicht <b class="num">${fmtKg(st.latest.kg)}</b>${st.trendPerWeek !== null ? html` · <span class="num">${fmtSignedKg(st.trendPerWeek)}/Wo.</span>` : ''}` : 'Körpergewicht & Maße'}</span>
+            <span class="row-sub num">${tdee.ok ? `Geschätzter Verbrauch ≈ ${fmtNum(tdee.tdee, 0)} kcal` : (st ? 'Statistik › Körper' : 'Check-ins unter Statistik › Körper')}</span>
+          </span>
+          ${icon('chevron-right')}
+        </button>`;
     }
 
     /* ---------- Plan › Ernährungsziele ---------------------------------------------------------- */
@@ -11238,7 +11543,8 @@
         buildBackupPayload, parseBackup,
         normFood, normNutriEntry, normGoal, normGoalList, isTrainingDay, entryValues, sumEntries, valuesFor,
         maxAmountForKcal, netAnalysisCalc,
-        normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope
+        normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope,
+        prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS
       });
     } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
