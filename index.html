@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.7.2-ernaehrung">
+  <meta name="ironlog-build" content="2.7.3-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1334,6 +1334,9 @@
       .nnet-result-vals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     .nquick { gap: 16px; }
+    .bk-parts { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .bk-parts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 260px; overflow: auto; }
+    .bk-part.is-done { background: var(--accent-tint); color: var(--accent); border-color: var(--accent-line); }
     .cl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
     .cl-list li { display: flex; align-items: flex-start; gap: 12px; }
     .cl-list li > span:last-child { display: flex; flex-direction: column; gap: 2px; color: var(--ink-2); font-size: 0.875rem; line-height: 1.45; }
@@ -1902,8 +1905,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.7.2';
-    const APP_BUILD = '2.7.2-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.7.3';
+    const APP_BUILD = '2.7.3-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -4358,10 +4361,21 @@
      * Prüft ein Backup, bevor irgendetwas überschrieben wird.
      * Rückgabe: { ok: true, data, counts, dropped } oder { ok: false, error }
      */
+    /**
+     * JSON lesen; klappt es nicht, ein zweiter Versuch ohne Zeilenumbrüche. Backups sind kompakt (ohne Umbrüche),
+     * in Teilen kopiert und in einer Notiz zusammengesetzt landet aber oft ein Umbruch mitten in einem Wert.
+     */
+    function parseJsonLenient(text) {
+      const t = String(text || '').trim();
+      try { return JSON.parse(t); } catch (first) {
+        try { return JSON.parse(t.replace(/[\r\n\u2028\u2029]+/g, '')); } catch (_) { throw first; }
+      }
+    }
+
     function parseBackup(jsonStr) {
       if (!jsonStr || !String(jsonStr).trim()) return { ok: false, error: 'Bitte Backup-Daten einfügen.' };
       let parsed;
-      try { parsed = JSON.parse(jsonStr); } catch (e) {
+      try { parsed = parseJsonLenient(jsonStr); } catch (e) {
         return { ok: false, error: 'Das ist kein gültiges JSON. Bitte den kompletten Backup-Text einfügen.' };
       }
       const src = parsed && typeof parsed === 'object' ? (parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed) : null;
@@ -8233,7 +8247,12 @@
       const native = nativeBridge();
       const inWebView = isAndroidWebView();
       const shareFile = native ? null : shareableBackupFile(json, filename);
-      const st = { status: null, msg: '', pendingDownload: false, showText: false, nativeBusy: false };
+      const st = { status: null, msg: '', pendingDownload: false, showText: false, nativeBusy: false, showParts: false, copied: new Set() };
+      // Große Backups in Teilen kopieren: Android verschluckt Texte ab ca. 1 MB in Zwischenablage/Teilen still
+      const PART = 150000;
+      const parts = json.length > PART ? Array.from({ length: Math.ceil(json.length / PART) }, (_, i) => json.slice(i * PART, (i + 1) * PART)) : null;
+      // Als Text teilen (wenn Dateien nicht gehen) – nur für kleinere Backups, sonst kommt beim Empfänger nichts an
+      const canShareText = !native && !shareFile && typeof navigator.share === 'function' && json.length < 400000;
       const done = (msg) => {
         st.status = 'ok';
         st.msg = msg;
@@ -8265,8 +8284,18 @@
           ${!native && canSavePicker() ? html`<button type="button" class="btn btn--primary btn--lg" data-bk="save">${icon('file')}Speichern unter …</button>` : ''}
           ${shareFile ? html`<button type="button" class="btn ${canSavePicker() ? 'btn--soft' : 'btn--primary'} btn--lg" data-bk="share">${icon('share')}Teilen / in Dateien sichern</button>` : ''}
           ${native || inWebView ? '' : html`<button type="button" class="btn ${canSavePicker() || shareFile ? 'btn--soft' : 'btn--primary'} btn--lg" data-bk="download">${icon('download')}Herunterladen</button>`}
-          <button type="button" class="btn ${inWebView && !native ? 'btn--primary' : 'btn--soft'} btn--lg" data-bk="copy">${icon('copy')}Als Text kopieren</button>
+          ${canShareText ? html`<button type="button" class="btn btn--soft btn--lg" data-bk="share-text">${icon('share')}Als Text teilen</button>` : ''}
+          <button type="button" class="btn ${inWebView && !native && !parts ? 'btn--primary' : 'btn--soft'} btn--lg" data-bk="copy">${icon('copy')}Als Text kopieren</button>
+          ${parts ? html`<button type="button" class="btn ${inWebView && !native ? 'btn--primary' : 'btn--soft'} btn--lg" data-bk="parts">${icon('layers')}In ${parts.length} Teilen kopieren</button>` : ''}
         </div>
+        ${parts && st.showParts ? html`
+          <div class="bk-parts">
+            <p class="hint">Teile der Reihe nach kopieren und nacheinander in <b>eine</b> Notiz einfügen. Zum Laden alles zusammen unter „Backup als Text einfügen“ einfügen.</p>
+            <div class="bk-parts-grid">
+              ${parts.map((_, i) => html`<button type="button" class="${cls('btn btn--soft bk-part', st.copied.has(i) && 'is-done')}" data-bk="part" data-i="${i}">
+                ${st.copied.has(i) ? icon('check') : ''}Teil ${i + 1}/${parts.length}</button>`)}
+            </div>
+          </div>` : ''}
         <button type="button" class="text-btn text-btn--muted bk-showtext" data-bk="text">${st.showText ? 'Text ausblenden' : 'Backup-Text anzeigen (zum manuellen Markieren)'}</button>
         ${st.showText ? html`<textarea class="backup-area" readonly aria-label="Backup als Text">${json.length > 400000 ? json.slice(0, 400000) + '\n… (gekürzt – bitte „Als Text kopieren“ oder eine Datei nutzen)' : json}</textarea>` : ''}`;
 
@@ -8350,6 +8379,27 @@
             } else if (what === 'text') {
               st.showText = !st.showText;
               rerender();
+            } else if (what === 'parts') {
+              st.showParts = !st.showParts;
+              rerender();
+            } else if (what === 'part') {
+              const i = Number(b.dataset.i);
+              copyTextAsync(parts[i], el).then((ok) => {
+                if (!ok) { fail(`Teil ${i + 1} konnte nicht kopiert werden – bitte nochmal tippen.`); rerender(); return; }
+                st.copied.add(i);
+                haptic();
+                if (st.copied.size === parts.length) done(`Alle ${parts.length} Teile kopiert – liegen sie zusammen in einer Notiz, ist das Backup gesichert.`);
+                else { st.status = null; }
+                rerender();
+              });
+            } else if (what === 'share-text') {
+              let pr;
+              try { pr = navigator.share({ title: 'IRONLOG Backup', text: json }); } catch (err) { pr = Promise.reject(err); }
+              pr.then(() => { done('Als Text geteilt.'); rerender(); }).catch((err) => {
+                if (err && err.name === 'AbortError') return;
+                fail('Teilen nicht möglich. Bitte „Als Text kopieren“ nutzen.');
+                rerender();
+              });
             }
           });
         }
@@ -8484,7 +8534,7 @@
       const values = await formSheet({
         title: 'Backup als Text einfügen',
         submitLabel: 'Backup prüfen',
-        fields: [{ name: 'json', label: 'Backup-Text', type: 'textarea', placeholder: '{"app":"IRONLOG_GYM_TRACKER", …}', required: true, rows: 7, hint: 'Füge den kompletten kopierten Text ein. Vor dem Ersetzen siehst du eine Zusammenfassung.' }]
+        fields: [{ name: 'json', label: 'Backup-Text', type: 'textarea', placeholder: '{"app":"IRONLOG_GYM_TRACKER", …}', required: true, rows: 7, hint: 'Füge den kompletten kopierten Text ein. In Teilen kopiert? Alle Teile der Reihe nach in dieses Feld einfügen – Zeilenumbrüche dazwischen sind egal. Vor dem Ersetzen siehst du eine Zusammenfassung.' }]
       });
       if (values) await startImport(values.json);
     };
@@ -9236,7 +9286,7 @@
       if (!t) { out.error = 'Die Datei ist leer.'; return out; }
       if (t[0] === '{' || t[0] === '[') {
         let parsed;
-        try { parsed = JSON.parse(t); } catch (_) { out.error = 'Das ist kein gültiges JSON.'; return out; }
+        try { parsed = parseJsonLenient(t); } catch (_) { out.error = 'Das ist kein gültiges JSON.'; return out; }
         const data = parsed && !Array.isArray(parsed) && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
         if (data && !Array.isArray(data) && data.nutrition && typeof data.nutrition === 'object') {
           out.source = 'IRONLOG-Backup (nur Ernährung & Körper)';
@@ -12243,7 +12293,7 @@
         maxAmountForKcal, netAnalysisCalc,
         normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope,
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
-        parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport,
+        parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
         finishDraft, calendarMonth, upsertSession,
         html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion
       });

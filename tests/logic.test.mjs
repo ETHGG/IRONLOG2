@@ -646,3 +646,20 @@ describe('Regressionen aus der unabhängigen Prüfung (2.7.1)', () => {
     assert.equal(r.entries[0].date, '2026-11-28');
   });
 });
+
+describe('Backup in Teilen (Android-App ohne Datei-Speicherung)', () => {
+  test('in Teilen kopiertes und mit Zeilenumbrüchen zusammengesetztes Backup lässt sich laden', () => {
+    const b = JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION, data: {
+      exercises: [{ id: 'ex1', name: 'Bankdrücken mit sehr langem Namen' }], machines: [],
+      splits: [{ id: 'sp1', order: 1, name: 'Push', items: [] }], sessions: [] } });
+    const parts = [b.slice(0, 40), b.slice(40, 95), b.slice(95)];
+    const pasted = parts.join('\n\n');                 // so fügt eine Notizen-App die Teile typischerweise zusammen
+    const r = app.parseBackup(pasted);
+    assert.equal(r.ok, true);
+    assert.equal(r.data.exercises[0].name, 'Bankdrücken mit sehr langem Namen');
+  });
+  test('echte Fehler bleiben Fehler', () => {
+    assert.equal(app.parseBackup('{"app":').ok, false);
+    assert.throws(() => app.parseJsonLenient('{kaputt'));
+  });
+});

@@ -7,6 +7,7 @@
  * (lokal alternativ CHROME_PATH=/pfad/zu/chrome setzen). Ein kleiner Webserver wird automatisch gestartet.
  */
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { extname, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +49,7 @@ async function check(name, fn, ctxOptions = {}) {
     results.push([true, name]);
   } catch (err) {
     results.push([false, name, err.message.split('\n')[0]]);
+    try { await page.screenshot({ path: join(tmpdir(), `ironlog-e2e-fehler-${results.length}.png`) }); } catch (_) { /* egal */ }
   } finally {
     await ctx.close();
   }
@@ -120,13 +122,16 @@ await check('Gespeicherte Einheit bearbeiten: erste Eingabe zerstört die Karten
   await open(p);
   await closeChangelog(p);
   await p.click('.tab[data-tab="workout"]');
-  const w = p.locator('input[data-field="weight"], input[name="weight"], .set-row input').first();
-  await w.click(); await p.keyboard.type('40'); await p.keyboard.press('Tab'); await p.keyboard.type('10');
+  await p.locator('.set-row input[data-field="weight"]').first().fill('40');
+  await p.locator('.set-row input[data-field="reps"]').first().fill('10');
+  await p.waitForTimeout(300);
   await p.click('[data-act="finish"]'); await p.waitForTimeout(400);
   const choice = top(p).locator('[data-choice="all"]');
   if (await choice.count()) { await choice.click(); await p.waitForTimeout(400); }
+  // Speichern, Scrollen und Neuzeichnen nach dem Abschließen erst ausklingen lassen
+  await p.waitForTimeout(900);
   // Genau dieses Feld beobachten (nicht neu suchen): es muss die ganze Zeit im Dokument bleiben
-  const reps = await p.locator('.set-row input').nth(1).elementHandle();
+  const reps = await p.locator('.set-row input[data-field="reps"]').first().elementHandle();
   await reps.click(); await reps.press('End'); await p.keyboard.press('Backspace');
   await p.waitForTimeout(400);                                   // Neuzeichnen nach der ersten Änderung abwarten
   await p.keyboard.press('Backspace'); await p.keyboard.type('1');
@@ -208,6 +213,32 @@ await check('Android-App ohne Brücke: ehrlicher Hinweis, Kopieren als Hauptweg'
   assert.match(await top(p).locator('.notice').first().innerText(), /ohne Speicher-Brücke/);
   assert.equal(await top(p).locator('[data-bk="download"]').count(), 0);
   assert.match(await top(p).locator('[data-bk="copy"]').getAttribute('class'), /btn--primary/);
+}, { userAgent: WEBVIEW_UA });
+
+await check('Großes Backup in der Android-App: Kopieren in Teilen, Zusammensetzen lädt wieder', async (p, ctx) => {
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(p);
+  const entries = Array.from({ length: 1400 }, (_, i) => ({ id: `n${i}`, date: '2026-11-20', time: '12:00', name: `Testgericht Nummer ${i} mit etwas längerem Namen`, grams: 100, quick: true, per100: { kcal: 500, protein: 30, carbs: 50, fat: 20, fiber: 5 } }));
+  await putMeta(p, [['seenChangelogV2', true], ['nutriLog', entries]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="data"]');
+  await p.click('[data-act="backup-export"]'); await p.waitForTimeout(300);
+  const partsBtn = top(p).locator('[data-bk="parts"]');
+  assert.equal(await partsBtn.count(), 1, 'Teile-Knopf vorhanden');
+  await partsBtn.click(); await p.waitForTimeout(200);
+  const n = await top(p).locator('[data-bk="part"]').count();
+  assert.ok(n >= 2);
+  let joined = '';
+  for (let i = 0; i < n; i++) {
+    await top(p).locator(`[data-bk="part"][data-i="${i}"]`).click(); await p.waitForTimeout(150);
+    joined += (i ? '\n\n' : '') + await p.evaluate(() => navigator.clipboard.readText());
+  }
+  assert.match(await top(p).locator('.notice--ok').innerText(), /Alle \d+ Teile kopiert/);
+  await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(300);
+  await p.click('[data-act="backup-paste"]'); await p.waitForTimeout(300);
+  await top(p).locator('textarea').fill(joined);
+  await top(p).locator('button[type=submit]').click(); await p.waitForTimeout(600);
+  assert.match(await top(p).locator('.confirm-list, [data-choice]').first().innerText(), /\S/, 'Backup wurde erkannt');
 }, { userAgent: WEBVIEW_UA });
 
 await browser.close();
