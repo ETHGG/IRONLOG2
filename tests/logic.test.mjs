@@ -1,0 +1,322 @@
+/**
+ * IRONLOG – Logik-Tests ohne Browser.
+ * Start:  node --test tests/logic.test.mjs      (oder: npm test)   · benötigt Node 18+ und keine weiteren Pakete
+ *
+ * Die App wird aus index.html geladen (tests/harness.mjs) und gibt ihre reinen Funktionen über
+ * window.__IRONLOG_TEST__ heraus. Datum ist fest: Mo., 30.11.2026, 12:00 Uhr (Berlin).
+ */
+process.env.TZ = 'Europe/Berlin';
+
+import { test, describe, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadApp } from './harness.mjs';
+
+const NOW = Date.UTC(2026, 10, 30, 11, 0, 0);          // 30.11.2026 12:00 MEZ (Montag)
+const TODAY = '2026-11-30';
+const app = loadApp({ now: NOW });
+/** Vergleicht Objekte aus der App-VM (anderer Realm) nach Inhalt. */
+const same = (actual, expected) => assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected);
+const near = (a, b, eps = 1e-6, msg) => assert.ok(Math.abs(a - b) <= eps, msg || `${a} ≈ ${b}`);
+
+/** Abgeschlossene Trainingseinheit an einem Datum. */
+function session(date, { rest = false, id = `s-${date}` } = {}) {
+  return app.normSession({
+    id, date, splitId: 'sp1', splitName: rest ? 'Pausentag' : 'Push', isRestDay: rest,
+    entries: rest ? [] : [{ exerciseId: 'ex1', machineId: 'm1', sets: [{ weight: 80, reps: 8, completed: true }] }]
+  });
+}
+function setSessions(list) {
+  app.S.sessions = list.filter(Boolean);
+  app.Idx.touch();
+}
+
+describe('Grundlagen', () => {
+  test('Build-Kennung ist in index.html, Meta-Tag und sw.js gleich', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+    const meta = html.match(/<meta name="ironlog-build" content="([^"]+)">/)[1];
+    const swBuild = sw.match(/const BUILD = '([^']+)'/)[1];
+    assert.equal(meta, app.APP_BUILD);
+    assert.equal(swBuild, app.APP_BUILD);
+  });
+  test('feste Testzeit greift', () => {
+    assert.equal(app.todayIso(), TODAY);
+    assert.equal(app.addDays(TODAY, -30), '2026-10-31');
+    assert.equal(app.addDays('2026-03-28', 2), '2026-03-30');   // über die Zeitumstellung hinweg
+  });
+  test('Zahlen mit Komma und Punkt', () => {
+    assert.equal(app.parseNum('82,5'), 82.5);
+    assert.equal(app.parseNum('82.5'), 82.5);
+    assert.equal(app.parseNum(''), null);
+    assert.equal(app.parseNum('abc'), null);
+  });
+});
+
+describe('Trainingslogik', () => {
+  test('Wiederholungen mit Partials', () => {
+    assert.equal(app.effectiveReps(8, 2), 9);
+    assert.equal(app.effectiveReps(0, 4), 0);
+  });
+  test('1RM-Schätzung (Brzycki bis 10, darüber Epley)', () => {
+    assert.equal(app.calcE1RM(100, 1), 100);
+    near(app.calcE1RM(100, 10), 100 * 36 / 27, 1e-9);
+    near(app.calcE1RM(100, 12), 140, 1e-9);
+    assert.equal(app.calcE1RM(0, 8), 0);
+  });
+  test('Volumen inklusive Dropsets', () => {
+    assert.equal(app.calcSetVolume({ weight: 50, reps: 10 }), 500);
+    assert.equal(app.calcSetVolume({ weight: 50, reps: 10, type: 'dropset', drops: [{ weight: 30, reps: 8 }, { weight: 0, reps: 5 }] }), 740);
+  });
+  test('Einheiten-Normalisierung verwirft Ungültiges', () => {
+    assert.equal(app.normSession({ date: TODAY }), null);
+    assert.equal(app.normSession({ id: 'x', date: '30.11.2026' }), null);
+    const s = session(TODAY);
+    assert.equal(s.entries.length, 1);
+    assert.equal(app.isWorkoutSession(s), true);
+    assert.equal(app.isWorkoutSession(session(TODAY, { rest: true })), false);
+  });
+  test('Wochentage aus dem Namen des Trainingstags', () => {
+    assert.deepEqual([...app.weekdaysInName('Montag – Push')], [1]);
+    assert.deepEqual([...app.weekdaysInName('Di/Do – Pull')].sort(), [2, 4]);
+    assert.equal(app.weekdaysInName('Beine').size, 0);
+  });
+});
+
+describe('Trainings-Timer', () => {
+  test('laufender Timer: gespeicherte + laufende Sekunden', () => {
+    const d = { timerElapsed: 600, timerStartedAt: NOW - 60000 };
+    assert.equal(app.draftElapsedSec(d), 660);
+  });
+  test('pausierter Timer zählt nicht weiter', () => {
+    assert.equal(app.draftElapsedSec({ timerElapsed: 125 }), 125);
+  });
+  test('vergessener Timer wird bei 3:30 h gestoppt', () => {
+    const d = { timerElapsed: 0, timerStartedAt: NOW - 4 * 3600 * 1000 };
+    assert.equal(app.capForgottenTimer(d), true);
+    assert.equal(d.timerElapsed, app.MAX_TIMER_SEC);
+    assert.equal(d.timerStartedAt, undefined);
+    assert.equal(app.capForgottenTimer({ timerElapsed: 100, timerStartedAt: NOW - 1000 }), false);
+  });
+  test('Anzeigeformat', () => {
+    assert.equal(app.fmtTimer(65), '01:05');
+    assert.equal(app.fmtTimer(3725), '1:02:05');
+    assert.equal(app.fmtTimer(-5), '00:00');
+  });
+});
+
+describe('Plan- und Backup-Normalisierung', () => {
+  const base = () => ({
+    app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION,
+    data: {
+      exercises: [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }],
+      machines: [{ id: 'm1', exerciseId: 'ex1', name: 'Langhantel', unit: 'kg' }],
+      splits: [{ id: 'sp1', order: 1, name: 'Montag – Push', items: [{ exerciseId: 'ex1', targetSets: 3 }, { exerciseId: 'fehlt', targetSets: 2 }] }],
+      sessions: [session('2026-11-23'), { id: 'kaputt' }]
+    }
+  });
+  test('ungültige Eingaben werden abgelehnt', () => {
+    assert.equal(app.parseBackup('').ok, false);
+    assert.equal(app.parseBackup('{kein json').ok, false);
+    assert.equal(app.parseBackup(JSON.stringify({ data: { exercises: [] } })).ok, false);
+    const noPlan = base(); noPlan.data.splits = [];
+    assert.equal(app.parseBackup(JSON.stringify(noPlan)).ok, false);
+  });
+  test('Plan: Übungen ohne Stammdaten fallen heraus, kaputte Einheiten werden gezählt', () => {
+    const r = app.parseBackup(JSON.stringify(base()));
+    assert.equal(r.ok, true);
+    assert.equal(r.data.splits[0].items.length, 1);
+    assert.equal(r.counts.sessions, 1);
+    assert.equal(r.dropped, 1);
+  });
+  test('altes Backup ohne Ernährung lässt Ernährung unverändert', () => {
+    const r = app.parseBackup(JSON.stringify(base()));
+    assert.equal(r.data.nutrition, null);
+    assert.equal(r.counts.nutriEntries, null);
+  });
+  test('Backup 2.2/2.3 ohne Gewicht lässt das Gewicht unverändert', () => {
+    const b = base();
+    b.data.nutrition = { foods: [], entries: [], goals: [] };
+    const r = app.parseBackup(JSON.stringify(b));
+    assert.notEqual(r.data.nutrition, null);
+    assert.equal(r.data.nutrition.weights, null);
+    assert.equal(r.counts.weights, null);
+  });
+  test('Export → Import ergibt denselben Bestand (inkl. Ernährung und Gewicht)', () => {
+    const r = app.parseBackup(JSON.stringify(base()));
+    Object.assign(app.S, { exercises: r.data.exercises, machines: r.data.machines, splits: r.data.splits, sessions: r.data.sessions });
+    app.Nutri.foods = [app.normFood({ id: 'f1', name: 'Skyr', per100: { kcal: 63, protein: 11 } })];
+    app.Nutri.log = [app.normNutriEntry({ id: 'n1', date: TODAY, time: '08:00', foodId: 'f1', name: 'Skyr', grams: 250, per100: { kcal: 63, protein: 11 } })];
+    app.Nutri.goals = app.normGoalList([{ from: TODAY, kcal: 2600, protein: 160 }]);
+    app.Nutri.weights = app.normWeightList([{ date: TODAY, kg: 80.4 }]);
+    const payload = app.buildBackupPayload();
+    const again = app.parseBackup(JSON.stringify(payload));
+    assert.equal(again.ok, true);
+    assert.equal(again.counts.sessions, 1);
+    assert.equal(again.counts.foods, 1);
+    assert.equal(again.counts.nutriEntries, 1);
+    assert.equal(again.counts.weights, 1);
+    assert.equal(again.data.nutrition.goals[0].kcal, 2600);
+    assert.equal(again.data.nutrition.weights[0].kg, 80.4);
+  });
+});
+
+describe('Ernährung: Summen und Normalisierung', () => {
+  test('Werte eines Eintrags und Tagessumme', () => {
+    const per100 = { kcal: 380, carbs: 6, protein: 78, fat: 5, fiber: 1 };
+    const e1 = app.normNutriEntry({ id: 'a', date: TODAY, time: '07:00', name: 'Whey', grams: 30, per100 });
+    const e2 = app.normNutriEntry({ id: 'b', date: TODAY, time: '12:00', name: 'Whey', grams: 45.5, per100 });
+    near(app.entryValues(e1).kcal, 114);
+    const sum = app.sumEntries([e1, e2]);
+    near(sum.kcal, 114 + 172.9, 1e-9);
+    near(sum.protein, 23.4 + 35.49, 1e-9);
+  });
+  test('Einträge ohne Menge oder mit falschem Datum werden verworfen; Zeit wird repariert', () => {
+    assert.equal(app.normNutriEntry({ id: 'x', date: TODAY, grams: 0 }), null);
+    assert.equal(app.normNutriEntry({ id: 'x', date: 'heute', grams: 10 }), null);
+    assert.equal(app.normNutriEntry({ id: 'x', date: TODAY, grams: 10, time: '25:99' }).time, '12:00');
+  });
+  test('100-g-Werte werden begrenzt, Schnell-Gerichte (je Portion) nicht', () => {
+    assert.equal(app.normFood({ id: 'f', name: 'Fehler', per100: { kcal: 1500 } }).per100.kcal, 900);
+    assert.equal(app.normFood({ id: 'q', name: 'Döner', quick: true, per100: { kcal: 1150 } }).per100.kcal, 1150);
+  });
+});
+
+describe('Ernährung: Ziel-Auflösung mit Trainingstagen', () => {
+  beforeEach(() => {
+    app.S.splits = [app.normSplit({ id: 'sp1', order: 1, name: 'Montag – Push', items: [] })];
+    app.S.draft = null;
+    app.Nutri.goals = app.normGoalList([
+      { from: '2026-11-01', kcal: 2400, protein: 150 },
+      { from: '2026-11-20', kcal: 2600, protein: 160, carbs: 280, trainOn: true, train: { kcal: 2900, protein: null } }
+    ]);
+    setSessions([session('2026-11-25'), session('2026-11-26', { rest: true })]);
+  });
+  test('Trainingstag: Einheit im Log, Ruhetag abgehakt, vergangener Tag ohne Log', () => {
+    assert.equal(app.isTrainingDay('2026-11-25'), true);
+    assert.equal(app.isTrainingDay('2026-11-26'), false);
+    assert.equal(app.isTrainingDay('2026-11-27'), false);
+  });
+  test('heute ohne Log: Wochenplan entscheidet', () => {
+    assert.equal(app.isTrainingDay(TODAY), true);                // Montag laut Plan
+    assert.equal(app.isTrainingDay('2026-12-01'), false);        // Dienstag ohne Plan
+  });
+  test('Ziel je Tag: Trainingstag-Werte, leere Felder übernehmen den Ruhetag', () => {
+    const t = app.Nutri.goalFor('2026-11-25');
+    assert.equal(t.trainDay, true);
+    assert.equal(t.kcal, 2900);
+    assert.equal(t.protein, 160);                                 // leer → Ruhetag-Wert
+    assert.equal(t.carbs, 280);
+    const r = app.Nutri.goalFor('2026-11-26');
+    assert.equal(r.trainDay, false);
+    assert.equal(r.kcal, 2600);
+  });
+  test('frühere Tage behalten ihr damaliges Ziel, davor gilt das erste', () => {
+    assert.equal(app.Nutri.goalFor('2026-11-10').kcal, 2400);
+    assert.equal(app.Nutri.goalFor('2026-10-01').kcal, 2400);
+  });
+  test('je Datum nur ein Ziel, sortiert', () => {
+    const list = app.normGoalList([{ from: '2026-11-05', kcal: 1 }, { from: '2026-11-01', kcal: 2 }, { from: '2026-11-05', kcal: 3 }]);
+    same(list.map((g) => [g.from, g.kcal]), [['2026-11-01', 2], ['2026-11-05', 3]]);
+  });
+});
+
+describe('Ernährung: Kalorien-Grammgrenze und Netto-Analyse', () => {
+  test('Grenze richtet sich nur nach Kalorien', () => {
+    same(app.maxAmountForKcal(2600, 2000, 200), { state: 'ok', max: 300 });
+    same(app.maxAmountForKcal(2600, 2000, 372), { state: 'ok', max: 161 });   // abgerundet
+    same(app.maxAmountForKcal(2600, 2600, 200), { state: 'full', max: 0 });
+    same(app.maxAmountForKcal(2600, 2800, 200), { state: 'full', max: 0 });
+    same(app.maxAmountForKcal(null, 500, 200), { state: 'nogoal', max: null });
+    same(app.maxAmountForKcal(2600, 500, 0), { state: 'nokcal', max: null });
+    same(app.maxAmountForKcal(2600, 1400, 700, true), { state: 'ok', max: 1.7 });  // Portionen
+  });
+  test('Netto-Analyse: Brutto als Netto, Werte je 100 g', () => {
+    const items = [
+      { grams: '30', per100: { kcal: 380, carbs: 6, protein: 78, fat: 5, fiber: 1 } },
+      { grams: '300', per100: { kcal: 47, carbs: 4.9, protein: 3.4, fat: 1.5, fiber: 0 } }
+    ];
+    const c = app.netAnalysisCalc(items, '', false);
+    assert.equal(c.gross, 330);
+    assert.equal(c.net, 330);
+    near(c.tot.kcal, 255);
+    near(c.per100.kcal, 255 / 330 * 100, 1e-9);
+  });
+  test('Netto-Analyse: Kochverlust erhöht die Werte je 100 g', () => {
+    const items = [{ grams: '1000', per100: { kcal: 150, carbs: 20, protein: 10, fat: 3, fiber: 2 } }];
+    const c = app.netAnalysisCalc(items, '750', true);
+    assert.equal(c.net, 750);
+    near(c.per100.kcal, 200, 1e-9);
+    near(c.per100.protein, 13.333333333, 1e-6);
+    assert.equal(app.netAnalysisCalc(items, '', true).per100.kcal, 0);     // ohne Netto keine Division durch 0
+  });
+});
+
+describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
+  const series = (days, startKg, perDay, { from = TODAY } = {}) =>
+    Array.from({ length: days }, (_, i) => ({ id: `w${i}`, date: app.addDays(from, -(days - 1) + i), kg: startKg + perDay * i, createdAt: i }));
+
+  test('Normalisierung: ein Wert je Tag, unplausible Werte fallen heraus', () => {
+    const list = app.normWeightList([
+      { id: 'a', date: TODAY, kg: '80,4', createdAt: 1 },
+      { id: 'b', date: TODAY, kg: 80.1, createdAt: 2 },
+      { id: 'c', date: '2026-11-29', kg: 5 },
+      { id: 'd', date: 'gestern', kg: 80 }
+    ]);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].kg, 80.1);
+  });
+  test('Gewicht an einem Tag', () => {
+    const list = app.normWeightList([{ date: '2026-11-10', kg: 82 }, { date: '2026-11-20', kg: 81 }]);
+    assert.equal(app.weightOn(list, '2026-11-15'), 82);
+    assert.equal(app.weightOn(list, '2026-11-25'), 81);
+    assert.equal(app.weightOn(list, '2026-11-01'), 82);              // vor der ersten Messung
+    assert.equal(app.weightOn([], TODAY), null);
+  });
+  test('Wochenschnitt und Trend', () => {
+    const list = app.normWeightList(series(14, 82, -0.1));          // 82,0 → 80,7
+    const st = app.weightStats(list, TODAY);
+    near(st.latest.kg, 80.7, 1e-9);
+    near(st.avg7, 81.0, 1e-9);                                       // Mittel aus 81,3 … 80,7
+    near(st.prev7, 81.7, 1e-9);
+    near(st.weekDelta, -0.7, 1e-9);
+    near(st.trendPerWeek, -0.7, 1e-9);
+    assert.equal(app.weightStats([], TODAY), null);
+  });
+  test('Trend erst ab 3 Messungen über mind. 7 Tage', () => {
+    const list = app.normWeightList([{ date: '2026-11-28', kg: 80 }, { date: TODAY, kg: 79.8 }]);
+    assert.equal(app.weightStats(list, TODAY).trendPerWeek, null);
+  });
+  test('Verbrauchsschätzung: Ø Kalorien − Gewichtsänderung × 7.700', () => {
+    const weights = app.normWeightList(series(21, 82, -0.05));       // −0,35 kg/Woche
+    const kcal = new Map();
+    for (let i = 0; i < 21; i++) kcal.set(app.addDays(TODAY, -i), 2200);
+    const r = app.estimateTdee(weights, kcal, TODAY);
+    assert.equal(r.ok, true);
+    near(r.slopePerWeek, -0.35, 1e-9);
+    assert.equal(r.tdee, 2590);                                       // 2200 + 0,05 × 7700 = 2585 → auf 10 gerundet
+  });
+  test('Verbrauchsschätzung braucht genug Daten', () => {
+    const kcal = new Map();
+    for (let i = 0; i < 28; i++) kcal.set(app.addDays(TODAY, -i), 2200);
+    assert.equal(app.estimateTdee(app.normWeightList(series(3, 80, 0)), kcal, TODAY).ok, false);            // zu wenige Messungen
+    const shortSpan = app.normWeightList(series(10, 80, 0));
+    const r1 = app.estimateTdee(shortSpan, kcal, TODAY);
+    assert.equal(r1.ok, false);
+    assert.match(r1.reason, /14 Tage/);
+    const fewDays = new Map([[TODAY, 2000], [app.addDays(TODAY, -1), 2000]]);
+    const r2 = app.estimateTdee(app.normWeightList(series(21, 80, 0)), fewDays, TODAY);
+    assert.equal(r2.ok, false);
+    assert.match(r2.reason, /Kalorien an mind\./);
+  });
+  test('Eiweiß pro kg', () => {
+    assert.equal(app.proteinPerKg(160, 80), 2);
+    assert.equal(app.proteinPerKg(160, null), null);
+    assert.equal(app.proteinPerKg(0, 80), 0);
+  });
+  test('Ausgleichsgerade', () => {
+    near(app.linSlope([{ x: 0, y: 1 }, { x: 1, y: 3 }, { x: 2, y: 5 }]), 2, 1e-12);
+    assert.equal(app.linSlope([{ x: 1, y: 1 }]), null);
+    assert.equal(app.linSlope([{ x: 1, y: 1 }, { x: 1, y: 2 }]), null);
+  });
+});
