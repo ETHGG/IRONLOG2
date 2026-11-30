@@ -479,3 +479,49 @@ describe('Teil-Import Ernährung & Körper', () => {
     assert.match(app.parseNutritionImport('a,b\n1,2').error, /Datumsspalte/);
   });
 });
+
+describe('Skip & Krank', () => {
+  test('Art bleibt nur an Tagen ohne Sätze erhalten, Unbekanntes fällt weg', () => {
+    assert.equal(app.normSession({ id: 'a', date: TODAY, isRestDay: true, skipKind: 'skip', entries: [] }).skipKind, 'skip');
+    assert.equal(app.normSession({ id: 'b', date: TODAY, isRestDay: true, skipKind: 'sick', entries: [] }).skipKind, 'sick');
+    assert.equal(app.normSession({ id: 'c', date: TODAY, isRestDay: true, skipKind: 'faul', entries: [] }).skipKind, undefined);
+    assert.equal(session(TODAY).skipKind, undefined);
+  });
+  test('Kalender: eigene Markierung, Krank zählt nicht gegen die Quote, Skip schon', () => {
+    setSessions([
+      session('2026-11-02'),
+      app.normSession({ id: 'k', date: '2026-11-03', splitName: 'Pull', isRestDay: true, skipKind: 'sick', entries: [] }),
+      app.normSession({ id: 's', date: '2026-11-04', splitName: 'Beine', isRestDay: true, skipKind: 'skip', entries: [] }),
+      app.normSession({ id: 'r', date: '2026-11-05', splitName: 'Pausentag', isRestDay: true, entries: [] })
+    ]);
+    const cal = app.calendarMonth(2026, 10);
+    const kindOf = (d) => cal.cells.find((c) => c.date === d).kind;
+    assert.equal(kindOf('2026-11-03'), 'sick');
+    assert.equal(kindOf('2026-11-04'), 'skip');
+    assert.equal(kindOf('2026-11-05'), 'rest');
+    assert.equal(cal.skipped, 1);
+    assert.equal(cal.sick, 1);
+    assert.equal(cal.done, 2);
+    // relevant: 2 erledigt + 1 Skip + offene Tage danach (06.–29.11. = 24) – Krank nicht
+    assert.equal(cal.missed, 24);
+    assert.equal(cal.rate, Math.round((2 / (2 + 24 + 1)) * 100));
+  });
+  test('Training am selben Tag gewinnt über eine Markierung', () => {
+    setSessions([session('2026-11-10'), app.normSession({ id: 'x', date: '2026-11-10', isRestDay: true, skipKind: 'skip', entries: [] })]);
+    assert.equal(app.calendarMonth(2026, 10).cells.find((c) => c.date === '2026-11-10').kind, 'workout');
+  });
+  test('geskippte und kranke Tage gelten in der Ernährung als Ruhetag', () => {
+    setSessions([app.normSession({ id: 'k2', date: '2026-11-25', isRestDay: true, skipKind: 'sick', entries: [] })]);
+    assert.equal(app.isTrainingDay('2026-11-25'), false);
+  });
+  test('Backup behält die Markierung', () => {
+    const b = {
+      app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION,
+      data: {
+        exercises: [{ id: 'ex1', name: 'Bankdrücken' }], machines: [], splits: [{ id: 'sp1', order: 1, name: 'Push', items: [] }],
+        sessions: [{ id: 's1', date: TODAY, splitName: 'Push', isRestDay: true, skipKind: 'skip', entries: [] }]
+      }
+    };
+    assert.equal(app.parseBackup(JSON.stringify(b)).data.sessions[0].skipKind, 'skip');
+  });
+});

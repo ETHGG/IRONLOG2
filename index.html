@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.6.0-ernaehrung">
+  <meta name="ironlog-build" content="2.7.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1334,6 +1334,26 @@
       .nnet-result-vals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     .nquick { gap: 16px; }
+    .cl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+    .cl-list li { display: flex; align-items: flex-start; gap: 12px; }
+    .cl-list li > span:last-child { display: flex; flex-direction: column; gap: 2px; color: var(--ink-2); font-size: 0.875rem; line-height: 1.45; }
+    .cl-list b { color: var(--ink); font-size: 0.9375rem; }
+    /* Skip / Krank */
+    .cal-day.is-skip { background: rgba(246, 185, 59, 0.14); color: #f6b93b; font-weight: 700; }
+    .cal-day.is-sick { background: rgba(167, 139, 250, 0.16); color: #b9a4ff; font-weight: 700; }
+    .cal-day.is-skip .cal-mark .icon, .cal-day.is-sick .cal-mark .icon { width: 11px; height: 11px; }
+    .lg--skip { background: rgba(246, 185, 59, 0.18); color: #f6b93b; }
+    .lg--sick { background: rgba(167, 139, 250, 0.2); color: #b9a4ff; }
+    .lg--skip .icon, .lg--sick .icon { width: 10px; height: 10px; stroke-width: 2.6; }
+    .cal-skipinfo { margin-top: 8px; }
+    .day-mark.is-skip { background: #f6b93b; }
+    .day-mark.is-sick { background: #b9a4ff; }
+    .row-icon--skip { background: rgba(246, 185, 59, 0.16); color: #f6b93b; }
+    .row-icon--sick { background: rgba(167, 139, 250, 0.18); color: #b9a4ff; }
+    .log.is-skip .log-title .icon { color: #f6b93b; }
+    .log.is-sick .log-title .icon { color: #b9a4ff; }
+    .rest-card.is-skip .rest-icon { background: rgba(246, 185, 59, 0.16); color: #f6b93b; }
+    .rest-card.is-sick .rest-icon { background: rgba(167, 139, 250, 0.18); color: #b9a4ff; }
     .file-btn { position: relative; overflow: hidden; }
     .file-btn input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
     .file-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1521,6 +1541,8 @@
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2.8 9.2 4.6L12 12 2.8 7.4 12 2.8Z"/><path d="m2.8 12 9.2 4.6 9.2-4.6"/><path d="m2.8 16.6 9.2 4.6 9.2-4.6"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></symbol>
     <symbol id="i-flash" viewBox="0 0 24 24"><path d="M8 2.5h8l-1.5 5h-5L8 2.5Z"/><path d="M9.5 7.5h5V11l-1 1.5v8.5h-3v-8.5l-1-1.5V7.5Z"/><path d="M12 15v1.5"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><path d="m5 5 8 7-8 7V5Z"/><path d="M17 5v14"/></symbol>
+    <symbol id="i-sick" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 11v6"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 16.5v-5M12 7.8h.01"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.7 2.4 17.5a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4M12 17h.01"/></symbol>
   </svg>
@@ -1879,8 +1901,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.6.0';
-    const APP_BUILD = '2.6.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.7.0';
+    const APP_BUILD = '2.7.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -2582,6 +2604,11 @@
     const realSets = (entry) => entry.sets.filter(isRealSet);
     /** Trainingseinheit (auch ohne eingetragene Werte) – im Gegensatz zum abgehakten Pausentag. */
     const isWorkoutSession = (sess) => !sess.isRestDay && sess.entries.length > 0;
+    const SKIP_KINDS = ['skip', 'sick'];
+    const SKIP_META = {
+      skip: { label: 'Geskippt', short: 'Skip', iconName: 'skip', toast: 'Weak stay weak, skip halt du skinny bitch.' },
+      sick: { label: 'Krank', short: 'Krank', iconName: 'sick', toast: 'Gute Besserung, komm schnell wieder.' }
+    };
 
     function normEntry(e) {
       if (!e || typeof e !== 'object' || !e.exerciseId) return null;
@@ -2608,6 +2635,8 @@
       };
       if (Number.isFinite(Number(s.duration)) && Number(s.duration) > 0) out.duration = Math.round(Number(s.duration));
       if (s.demo === true) out.demo = true;
+      // Trainingstag ohne Training: bewusst ausgelassen („skip“) oder krank („sick“) – nur bei Tagen ohne Sätze
+      if (out.isRestDay && SKIP_KINDS.includes(s.skipKind)) out.skipKind = s.skipKind;
       return out;
     }
 
@@ -3804,7 +3833,7 @@
      * Speichert den aktiven Entwurf als Einheit (oder als abgehakten Tag ohne Sätze).
      * mode: 'all' → alle ausgefüllten Sätze · 'checked' → nur abgehakte
      */
-    function finishDraft(mode = 'all') {
+    function finishDraft(mode = 'all', skipKind = null) {
       const draft = S.draft;
       if (!draft) return null;
       const existing = draft.editingSessionId ? S.sessions.find((s) => s.id === draft.editingSessionId) : null;
@@ -3825,6 +3854,10 @@
         isRestDay: entries.length === 0,
         entries
       };
+      if (!entries.length && SKIP_KINDS.includes(skipKind)) {
+        rec.skipKind = skipKind;
+        rec.splitName = baseName;                 // „Push“ statt „Push (Abgehakt)“ – die Art steht in skipKind
+      }
       if (entries.length && durationSec > 0) rec.duration = durationSec;
       else delete rec.duration;
       if (existing && existing.demo) rec.demo = true;
@@ -3961,14 +3994,21 @@
       let done = 0;
       let missed = 0;
       let workouts = 0;
+      let skipped = 0;
+      let sick = 0;
       for (let day = 1; day <= daysInMonth; day++) {
         const date = `${year}-${pad2(month + 1)}-${pad2(day)}`;
         const logs = Idx.sessionsOn(date);
         let kind = 'none';
         let label = '';
-        if (logs.length) {
+        const workoutLog = logs.find(isWorkoutSession);
+        const skipLog = workoutLog ? null : logs.find((x) => x.skipKind) || null;   // Training gewinnt immer
+        if (logs.length && skipLog) {
+          kind = skipLog.skipKind;
+          if (kind === 'skip') skipped++; else sick++;
+        } else if (logs.length) {
           done++;
-          const workout = logs.find(isWorkoutSession);
+          const workout = workoutLog;
           if (workout) { workouts++; label = shortSplitName(workout.splitName); }
           kind = workout ? 'workout' : 'rest';
         } else if (date < today && firstLog && date >= firstLog) {
@@ -3979,8 +4019,8 @@
         }
         cells.push({ date, day, kind, label, isToday: date === today, logs });
       }
-      const relevant = done + missed;
-      return { offset, cells, done, missed, workouts, rate: relevant > 0 ? Math.round((done / relevant) * 100) : null };
+      const relevant = done + missed + skipped;            // Krank zählt nicht gegen die Quote
+      return { offset, cells, done, missed, workouts, skipped, sick, rate: relevant > 0 ? Math.round((done / relevant) * 100) : null };
     }
 
     /** Alle Übungen, zu denen es mindestens einen Arbeitssatz gibt. */
@@ -4526,7 +4566,7 @@
       const next = { exercises: clone(INITIAL_EXERCISES), machines: clone(INITIAL_MACHINES), splits: clone(INITIAL_SPLITS) };
       next.splits.forEach((sp, i) => { sp.order = i + 1; });
       const targets = { ...DEFAULT_VOLUME_TARGETS };
-      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [] });
+      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], seenChangelogV2: false });
       Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.loaded = true; Nutri.touch();
       S.exercises = next.exercises;
       S.machines = next.machines;
@@ -5523,15 +5563,16 @@
         const logs = Idx.sessionsOn(iso);
         const hasWorkout = logs.some(isWorkoutSession);
         const hasRest = logs.length > 0 && !hasWorkout;
+        const skipKindOfDay = hasRest ? (logs.find((x) => x.skipKind) || {}).skipKind || null : null;
         const hasDraft = !logs.length && Object.keys(S.drafts).some((k) => k.startsWith(`${iso}_`));
-        const state = hasWorkout ? 'Training gespeichert' : hasRest ? 'Pausentag abgehakt' : hasDraft ? 'Entwurf begonnen' : '';
+        const state = hasWorkout ? 'Training gespeichert' : skipKindOfDay ? SKIP_META[skipKindOfDay].label : hasRest ? 'Pausentag abgehakt' : hasDraft ? 'Entwurf begonnen' : '';
         return html`
           <button type="button" class="${cls('day', iso === date && 'is-selected', iso === today && 'is-today')}"
                   data-act="pick-day" data-date="${iso}" aria-pressed="${iso === date ? 'true' : 'false'}"
                   aria-label="${fmtDate(iso, 'full')}${iso === today ? ', heute' : ''}${state ? ', ' + state : ''}">
             <span class="day-wd">${wd}</span>
             <span class="day-num num">${parseIso(iso).getDate()}</span>
-            <span class="${cls('day-mark', hasWorkout && 'is-workout', hasRest && 'is-rest', hasDraft && 'is-draft')}"></span>
+            <span class="${cls('day-mark', hasWorkout && 'is-workout', hasRest && !skipKindOfDay && 'is-rest', skipKindOfDay && `is-${skipKindOfDay}`, hasDraft && 'is-draft')}"></span>
           </button>`;
       });
 
@@ -5649,6 +5690,19 @@
     }
 
     function restCard(d, saved) {
+      const savedSess = saved && d.editingSessionId ? S.sessions.find((x) => x.id === d.editingSessionId) : null;
+      if (savedSess && savedSess.skipKind) {
+        const m = SKIP_META[savedSess.skipKind];
+        return html`
+          <div class="${cls('card rest-card is-done', `is-${savedSess.skipKind}`)}">
+            <div class="rest-icon">${icon(m.iconName)}</div>
+            <h3 class="rest-title">${savedSess.skipKind === 'skip' ? 'Tag geskippt' : 'Krank gemeldet'}</h3>
+            <p class="rest-text">${savedSess.skipKind === 'skip'
+              ? html`„${shortSplitName(savedSess.splitName)}“ wurde ausgelassen und steht so im Kalender.`
+              : 'Gute Besserung – der Tag zählt im Kalender nicht gegen deine Quote.'}</p>
+            <button type="button" class="btn btn--ghost" data-act="rest-unlog">${icon('undo')}Markierung entfernen</button>
+          </div>`;
+      }
       if (saved) {
         return html`
           <div class="card rest-card is-done">
@@ -6366,8 +6420,23 @@
         if (!ok) return false;
       }
 
+      let skipKind = null;
       if (!hasAnySavable) {
-        if (!restDay) {
+        if (!restDay && !d.editingSessionId) {
+          // Trainingstag ohne einen einzigen gültigen Satz: bewusst ausgelassen oder krank?
+          const choice = await choiceDialog({
+            title: 'Kein Training eingetragen',
+            iconName: 'calendar',
+            message: `Für ${fmtDate(d.date, 'day')} ist kein gültiger Satz eingetragen. Wie soll der Tag im Kalender stehen?`,
+            options: [
+              { value: 'skip', label: 'Skip – heute ausgelassen', kind: 'soft' },
+              { value: 'sick', label: 'Krank', kind: 'soft' },
+              { value: 'cancel', label: 'Abbrechen', kind: 'ghost' }
+            ]
+          });
+          if (choice !== 'skip' && choice !== 'sick') return false;
+          skipKind = choice;
+        } else if (!restDay) {
           const ok = await confirmDialog({
             title: 'Tag ohne Sätze abhaken?',
             iconName: 'check-circle',
@@ -6408,14 +6477,15 @@
       if (mode === 'all') for (const p of ghostable) completeSet(p.entry, p.j);
 
       const wasEdit = Boolean(d.editingSessionId);
-      const rec = finishDraft(mode);
+      const rec = finishDraft(mode, skipKind);
       if (!rec) return false;
       requestPersistence();
       haptic('success');
       renderView('workout');
       if (!silentScroll) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
       syncTimerInterval();
-      if (rec.isRestDay) toast(`${fmtDate(rec.date, 'day')} abgehakt`, { type: 'success' });
+      if (rec.skipKind) toast(SKIP_META[rec.skipKind].toast, { type: rec.skipKind === 'skip' ? 'warn' : 'success', duration: 5000 });
+      else if (rec.isRestDay) toast(`${fmtDate(rec.date, 'day')} abgehakt`, { type: 'success' });
       else {
         const sum = sessionSummary(rec);
         const warmupCount = rec.entries.reduce((n, e) => n + e.sets.filter((s) => s.type === 'warmup' && Number(s.reps) > 0).length, 0);
@@ -6463,7 +6533,7 @@
       if (S.draft && S.draft.editingSessionId === sessionId) { openDay(sess.date); Persist.draftNow(); }
       renderView();
       if (after) after();
-      toast(sess.isRestDay ? 'Haken entfernt' : 'Einheit gelöscht', {
+      toast(sess.skipKind ? 'Markierung entfernt' : sess.isRestDay ? 'Haken entfernt' : 'Einheit gelöscht', {
         action: {
           label: 'Rückgängig',
           run: () => {
@@ -6577,7 +6647,7 @@
 
       const pads = Array.from({ length: cal.offset }, () => html`<span class="cal-pad" aria-hidden="true"></span>`);
       const cells = cal.cells.map((c) => {
-        const stateText = { workout: `Training gespeichert${c.label ? `: ${c.label}` : ''}`, rest: 'Pausentag abgehakt', missed: 'offen', future: '', none: '' }[c.kind];
+        const stateText = { workout: `Training gespeichert${c.label ? `: ${c.label}` : ''}`, rest: 'Pausentag abgehakt', skip: 'geskippt', sick: 'krank', missed: 'offen', future: '', none: '' }[c.kind];
         // Trainingstage zeigen wie bisher, WAS trainiert wurde – als Kürzel unter der Zahl (voller Name im Tages-Blatt)
         const short = c.kind === 'workout' && c.label ? [...c.label].slice(0, 6).join('').trim() : '';
         return html`
@@ -6586,7 +6656,7 @@
             <span class="num">${c.day}</span>
             ${short
               ? html`<span class="cal-mark cal-label" aria-hidden="true">${short}</span>`
-              : html`<span class="cal-mark">${c.kind === 'rest' ? icon('moon') : c.kind === 'missed' ? html`<i></i>` : ''}</span>`}
+              : html`<span class="cal-mark">${c.kind === 'rest' ? icon('moon') : c.kind === 'skip' ? icon('skip') : c.kind === 'sick' ? icon('sick') : c.kind === 'missed' ? html`<i></i>` : ''}</span>`}
           </button>`;
       });
 
@@ -6623,8 +6693,11 @@
             <div class="cal-legend" aria-hidden="true">
               <span><i class="lg lg--workout"></i>Training</span>
               <span><i class="lg lg--rest">${icon('moon')}</i>Pausentag</span>
+              <span><i class="lg lg--skip">${icon('skip')}</i>Skip</span>
+              <span><i class="lg lg--sick">${icon('sick')}</i>Krank</span>
               <span><i class="lg lg--missed"></i>Offen</span>
             </div>
+            ${cal.skipped || cal.sick ? html`<p class="hint cal-skipinfo num">${[cal.skipped ? plural(cal.skipped, 'Tag geskippt', 'Tage geskippt') : '', cal.sick ? `${plural(cal.sick, 'Tag', 'Tage')} krank (zählt nicht zur Quote)` : ''].filter(Boolean).join(' · ')}</p>` : ''}
             <p class="hint" style="margin-top:12px">Tippe auf einen Tag, um ihn zu öffnen oder nachzutragen.</p>
             ${isCurrentMonth ? '' : html`<button type="button" class="text-btn" data-act="cal-today">${icon('undo')}Zum aktuellen Monat</button>`}
           </div>
@@ -6718,10 +6791,10 @@
                   const workout = isWorkoutSession(l);
                   return html`
                     <div class="day-log">
-                      <span class="${cls('row-icon', workout && 'row-icon--accent')}">${icon(workout ? 'dumbbell' : 'moon')}</span>
+                      <span class="${cls('row-icon', workout && 'row-icon--accent', l.skipKind && `row-icon--${l.skipKind}`)}">${icon(workout ? 'dumbbell' : l.skipKind ? SKIP_META[l.skipKind].iconName : 'moon')}</span>
                       <span class="day-log-main">
-                        <b>${workout ? shortSplitName(l.splitName) : (/(abgehakt)/i.test(l.splitName) ? shortSplitName(l.splitName) + ' · ohne Sätze' : 'Pausentag')}</b>
-                        <span class="num">${workout ? [plural(sum.exercises, 'Übung', 'Übungen'), sum.sets ? plural(sum.sets, 'Arbeitssatz', 'Arbeitssätze') : 'ohne Werte abgehakt', l.duration ? fmtDurationShort(l.duration) : ''].filter(Boolean).join(' · ') : 'Als erledigt abgehakt'}</span>
+                        <b>${workout ? shortSplitName(l.splitName) : l.skipKind ? `${SKIP_META[l.skipKind].label} · ${shortSplitName(l.splitName)}` : (/(abgehakt)/i.test(l.splitName) ? shortSplitName(l.splitName) + ' · ohne Sätze' : 'Pausentag')}</b>
+                        <span class="num">${workout ? [plural(sum.exercises, 'Übung', 'Übungen'), sum.sets ? plural(sum.sets, 'Arbeitssatz', 'Arbeitssätze') : 'ohne Werte abgehakt', l.duration ? fmtDurationShort(l.duration) : ''].filter(Boolean).join(' · ') : l.skipKind === 'skip' ? 'Training ausgelassen' : l.skipKind === 'sick' ? 'Krank – zählt nicht zur Quote' : 'Als erledigt abgehakt'}</span>
                       </span>
                       <button type="button" class="btn btn--sm btn--tonal" data-day-open="${l.id}">Öffnen</button>
                       <button type="button" class="icon-btn" data-day-delete="${l.id}" aria-label="Eintrag löschen">${icon('trash')}</button>
@@ -7379,6 +7452,7 @@
     };
 
     function restLabel(sess) {
+      if (sess.skipKind) return `${SKIP_META[sess.skipKind].label} · ${shortSplitName(sess.splitName)}`;
       return /\(abgehakt\)/i.test(sess.splitName) ? shortSplitName(sess.splitName) : 'Pausentag';
     }
 
@@ -7435,14 +7509,14 @@
       const title = isWorkout ? shortSplitName(sess.splitName) : restLabel(sess);
       const sub = isWorkout
         ? [plural(sum.exercises, 'Übung', 'Übungen'), sum.sets ? plural(sum.sets, 'Arbeitssatz', 'Arbeitssätze') : 'ohne Werte abgehakt', sess.duration ? fmtDurationShort(sess.duration) : '', sum.volumeKg ? `${fmtNum(sum.volumeKg, 0)} kg` : ''].filter(Boolean).join(' · ')
-        : (/\(abgehakt\)/i.test(sess.splitName) ? 'Ohne Sätze abgehakt' : 'Abgehakt');
+        : sess.skipKind === 'skip' ? 'Training ausgelassen' : sess.skipKind === 'sick' ? 'Krank' : (/\(abgehakt\)/i.test(sess.splitName) ? 'Ohne Sätze abgehakt' : 'Abgehakt');
 
       return html`
-        <div class="${cls('log', isWorkout && 'is-workout', open && 'is-open')}" data-key="${sess.id}">
+        <div class="${cls('log', isWorkout && 'is-workout', sess.skipKind && `is-${sess.skipKind}`, open && 'is-open')}" data-key="${sess.id}">
           <button type="button" class="log-head" data-act="log-toggle" data-id="${sess.id}" aria-expanded="${open ? 'true' : 'false'}">
             <span class="log-date" aria-hidden="true"><b class="num">${parseIso(sess.date).getDate()}</b><i>${WEEKDAYS_SHORT[weekdayOf(sess.date) - 1]}</i></span>
             <span class="log-main">
-              <span class="log-title"><span>${title}</span>${isWorkout ? '' : icon('moon')}${sess.demo ? html`<span class="badge">Demo</span>` : ''}</span>
+              <span class="log-title"><span>${title}</span>${isWorkout ? '' : icon(sess.skipKind ? SKIP_META[sess.skipKind].iconName : 'moon')}${sess.demo ? html`<span class="badge">Demo</span>` : ''}</span>
               <span class="log-sub num"><span class="sr-only">${fmtDate(sess.date, 'long')}, </span>${sub}</span>
             </span>
             ${icon('chevron-down', 'log-chevron')}
@@ -12051,6 +12125,38 @@
       document.documentElement.classList.add('is-ready');
       announceUpdate();
       setupPwa().catch((e) => console.warn('[IRONLOG] PWA-Einrichtung:', e));
+      maybeShowChangelogV2().catch((e) => console.warn('[IRONLOG] Start-Meldung:', e));
+    }
+
+    /**
+     * Einmalige Start-Meldung „IRONLOG 2.0“. Der Status liegt in meta (seenChangelogV2) und wird schon beim
+     * Öffnen gesetzt – so erscheint sie auch nach Abbruch, Reload oder Update nie wieder (nur nach komplettem
+     * Zurücksetzen). Wartet, bis kein anderes Sheet offen ist.
+     */
+    async function maybeShowChangelogV2() {
+      if (await Storage.getMeta('seenChangelogV2')) return;
+      let tries = 0;
+      while ((Sheets.stack.length || document.visibilityState === 'hidden') && tries < 120) {
+        await new Promise((r) => setTimeout(r, 1000));
+        tries += 1;
+      }
+      if (Sheets.stack.length) return;                                 // nächster Start
+      // Zuerst speichern (in einer Transaktion: ein zweites offenes Fenster zeigt sie dann nicht nochmal)
+      let first = false;
+      await Storage.updateMeta('seenChangelogV2', (cur) => { first = !cur; return true; });
+      if (!first) return;
+      Sheets.open({
+        title: 'IRONLOG 2.0',
+        subtitle: 'Das ist neu',
+        body: html`
+          <ul class="cl-list">
+            <li><span class="row-icon row-icon--accent">${icon('apple')}</span><span><b>Ernährung</b>Kalorien und Makros tracken, Barcode-Scan, Online-Suche, Netto-Analyse für Gekochtes – mit eigenen Tageszielen.</span></li>
+            <li><span class="row-icon row-icon--accent">${icon('target')}</span><span><b>Körper</b>Check-ins mit Gewicht und Umfängen unter Statistik › Körper, Eiweiß in g/kg und geschätzter Tagesverbrauch.</span></li>
+            <li><span class="row-icon row-icon--accent">${icon('shield')}</span><span><b>Backup</b>Zuverlässiger sichern und Ernährung & Körper gezielt hinzufügen, z. B. aus Samsung Health.</span></li>
+            <li><span class="row-icon row-icon--accent">${icon('calendar')}</span><span><b>Skip & Krank</b>Trainingstage ohne Sätze als ausgelassen oder krank markieren – mit eigener Farbe im Kalender.</span></li>
+          </ul>
+          <button type="button" class="btn btn--primary btn--lg btn--block" data-act="layer-close" style="margin-top:16px">Los geht’s</button>`
+      });
     }
 
     // Kleiner Diagnose-Zugang für die Browser-Konsole (nur lesend gedacht)
@@ -12069,7 +12175,8 @@
         maxAmountForKcal, netAnalysisCalc,
         normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope,
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
-        parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport
+        parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport,
+        finishDraft, calendarMonth, upsertSession
       });
     } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
