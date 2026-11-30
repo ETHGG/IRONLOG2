@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.7.1-ernaehrung">
+  <meta name="ironlog-build" content="2.7.2-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1902,8 +1902,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.7.1';
-    const APP_BUILD = '2.7.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.7.2';
+    const APP_BUILD = '2.7.2-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -8188,6 +8188,23 @@
       }
     }
 
+
+    /* ---------- Android-App (WebView-Hülle) ------------------------------------------------
+       In einer selbst gebauten Android-App (WebView) gibt es weder Downloads noch Teilen-Menü noch
+       „Speichern unter“, und die Kamera nur, wenn die App sie freigibt. Stellt die App die Brücke
+       window.IronlogNative bereit (siehe android/README.md), speichert IRONLOG darüber direkt als Datei.
+       ------------------------------------------------------------------------------------------ */
+    /** Android-WebView erkennt man am „; wv)“ im User-Agent (Chrome-Tabs/TWA haben das nicht). */
+    const isAndroidWebView = () => /;\s*wv\)/.test(navigator.userAgent) || Boolean(window.IronlogNative);
+    const nativeBridge = () => (window.IronlogNative && typeof window.IronlogNative.saveFile === 'function' ? window.IronlogNative : null);
+    let nativeSaveCallback = null;
+    /** Rückmeldung der Android-Seite: window.__ironlogNativeSaved(true|false, "Dateiname" | "Fehlertext") */
+    window.__ironlogNativeSaved = (ok, info) => {
+      const cb = nativeSaveCallback;
+      nativeSaveCallback = null;
+      if (cb) { try { cb(Boolean(ok), String(info || '')); } catch (e) { console.warn('[IRONLOG] Native-Rückmeldung:', e); } }
+    };
+
     /** Ob „Speichern unter …“ (File System Access) verfügbar ist – dann ist der Erfolg wirklich bestätigt. */
     const canSavePicker = () => typeof window.showSaveFilePicker === 'function' && window.isSecureContext !== false;
 
@@ -8213,8 +8230,10 @@
      */
     function openBackupSaveSheet({ json, filename, title = 'Backup sichern', subtitle = '', intro = '', countsAsBackup = true }) {
       const sizeKb = Math.max(1, Math.round(new Blob([json]).size / 1024));
-      const shareFile = shareableBackupFile(json, filename);
-      const st = { status: null, msg: '', pendingDownload: false, showText: false };
+      const native = nativeBridge();
+      const inWebView = isAndroidWebView();
+      const shareFile = native ? null : shareableBackupFile(json, filename);
+      const st = { status: null, msg: '', pendingDownload: false, showText: false, nativeBusy: false };
       const done = (msg) => {
         st.status = 'ok';
         st.msg = msg;
@@ -8239,11 +8258,14 @@
             <button type="button" class="btn btn--primary" data-bk="dl-yes">${icon('check')}Ja, Datei ist da</button>
             <button type="button" class="btn btn--soft" data-bk="dl-no">Nein</button>
           </div>` : ''}
+        ${inWebView && !native ? html`
+          <div class="notice notice--warn" style="margin-bottom:12px">${icon('info')}<div class="notice-text"><b>Android-App ohne Speicher-Brücke</b><span>Diese App-Hülle kann keine Dateien herunterladen. Nutze „Als Text kopieren“ – oder öffne IRONLOG im Browser (ethgg.github.io/IRONLOG2). Dein App-Entwickler kann die Brücke aus android/README.md einbauen.</span></div></div>` : ''}
         <div class="btn-stack" style="margin-top:${st.status || st.pendingDownload ? '14px' : '0'}">
-          ${canSavePicker() ? html`<button type="button" class="btn btn--primary btn--lg" data-bk="save">${icon('file')}Speichern unter …</button>` : ''}
+          ${native ? html`<button type="button" class="btn btn--primary btn--lg" data-bk="native" ${st.nativeBusy ? raw('disabled') : ''}>${icon('file')}${st.nativeBusy ? 'Speicherort wählen …' : 'Als Datei speichern'}</button>` : ''}
+          ${!native && canSavePicker() ? html`<button type="button" class="btn btn--primary btn--lg" data-bk="save">${icon('file')}Speichern unter …</button>` : ''}
           ${shareFile ? html`<button type="button" class="btn ${canSavePicker() ? 'btn--soft' : 'btn--primary'} btn--lg" data-bk="share">${icon('share')}Teilen / in Dateien sichern</button>` : ''}
-          <button type="button" class="btn ${canSavePicker() || shareFile ? 'btn--soft' : 'btn--primary'} btn--lg" data-bk="download">${icon('download')}Herunterladen</button>
-          <button type="button" class="btn btn--soft btn--lg" data-bk="copy">${icon('copy')}Als Text kopieren</button>
+          ${native || inWebView ? '' : html`<button type="button" class="btn ${canSavePicker() || shareFile ? 'btn--soft' : 'btn--primary'} btn--lg" data-bk="download">${icon('download')}Herunterladen</button>`}
+          <button type="button" class="btn ${inWebView && !native ? 'btn--primary' : 'btn--soft'} btn--lg" data-bk="copy">${icon('copy')}Als Text kopieren</button>
         </div>
         <button type="button" class="text-btn text-btn--muted bk-showtext" data-bk="text">${st.showText ? 'Text ausblenden' : 'Backup-Text anzeigen (zum manuellen Markieren)'}</button>
         ${st.showText ? html`<textarea class="backup-area" readonly aria-label="Backup als Text">${json.length > 400000 ? json.slice(0, 400000) + '\n… (gekürzt – bitte „Als Text kopieren“ oder eine Datei nutzen)' : json}</textarea>` : ''}`;
@@ -8259,6 +8281,21 @@
             if (!b) return;
             e.preventDefault();
             const what = b.dataset.bk;
+            if (what === 'native') {
+              // Android-App: Speichern-Dialog des Systems (Speicherzugriffs-Framework) über die Brücke
+              if (!native || st.nativeBusy) return;
+              st.nativeBusy = true;
+              nativeSaveCallback = (ok, info) => {
+                st.nativeBusy = false;
+                if (ok) done(`Gespeichert${info ? ` als „${info}“` : ''}.`);
+                else if (info !== 'abgebrochen') fail(info || 'Speichern fehlgeschlagen. Bitte „Als Text kopieren“ nutzen.');
+                rerender();
+              };
+              try { native.saveFile(filename, 'application/json', json); }
+              catch (err) { nativeSaveCallback = null; st.nativeBusy = false; fail('Die App-Brücke hat nicht reagiert. Bitte „Als Text kopieren“ nutzen.'); }
+              rerender();
+              return;
+            }
             if (what === 'save') {
               // Synchron im Tipp starten (Nutzeraktion), Erfolg erst nach dem Schreiben melden
               let picker;
@@ -10773,7 +10810,10 @@
               stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
             } catch (err) {
               const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
-              setStatus(denied ? 'Kein Kamerazugriff erlaubt – bitte die Nummer eintippen oder den Zugriff in den Einstellungen erlauben.' : 'Kamera nicht verfügbar – bitte die Nummer eintippen.');
+              const wv = /;\s*wv\)/.test(navigator.userAgent);
+              setStatus(wv
+                ? 'Die Android-App gibt die Kamera nicht frei – bitte die Nummer eintippen. (Für den Scanner braucht die App die Kamera-Freigabe aus android/README.md.)'
+                : denied ? 'Kein Kamerazugriff erlaubt – bitte die Nummer eintippen oder den Zugriff in den Einstellungen erlauben.' : 'Kamera nicht verfügbar – bitte die Nummer eintippen.');
               return;
             }
             if (stopped) { stop(); return; }

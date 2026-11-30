@@ -34,8 +34,9 @@ const browser = await chromium.launch({
 });
 
 const results = [];
-async function check(name, fn) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
+async function check(name, fn, ctxOptions = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block', ...ctxOptions });
+  if (ctxOptions.initScript) await ctx.addInitScript(ctxOptions.initScript);
   // Open Food Facts nie wirklich anfragen
   await ctx.route(/openfoodfacts\.org/, (r) => r.fulfill({ status: 404, body: '{}' }));
   const page = await ctx.newPage();
@@ -179,6 +180,35 @@ await check('Backup-Export meldet keinen Erfolg, bevor er bestätigt ist', async
   assert.equal(await p.locator('.toast').count(), 0);
   assert.equal(await top(p).locator('[data-bk="dl-yes"]').count(), 1);
 });
+
+const WEBVIEW_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36';
+
+await check('Android-App mit Brücke: Backup wird über die App gespeichert', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="data"]');
+  await p.click('[data-act="backup-export"]'); await p.waitForTimeout(300);
+  assert.equal(await top(p).locator('[data-bk="download"]').count(), 0, 'kein Download-Knopf in der App');
+  await top(p).locator('[data-bk="native"]').click(); await p.waitForTimeout(500);
+  const saved = await p.evaluate(() => window.__savedByApp);
+  assert.ok(saved && saved.name.startsWith('ironlog-backup-') && JSON.parse(saved.content).app);
+  assert.match(await top(p).locator('.notice--ok').innerText(), /Gesichert/);
+}, {
+  userAgent: WEBVIEW_UA,
+  initScript: () => {
+    window.IronlogNative = { saveFile(name, mime, content) { window.__savedByApp = { name, content }; setTimeout(() => window.__ironlogNativeSaved(true, name), 50); } };
+  }
+});
+
+await check('Android-App ohne Brücke: ehrlicher Hinweis, Kopieren als Hauptweg', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="data"]');
+  await p.click('[data-act="backup-export"]'); await p.waitForTimeout(300);
+  assert.match(await top(p).locator('.notice').first().innerText(), /ohne Speicher-Brücke/);
+  assert.equal(await top(p).locator('[data-bk="download"]').count(), 0);
+  assert.match(await top(p).locator('[data-bk="copy"]').getAttribute('class'), /btn--primary/);
+}, { userAgent: WEBVIEW_UA });
 
 await browser.close();
 server.close();
