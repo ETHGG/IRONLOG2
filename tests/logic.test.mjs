@@ -387,3 +387,95 @@ describe('Körper-Check-ins: Umfänge und Veränderung zum letzten Mal', () => {
     assert.equal(merged.note, 'abends');
   });
 });
+
+describe('Teil-Import Ernährung & Körper', () => {
+  test('CSV: Trennzeichen, Anführungszeichen, Zeilenumbrüche', () => {
+    same(app.parseCsv('a,b\n"x, y","z ""q"""\n'), [['a', 'b'], ['x, y', 'z "q"']]);
+    same(app.parseCsv('Datum;Kalorien\r\n30.11.2026;2.100\r\n'), [['Datum', 'Kalorien'], ['30.11.2026', '2.100']]);
+  });
+  test('Zeitstempel: Samsung (UTC + time_offset), ISO, deutsches Datum', () => {
+    same(app.importDateTime('2026-11-30 06:45:00.000', '', 'UTC+0100'), { date: TODAY, time: '07:45' });
+    same(app.importDateTime('2026-11-29 23:30:00.000', '', 'UTC+0100'), { date: TODAY, time: '00:30' });   // Tageswechsel
+    same(app.importDateTime('30.11.2026', '08:15'), { date: TODAY, time: '08:15' });
+    same(app.importDateTime('2026-11-30'), { date: TODAY, time: '12:00' });
+    assert.equal(app.importDateTime('gestern'), null);
+  });
+  test('Samsung-Health-Ernährung (CSV mit Kennungszeile und Präfixen)', () => {
+    const csv = [
+      'com.samsung.health.nutrition,6313007,3',
+      'com.samsung.health.nutrition.start_time,com.samsung.health.nutrition.time_offset,com.samsung.health.nutrition.meal_type,com.samsung.health.nutrition.title,com.samsung.health.nutrition.calorie,com.samsung.health.nutrition.carbohydrate,com.samsung.health.nutrition.protein,com.samsung.health.nutrition.total_fat,com.samsung.health.nutrition.dietary_fiber',
+      '2026-11-30 06:30:00.000,UTC+0100,100001,,520,60,32,14,8',
+      '2026-11-30 11:15:00.000,UTC+0100,100002,Hähnchen mit Reis,780,85,55,18,5',
+      '2026-11-30 12:00:00.000,UTC+0100,100003,,,,,,'
+    ].join('\n');
+    const r = app.parseNutritionImport(csv);
+    assert.equal(r.ok, true);
+    assert.match(r.source, /Samsung Health/);
+    assert.equal(r.entries.length, 2);
+    assert.equal(r.skipped, 1);
+    const [a, b] = r.entries;
+    assert.equal(a.name, 'Frühstück');
+    assert.equal(a.time, '07:30');
+    assert.equal(a.quick, true);
+    near(app.entryValues(a).kcal, 520);
+    near(app.entryValues(b).protein, 55);
+    assert.equal(b.name, 'Hähnchen mit Reis');
+  });
+  test('Samsung-Health-Gewicht wird zu Check-ins', () => {
+    const csv = 'com.samsung.health.weight,6313001,6\nstart_time,time_offset,weight,body_fat\n2026-11-28 06:00:00.000,UTC+0100,81.9,\n2026-11-30 06:05:00.000,UTC+0100,81.4,\n';
+    const r = app.parseNutritionImport(csv);
+    assert.equal(r.entries.length, 0);
+    same(r.checkins.map((c) => [c.date, c.kg]), [['2026-11-28', 81.9], [TODAY, 81.4]]);
+  });
+  test('JSON-Liste mit deutschen Feldnamen und Gewicht', () => {
+    const r = app.parseNutritionImport(JSON.stringify([
+      { Datum: '30.11.2026', Uhrzeit: '08:00', Name: 'Haferflocken', Kalorien: '372', Eiweiß: '13,5' },
+      { date: '2026-11-29', kg: 81.7 },
+      { date: '2026-11-29' }
+    ]));
+    assert.equal(r.entries.length, 1);
+    assert.equal(r.entries[0].time, '08:00');
+    near(app.entryValues(r.entries[0]).protein, 13.5);
+    assert.equal(r.checkins[0].kg, 81.7);
+    assert.equal(r.skipped, 1);
+  });
+  test('IRONLOG-Backup: nur Ernährung & Körper', () => {
+    const r = app.parseNutritionImport(JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', data: { exercises: [{ id: 'x' }], nutrition: {
+      entries: [{ id: 'n1', date: TODAY, time: '08:00', name: 'Skyr', grams: 250, per100: { kcal: 63, protein: 11 } }],
+      foods: [{ id: 'f1', name: 'Skyr', per100: { kcal: 63 } }], weights: [{ id: 'w1', date: TODAY, kg: 81 }]
+    } } }));
+    assert.match(r.source, /IRONLOG/);
+    assert.equal(r.entries.length, 1);
+    assert.equal(r.foods.length, 1);
+    assert.equal(r.checkins.length, 1);
+  });
+  test('Zusammenführen überschreibt nichts und erkennt Doppeltes', () => {
+    const existing = app.normNutriEntry({ id: 'e1', date: TODAY, time: '07:30', name: 'Frühstück', grams: 100, quick: true, per100: { kcal: 520 } });
+    const current = {
+      log: [existing],
+      foods: [app.normFood({ id: 'f1', name: 'Skyr', barcode: '123456', per100: { kcal: 63 } })],
+      weights: app.normWeightList([{ id: 'w1', date: TODAY, kg: 81.4 }])
+    };
+    const incoming = {
+      entries: [
+        app.normNutriEntry({ id: 'neu1', date: TODAY, time: '07:30', name: 'Frühstück', grams: 100, quick: true, per100: { kcal: 520 } }),   // gleicher Inhalt
+        app.normNutriEntry({ id: 'e1', date: TODAY, time: '09:00', name: 'Anders', grams: 100, quick: true, per100: { kcal: 100 } }),         // gleiche ID
+        app.normNutriEntry({ id: 'neu2', date: TODAY, time: '12:00', name: 'Mittag', grams: 100, quick: true, per100: { kcal: 700 } })
+      ],
+      foods: [app.normFood({ id: 'f2', name: 'Skyr Kopie', barcode: '123456', per100: { kcal: 63 } }), app.normFood({ id: 'f3', name: 'Neu', per100: { kcal: 10 } })],
+      checkins: app.normWeightList([{ id: 'x1', date: TODAY, kg: 99, m: { waist: 85 } }, { id: 'x2', date: '2026-11-29', kg: 81.7 }])
+    };
+    const r = app.mergeNutritionImport(current, incoming);
+    same(r.counts, { entries: 1, dupEntries: 2, foods: 1, newCheckins: 1, filledCheckins: 1 });
+    assert.equal(r.addEntries[0].id, 'neu2');
+    const today = r.weights.find((c) => c.date === TODAY);
+    assert.equal(today.kg, 81.4);                 // vorhandenes Gewicht bleibt
+    assert.equal(today.m.waist, 85);              // fehlendes Maß ergänzt
+    assert.equal(today.id, 'w1');
+  });
+  test('kaputte Eingaben liefern eine verständliche Meldung', () => {
+    assert.equal(app.parseNutritionImport('').ok, false);
+    assert.match(app.parseNutritionImport('{kaputt').error, /JSON/);
+    assert.match(app.parseNutritionImport('a,b\n1,2').error, /Datumsspalte/);
+  });
+});

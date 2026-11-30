@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.5.0-ernaehrung">
+  <meta name="ironlog-build" content="2.6.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1334,6 +1334,19 @@
       .nnet-result-vals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     .nquick { gap: 16px; }
+    .file-btn { position: relative; overflow: hidden; }
+    .file-btn input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+    .file-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ni-text { min-height: 96px; font-size: 0.8125rem; }
+    .ni-help { margin-top: 8px; }
+    .ni-list { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.45; }
+    .ni-list code { font-size: 0.75rem; color: var(--ink); background: var(--surface-2); padding: 0 4px; border-radius: 4px; }
+    .ni-preview { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .ni-preview .confirm-list { margin: 0; }
+    .notice--ok { border-color: var(--accent-line); background: var(--accent-tint); }
+    .notice--ok > .icon { color: var(--accent); }
+    .bk-confirm-btns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+    .bk-showtext { display: block; margin: 14px auto 0; }
     /* Statistik › Körper */
     .bbody { display: flex; flex-direction: column; gap: 4px; }
     .bkpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1866,8 +1879,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.5.0';
-    const APP_BUILD = '2.5.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.6.0';
+    const APP_BUILD = '2.6.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -7994,6 +8007,11 @@
               <span class="row-end">${icon('chevron-right')}</span>
               <input type="file" accept=".json,.txt,application/json,text/plain" data-change="backup-file" aria-label="Backup-Datei auswählen">
             </label>
+            <button type="button" class="row" data-act="nutri-import">
+              <span class="row-icon">${icon('apple')}</span>
+              <span class="row-text"><span class="row-title">Ernährung & Körper hinzufügen</span><span class="row-sub">JSON, IRONLOG-Backup oder Samsung-Health-CSV · vorhandene Daten bleiben</span></span>
+              <span class="row-end">${icon('chevron-right')}</span>
+            </button>
             <button type="button" class="row" data-act="backup-paste">
               <span class="row-icon">${icon('clipboard')}</span>
               <span class="row-text"><span class="row-title">Backup als Text einfügen</span><span class="row-sub">Kopierten Backup-Text wiederherstellen</span></span>
@@ -8068,84 +8086,207 @@
       if (S.ui.tab === 'data') renderView('data');
     }
 
+    /**
+     * Download per Link. Gibt nur zurück, ob der Download ANGESTOSSEN werden konnte – ob die Datei wirklich
+     * ankommt, kann eine Web-App nicht prüfen (Android-PWAs verschlucken Downloads je nach Browser still).
+     * Der Link bleibt kurz im Dokument und die Blob-Adresse lange gültig, damit langsame Geräte sie noch lesen.
+     */
     function downloadTextFile(filename, text, mime = 'application/json') {
-      const blob = new Blob([text], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      a.rel = 'noopener';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      try {
+        const blob = new Blob([text], { type: `${mime};charset=utf-8` });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.rel = 'noopener';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { a.remove(); }, 1500);
+        setTimeout(() => URL.revokeObjectURL(url), 120000);
+        return true;
+      } catch (err) {
+        console.warn('[IRONLOG] Download nicht möglich:', err);
+        return false;
+      }
     }
 
-    /** Datei über das System-Teilen-Menü sichern (Dateien, AirDrop, Messenger …), sonst Download. */
-    function shareBackupFile(json, filename) {
-      // Wichtig: synchron im Tipp-Ereignis aufrufen – Safari verwirft die Berechtigung nach einem await
+    /** Ob „Speichern unter …“ (File System Access) verfügbar ist – dann ist der Erfolg wirklich bestätigt. */
+    const canSavePicker = () => typeof window.showSaveFilePicker === 'function' && window.isSecureContext !== false;
+
+    /** Ob das System-Teilen-Menü Dateien annimmt. */
+    function shareableBackupFile(json, filename) {
+      if (!(navigator.canShare && navigator.share)) return null;
       const candidates = [];
       try {
         candidates.push(new File([json], filename, { type: 'application/json' }));
         candidates.push(new File([json], filename.replace(/\.json$/, '.txt'), { type: 'text/plain' }));
-      } catch (_) { /* File-Konstruktor fehlt */ }
-      if (navigator.canShare && navigator.share) {
-        const file = candidates.find((f) => { try { return navigator.canShare({ files: [f] }); } catch (_) { return false; } });
-        if (file) {
-          navigator.share({ files: [file], title: 'IRONLOG Backup' })
-            .then(() => { markBackupDone(); toast('Backup gesichert', { type: 'success' }); })
-            .catch((err) => {
-              if (err && err.name === 'AbortError') return; // Nutzer hat abgebrochen
-              downloadTextFile(filename, json);
-              markBackupDone();
-              toast('Backup-Datei heruntergeladen', { type: 'success' });
-            });
-          return;
-        }
-      }
-      downloadTextFile(filename, json);
-      markBackupDone();
-      toast('Backup-Datei heruntergeladen', { type: 'success' });
+      } catch (_) { return null; }
+      return candidates.find((f) => { try { return navigator.canShare({ files: [f] }); } catch (_) { return false; } }) || null;
     }
 
-    function copyText(text, fallbackEl = null) {
-      const ok = () => toast('Backup-Text kopiert', { type: 'success' });
-      const legacy = () => {
-        try {
-          if (fallbackEl) { fallbackEl.focus(); fallbackEl.select(); }
-          if (document.execCommand('copy')) { ok(); return; }
-        } catch (_) { /* weiter unten */ }
-        toast('Kopieren nicht möglich – bitte den Text manuell markieren.', { type: 'warn' });
+    /**
+     * Sichern-Dialog für eine Backup-Datei. Erfolg wird NUR gemeldet, wenn er bestätigt ist:
+     *  · „Speichern unter …“ – nach dem Schreiben bestätigt
+     *  · Teilen – nach Abschluss des Teilen-Menüs bestätigt
+     *  · Herunterladen – nur angestoßen; der Nutzer bestätigt selbst, ob die Datei da ist
+     *  · Kopieren – nach dem Schreiben in die Zwischenablage bestätigt
+     * Kein automatischer Download nach einem fehlgeschlagenen Teilen: ohne frische Nutzeraktion blockieren
+     * Browser diesen still – genau das führte zur falschen Meldung „heruntergeladen“.
+     */
+    function openBackupSaveSheet({ json, filename, title = 'Backup sichern', subtitle = '', intro = '', countsAsBackup = true }) {
+      const sizeKb = Math.max(1, Math.round(new Blob([json]).size / 1024));
+      const shareFile = shareableBackupFile(json, filename);
+      const st = { status: null, msg: '', pendingDownload: false, showText: false };
+      const done = (msg) => {
+        st.status = 'ok';
+        st.msg = msg;
+        st.pendingDownload = false;
+        if (countsAsBackup) markBackupDone();
+        haptic('success');
       };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, legacy);
-      else legacy();
-    }
+      const fail = (msg) => { st.status = 'error'; st.msg = msg; haptic('warn'); };
 
-    Actions['backup-export'] = () => {
-      const json = JSON.stringify(buildBackupPayload(), null, 2);
-      const filename = `ironlog-backup-${todayIso()}.json`;
-      const sizeKb = Math.max(1, Math.round(json.length / 1024));
-      Sheets.open({
-        title: 'Backup erstellen',
-        subtitle: `${plural(S.sessions.length, 'Eintrag', 'Einträge')} im Verlauf · ${fmtNum(sizeKb, 0)} KB`,
-        body: html`
-          <p class="form-intro" style="margin-bottom:16px">Das Backup enthält deinen kompletten Verlauf, den Trainingsplan, Übungen, Geräte und Wochenziele. Bewahre die Datei außerhalb dieses Geräts auf, z. B. in deiner Cloud oder per Nachricht an dich selbst.</p>
-          <div class="btn-stack">
-            <button type="button" class="btn btn--primary btn--lg" data-bk="file">${icon('share')}Backup-Datei sichern</button>
-            <button type="button" class="btn btn--soft btn--lg" data-bk="copy">${icon('copy')}Als Text kopieren</button>
+      const body = () => html`
+        ${intro ? html`<p class="form-intro" style="margin-bottom:14px">${intro}</p>` : ''}
+        ${st.status ? html`
+          <div class="${cls('notice', st.status === 'error' && 'notice--warn', st.status === 'ok' && 'notice--ok')}" role="status">
+            ${icon(st.status === 'ok' ? 'check' : 'alert')}<div class="notice-text"><b>${st.status === 'ok' ? 'Gesichert' : 'Hat nicht geklappt'}</b><span>${st.msg}</span></div>
+          </div>` : ''}
+        ${st.pendingDownload ? html`
+          <div class="notice bk-confirm" role="status">
+            ${icon('download')}
+            <div class="notice-text"><b>Download angestoßen</b><span>Ist „${filename}“ in deinen Downloads bzw. in „Dateien“ angekommen?</span></div>
           </div>
-          <details class="bk-details" style="margin-top:16px">
-            <summary class="text-btn text-btn--muted" style="cursor:pointer">Backup-Text anzeigen</summary>
-            <textarea class="backup-area" readonly aria-label="Backup als Text" style="margin-top:8px">${json}</textarea>
-          </details>`,
-        onMount(el) {
+          <div class="btn-row bk-confirm-btns">
+            <button type="button" class="btn btn--primary" data-bk="dl-yes">${icon('check')}Ja, Datei ist da</button>
+            <button type="button" class="btn btn--soft" data-bk="dl-no">Nein</button>
+          </div>` : ''}
+        <div class="btn-stack" style="margin-top:${st.status || st.pendingDownload ? '14px' : '0'}">
+          ${canSavePicker() ? html`<button type="button" class="btn btn--primary btn--lg" data-bk="save">${icon('file')}Speichern unter …</button>` : ''}
+          ${shareFile ? html`<button type="button" class="btn ${canSavePicker() ? 'btn--soft' : 'btn--primary'} btn--lg" data-bk="share">${icon('share')}Teilen / in Dateien sichern</button>` : ''}
+          <button type="button" class="btn ${canSavePicker() || shareFile ? 'btn--soft' : 'btn--primary'} btn--lg" data-bk="download">${icon('download')}Herunterladen</button>
+          <button type="button" class="btn btn--soft btn--lg" data-bk="copy">${icon('copy')}Als Text kopieren</button>
+        </div>
+        <button type="button" class="text-btn text-btn--muted bk-showtext" data-bk="text">${st.showText ? 'Text ausblenden' : 'Backup-Text anzeigen (zum manuellen Markieren)'}</button>
+        ${st.showText ? html`<textarea class="backup-area" readonly aria-label="Backup als Text">${json.length > 400000 ? json.slice(0, 400000) + '\n… (gekürzt – bitte „Als Text kopieren“ oder eine Datei nutzen)' : json}</textarea>` : ''}`;
+
+      Sheets.open({
+        title,
+        subtitle: subtitle || `${fmtNum(sizeKb, 0)} KB · ${filename}`,
+        body: body(),
+        onMount(el, handle) {
+          const rerender = () => { if (!handle.closed) handle.setBody(body()); };
           el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-bk]');
             if (!b) return;
-            if (b.dataset.bk === 'file') shareBackupFile(json, filename);
-            else { copyText(json, el.querySelector('.backup-area')); markBackupDone(); }
+            e.preventDefault();
+            const what = b.dataset.bk;
+            if (what === 'save') {
+              // Synchron im Tipp starten (Nutzeraktion), Erfolg erst nach dem Schreiben melden
+              let picker;
+              try {
+                picker = window.showSaveFilePicker({ suggestedName: filename, types: [{ description: 'IRONLOG Backup', accept: { 'application/json': ['.json'] } }] });
+              } catch (err) { fail('„Speichern unter …“ wird hier nicht unterstützt – bitte „Herunterladen“ oder „Teilen“ nutzen.'); rerender(); return; }
+              picker.then(async (fh) => {
+                const w = await fh.createWritable();
+                await w.write(new Blob([json], { type: 'application/json' }));
+                await w.close();
+                done(`Gespeichert als „${fh.name || filename}“.`);
+                rerender();
+              }).catch((err) => {
+                if (err && err.name === 'AbortError') return;          // abgebrochen – keine Meldung
+                fail('Speichern fehlgeschlagen. Bitte „Herunterladen“ oder „Als Text kopieren“ nutzen.');
+                rerender();
+              });
+            } else if (what === 'share') {
+              if (!shareFile) return;
+              // Wichtig: synchron im Tipp aufrufen – nach einem await verwerfen Browser die Berechtigung
+              let p;
+              try { p = navigator.share({ files: [shareFile], title: 'IRONLOG Backup' }); } catch (err) { p = Promise.reject(err); }
+              p.then(() => { done('Über das Teilen-Menü gesichert.'); rerender(); })
+                .catch((err) => {
+                  if (err && err.name === 'AbortError') return;          // Teilen abgebrochen – keine Meldung
+                  fail('Das Teilen-Menü hat die Datei nicht angenommen. Bitte „Herunterladen“ oder „Als Text kopieren“ nutzen.');
+                  rerender();
+                });
+            } else if (what === 'download') {
+              if (downloadTextFile(filename, json)) {
+                st.status = null;
+                st.pendingDownload = true;
+              } else {
+                fail('Der Browser lässt hier keinen Download zu. Bitte „Teilen“ oder „Als Text kopieren“ nutzen.');
+              }
+              rerender();
+            } else if (what === 'dl-yes') {
+              done(`„${filename}“ ist gespeichert.`);
+              rerender();
+            } else if (what === 'dl-no') {
+              st.pendingDownload = false;
+              fail(shareFile
+                ? 'Dann bitte „Teilen / in Dateien sichern“ nutzen – dort „In Dateien sichern“ bzw. Google Drive wählen – oder den Text kopieren.'
+                : 'Dann bitte „Als Text kopieren“ nutzen und den Text z. B. in eine Notiz oder Nachricht an dich selbst einfügen.');
+              rerender();
+            } else if (what === 'copy') {
+              copyTextAsync(json, el).then((ok) => {
+                if (ok) done('Backup-Text liegt in der Zwischenablage – jetzt z. B. in eine Notiz oder Nachricht an dich selbst einfügen.');
+                else fail('Kopieren nicht möglich. Bitte „Backup-Text anzeigen“ und den Text manuell markieren.');
+                rerender();
+              });
+            } else if (what === 'text') {
+              st.showText = !st.showText;
+              rerender();
+            }
           });
         }
+      });
+    }
+
+    /** Text in die Zwischenablage; true nur bei bestätigtem Erfolg. Große Texte ohne sichtbares Textfeld. */
+    function copyTextAsync(text, scope = document.body) {
+      const legacy = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+          scope.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          const ok = document.execCommand('copy');
+          ta.remove();
+          return ok;
+        } catch (_) { return false; }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).then(() => true, () => legacy());
+      }
+      return Promise.resolve(legacy());
+    }
+
+    /** Für ältere Aufrufer: Teilen-/Speichern-Dialog statt stiller Automatik. */
+    function shareBackupFile(json, filename) {
+      openBackupSaveSheet({ json, filename, title: 'Datei sichern', countsAsBackup: false });
+    }
+
+    function copyText(text, fallbackEl = null) {
+      copyTextAsync(text, (fallbackEl && fallbackEl.parentNode) || document.body).then((ok) => {
+        if (ok) toast('Text kopiert', { type: 'success' });
+        else toast('Kopieren nicht möglich – bitte den Text manuell markieren.', { type: 'warn' });
+      });
+    }
+
+    Actions['backup-export'] = () => {
+      // Kompakt (ohne Einrückung): deutlich kleiner, schneller zu teilen und zu kopieren – Import liest beides
+      const json = JSON.stringify(buildBackupPayload());
+      const filename = `ironlog-backup-${todayIso()}.json`;
+      const sizeKb = Math.max(1, Math.round(new Blob([json]).size / 1024));
+      openBackupSaveSheet({
+        json, filename,
+        title: 'Backup erstellen',
+        subtitle: `${plural(S.sessions.length, 'Eintrag', 'Einträge')} im Verlauf · ${plural(Nutri.log.length, 'Ernährungseintrag', 'Ernährungseinträge')} · ${fmtNum(sizeKb, 0)} KB`,
+        intro: 'Das Backup enthält Verlauf, Trainingsplan, Übungen, Geräte, Ziele, Ernährung und Körper-Check-ins. Bewahre es außerhalb dieses Geräts auf, z. B. in Google Drive oder per Nachricht an dich selbst. Als gesichert zählt es erst, wenn das Speichern bestätigt ist.'
       });
     };
 
@@ -8161,6 +8302,20 @@
           options: [{ value: 'ok', label: 'Verstanden', kind: 'soft' }]
         });
         return false;
+      }
+      if (res.data.nutrition && (res.data.nutrition.entries.length || (res.data.nutrition.weights || []).length)) {
+        const way = await choiceDialog({
+          title: 'Wie soll das Backup geladen werden?',
+          iconName: 'upload',
+          message: 'Du kannst alles ersetzen oder nur Ernährung und Körper-Check-ins zu deinen jetzigen Daten hinzufügen.',
+          options: [
+            { value: 'merge', label: 'Nur Ernährung & Körper hinzufügen', kind: 'primary' },
+            { value: 'replace', label: 'Alles ersetzen (Training + Ernährung)', kind: 'soft' },
+            { value: 'cancel', label: 'Abbrechen', kind: 'ghost' }
+          ]
+        });
+        if (way === 'merge') { openNutritionImport({ presetText: text, presetName: 'Backup' }); return false; }
+        if (way !== 'replace') return false;
       }
       const c = res.counts;
       const exported = res.exportedAt && !Number.isNaN(Date.parse(res.exportedAt)) ? fmtDate(toIso(new Date(res.exportedAt)), 'numeric') : null;
@@ -8241,7 +8396,7 @@
             const b = e.target.closest('[data-pu]');
             if (!b) return;
             if (b.dataset.pu === 'file') {
-              shareBackupFile(json, `ironlog-vor-update-${date}.json`);
+              openBackupSaveSheet({ json, filename: `ironlog-vor-update-${date}.json`, title: 'Sicherung vor dem Update', countsAsBackup: false });
             } else if (b.dataset.pu === 'restore') {
               const n = ((snap.payload.data || {}).sessions || []).length;
               const ok = await confirmDialog({
@@ -8820,6 +8975,235 @@
       return { gross, net, tot, per100 };
     }
 
+
+    /* ---------- Teil-Import Ernährung & Körper (reine Logik, getestet in tests/) -------------
+       Liest: IRONLOG-Backups (nur der Ernährungs-/Körperteil), JSON-Arrays mit Einträgen oder Gewichten und
+       CSV-Dateien (Samsung Health: nutrition, food_intake, weight – oder eigene Tabellen mit Spaltenköpfen).
+       Vorhandene Daten bleiben; Doppeltes wird erkannt und übersprungen.
+       ------------------------------------------------------------------------------------------ */
+
+    /** CSV → Zeilen (Trennzeichen , ; oder Tab automatisch; Anführungszeichen und Zeilenumbrüche in Feldern). */
+    function parseCsv(text) {
+      const src = String(text || '').replace(/^﻿/, '');
+      const firstLines = src.split(/\r?\n/).slice(0, 3).join('\n');
+      const count = (ch) => (firstLines.match(new RegExp(ch === '\t' ? '\t' : `\\${ch}`, 'g')) || []).length;
+      const delim = [',', ';', '\t'].sort((a, b) => count(b) - count(a))[0];
+      const rows = [];
+      let row = [];
+      let field = '';
+      let q = false;
+      for (let i = 0; i < src.length; i++) {
+        const c = src[i];
+        if (q) {
+          if (c === '"') { if (src[i + 1] === '"') { field += '"'; i++; } else q = false; }
+          else field += c;
+        } else if (c === '"') q = true;
+        else if (c === delim) { row.push(field); field = ''; }
+        else if (c === '\n' || c === '\r') {
+          if (c === '\r' && src[i + 1] === '\n') i++;
+          row.push(field); field = '';
+          if (row.some((x) => x.trim() !== '')) rows.push(row);
+          row = [];
+        } else field += c;
+      }
+      row.push(field);
+      if (row.some((x) => x.trim() !== '')) rows.push(row);
+      return rows;
+    }
+
+    const IMPORT_FIELDS = {
+      date: ['start_time', 'date', 'datum', 'day_time', 'create_time', 'time_stamp', 'timestamp', 'tag'],
+      time: ['uhrzeit', 'clock', 'time'],
+      offset: ['time_offset', 'offset'],
+      name: ['name', 'food_name', 'title', 'lebensmittel', 'produkt', 'description'],
+      meal: ['meal_type', 'mahlzeit', 'meal'],
+      kcal: ['calorie', 'calories', 'kcal', 'energy', 'kalorien', 'energie'],
+      carbs: ['carbohydrate', 'carbohydrates', 'carbs', 'kohlenhydrate', 'kh'],
+      protein: ['protein', 'proteins', 'eiweiss', 'eiweiß'],
+      fat: ['total_fat', 'fat', 'fett'],
+      fiber: ['dietary_fiber', 'fiber', 'fibre', 'ballaststoffe'],
+      grams: ['grams', 'gramm', 'menge', 'amount'],
+      unit: ['unit', 'einheit'],
+      kg: ['weight', 'gewicht', 'kg', 'body_weight'],
+      note: ['comment', 'notiz', 'note']
+    };
+    const SAMSUNG_MEALS = { 100001: 'Frühstück', 100002: 'Mittagessen', 100003: 'Abendessen', 100004: 'Snack (vormittags)', 100005: 'Snack (nachmittags)', 100006: 'Snack (abends)' };
+
+    /** Spaltenname → Feld. Samsung-Präfixe wie „com.samsung.health.nutrition.calorie“ werden abgeschnitten. */
+    function importFieldOf(header) {
+      const h = String(header || '').trim().toLowerCase().replace(/^.*\./, '').replace(/\s+/g, '_').replace(/[()]/g, '');
+      for (const [field, names] of Object.entries(IMPORT_FIELDS)) {
+        if (names.includes(h)) return field;
+      }
+      return null;
+    }
+
+    /**
+     * Datum/Uhrzeit aus einem Zeitstempel: „2026-11-30 07:45:00.000“, ISO mit Z, „30.11.2026 07:45“, Unix-ms.
+     * Samsung speichert UTC plus Spalte time_offset („UTC+0100“) → wird in Ortszeit umgerechnet.
+     */
+    function importDateTime(rawDate, rawTime = '', rawOffset = '') {
+      const v = String(rawDate || '').trim();
+      if (!v) return null;
+      let y, mo, d, hh = 12, mi = 0;
+      let m;
+      if (/^\d{12,13}$/.test(v)) {
+        const dt = new Date(Number(v));
+        return { date: toIso(dt), time: `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}` };
+      } else if ((m = v.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2}))?/))) {
+        [, y, mo, d] = m; if (m[4] !== undefined) { hh = +m[4]; mi = +m[5]; }
+        if (/Z$|[+-]\d{2}:?\d{2}$/.test(v)) {                  // echter Zeitstempel mit Zone → Ortszeit
+          const dt = new Date(v.replace(' ', 'T'));
+          if (!Number.isNaN(dt.getTime())) return { date: toIso(dt), time: `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}` };
+        }
+      } else if ((m = v.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ ,]+(\d{1,2}):(\d{2}))?/))) {
+        [, d, mo, y] = m; if (m[4] !== undefined) { hh = +m[4]; mi = +m[5]; }
+      } else return null;
+      const tm = String(rawTime || '').match(/^(\d{1,2}):(\d{2})/);
+      if (tm) { hh = +tm[1]; mi = +tm[2]; }
+      const off = String(rawOffset || '').match(/([+-])(\d{2}):?(\d{2})/);
+      let dt = new Date(Date.UTC(+y, +mo - 1, +d, hh, mi));
+      if (off) {
+        // Wert war UTC → Ortszeit laut Offset der Aufnahme
+        const sign = off[1] === '-' ? -1 : 1;
+        dt = new Date(dt.getTime() + sign * ((+off[2]) * 60 + (+off[3])) * 60000);
+      }
+      const iso = `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+      if (!isValidIso(iso)) return null;
+      return { date: iso, time: `${pad2(dt.getUTCHours())}:${pad2(dt.getUTCMinutes())}` };
+    }
+
+    /** Ein Datensatz (Objekt mit beliebigen Feldnamen) → Ernährungseintrag oder Check-in. */
+    function importRecord(rec) {
+      const f = {};
+      for (const [k, v] of Object.entries(rec || {})) {
+        const field = importFieldOf(k);
+        if (field && (f[field] === undefined || f[field] === '')) f[field] = v;
+      }
+      // IRONLOG-eigene Felder direkt übernehmen
+      if (rec && rec.per100 && typeof rec.per100 === 'object' && rec.grams !== undefined) {
+        const e = normNutriEntry({ ...rec, id: rec.id || uid('ne'), createdAt: rec.createdAt || Date.now() });
+        return e ? { type: 'entry', value: e } : null;
+      }
+      const when = importDateTime(f.date, f.time, f.offset);
+      if (!when) return null;
+      const num = (v) => { const n = parseNum(v); return n === null || n < 0 ? null : n; };
+      const kcal = num(f.kcal);
+      const vals = { kcal: kcal || 0, carbs: num(f.carbs) || 0, protein: num(f.protein) || 0, fat: num(f.fat) || 0, fiber: num(f.fiber) || 0 };
+      const hasFood = kcal !== null && (kcal > 0 || vals.protein > 0 || vals.carbs > 0 || vals.fat > 0);
+      const kg = num(f.kg);
+      if (!hasFood && kg !== null && kg >= WEIGHT_MIN && kg <= WEIGHT_MAX) {
+        const c = normWeight({ id: uid('bw'), date: when.date, kg, note: f.note || '', createdAt: 0 });
+        return c ? { type: 'checkin', value: c } : null;
+      }
+      if (!hasFood) return null;
+      const mealName = SAMSUNG_MEALS[String(f.meal || '').trim()] || (f.meal && !/^\d+$/.test(String(f.meal)) ? String(f.meal) : '');
+      const name = String(f.name || '').trim() || mealName || 'Importiert';
+      // Werte gelten für den ganzen Eintrag → wie „Schnell eintragen“ (je Portion), Gramm nur als Info
+      const e = normNutriEntry({
+        id: uid('ne'), date: when.date, time: when.time, createdAt: Date.now(), name: name.slice(0, 80),
+        grams: 100, per100: vals, quick: true
+      });
+      return e ? { type: 'entry', value: e } : null;
+    }
+
+    /**
+     * Beliebigen Import-Text lesen. Rückgabe: { ok, source, entries, foods, checkins, skipped, error }
+     */
+    function parseNutritionImport(text) {
+      const out = { ok: false, source: '', entries: [], foods: [], checkins: [], skipped: 0, error: '' };
+      const t = String(text || '').trim();
+      if (!t) { out.error = 'Die Datei ist leer.'; return out; }
+      if (t[0] === '{' || t[0] === '[') {
+        let parsed;
+        try { parsed = JSON.parse(t); } catch (_) { out.error = 'Das ist kein gültiges JSON.'; return out; }
+        const data = parsed && !Array.isArray(parsed) && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+        if (data && !Array.isArray(data) && data.nutrition && typeof data.nutrition === 'object') {
+          out.source = 'IRONLOG-Backup (nur Ernährung & Körper)';
+          const n = data.nutrition;
+          out.entries = (Array.isArray(n.entries) ? n.entries : []).map(normNutriEntry).filter(Boolean);
+          out.foods = (Array.isArray(n.foods) ? n.foods : []).map(normFood).filter(Boolean);
+          out.checkins = normWeightList(n.weights);
+          out.skipped = (Array.isArray(n.entries) ? n.entries.length : 0) - out.entries.length;
+        } else {
+          const list = Array.isArray(data) ? data
+            : [...(Array.isArray(data.entries) ? data.entries : []), ...(Array.isArray(data.weights) ? data.weights : []), ...(Array.isArray(data.checkins) ? data.checkins : [])];
+          out.source = 'JSON-Liste';
+          for (const rec of list) {
+            if (rec && typeof rec === 'object' && rec.m && rec.date && rec.kg === undefined) {          // Check-in nur mit Maßen
+              const c = normWeight({ ...rec, id: rec.id || uid('bw') }); if (c) { out.checkins.push(c); continue; }
+            }
+            const r = importRecord(rec);
+            if (!r) { out.skipped++; continue; }
+            if (r.type === 'entry') out.entries.push(r.value); else out.checkins.push(r.value);
+          }
+        }
+      } else {
+        let rows = parseCsv(t);
+        // Samsung Health: erste Zeile ist eine Kennung („com.samsung.health.nutrition,6313007,…“)
+        if (rows.length && rows[0].length <= 3 && /samsung|shealth/i.test(rows[0][0])) {
+          out.source = `Samsung Health (${rows[0][0].replace(/^com\.samsung\.(s?health)\./, '')})`;
+          rows = rows.slice(1);
+        } else out.source = 'CSV-Tabelle';
+        if (rows.length < 2) { out.error = 'Keine Datenzeilen gefunden.'; return out; }
+        const head = rows[0];
+        if (!head.some((h) => importFieldOf(h) === 'date')) { out.error = 'Keine Datumsspalte gefunden (z. B. „start_time“ oder „Datum“).'; return out; }
+        for (const r of rows.slice(1)) {
+          const rec = {};
+          head.forEach((h, i) => { rec[h] = r[i]; });
+          const x = importRecord(rec);
+          if (!x) { out.skipped++; continue; }
+          if (x.type === 'entry') out.entries.push(x.value); else out.checkins.push(x.value);
+        }
+      }
+      out.checkins = normWeightList(out.checkins);
+      out.ok = out.entries.length + out.foods.length + out.checkins.length > 0;
+      if (!out.ok && !out.error) out.error = 'Keine verwertbaren Ernährungs- oder Gewichtsdaten gefunden.';
+      return out;
+    }
+
+    /** Fingerabdruck eines Eintrags, um Doppeltes auch ohne gleiche ID zu erkennen. */
+    const entrySignature = (e) => `${e.date}|${e.time}|${String(e.name).toLowerCase()}|${Math.round(entryValues(e).kcal)}`;
+
+    /**
+     * Zusammenführen ohne Überschreiben. Rückgabe: neue Listen + Zählung.
+     * Einträge: neue IDs und neue Fingerabdrücke kommen dazu. Lebensmittel: nur unbekannte IDs/Barcodes.
+     * Check-ins: gleiches Datum → vorhandene Werte bleiben, fehlende Felder werden ergänzt.
+     */
+    function mergeNutritionImport(current, incoming) {
+      const ids = new Set(current.log.map((e) => e.id));
+      const sigs = new Set(current.log.map(entrySignature));
+      const addEntries = [];
+      let dupEntries = 0;
+      for (const e of incoming.entries) {
+        const sig = entrySignature(e);
+        if (ids.has(e.id) || sigs.has(sig)) { dupEntries++; continue; }
+        ids.add(e.id); sigs.add(sig);
+        addEntries.push(e);
+      }
+      const foodIds = new Set(current.foods.map((f) => f.id));
+      const codes = new Set(current.foods.map((f) => f.barcode).filter(Boolean));
+      const addFoods = incoming.foods.filter((f) => !foodIds.has(f.id) && !(f.barcode && codes.has(f.barcode)));
+      const byDate = new Map(current.weights.map((c) => [c.date, c]));
+      let newCheckins = 0;
+      let filledCheckins = 0;
+      for (const c of incoming.checkins) {
+        const cur = byDate.get(c.date);
+        if (!cur) { byDate.set(c.date, c); newCheckins++; continue; }
+        const merged = mergeCheckins(c, { ...cur, createdAt: cur.createdAt });       // vorhandene Werte gewinnen
+        if (JSON.stringify({ kg: merged.kg, m: merged.m }) !== JSON.stringify({ kg: cur.kg, m: cur.m })) {
+          byDate.set(c.date, { ...merged, id: cur.id });
+          filledCheckins++;
+        }
+      }
+      return {
+        addEntries,
+        addFoods,
+        weights: normWeightList(Array.from(byDate.values())),
+        counts: { entries: addEntries.length, dupEntries, foods: addFoods.length, newCheckins, filledCheckins }
+      };
+    }
+
     /* ---------- Speicher-Operationen (lesen → ändern → schreiben in einem Schritt) ---------- */
     const upsertById = (list, items) => {
       const arr = Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : [];
@@ -8957,6 +9341,29 @@
       deleteWeight(id) {
         this.weights = this.weights.filter((x) => x.id !== id);
         this._persist('bodyWeights', (list) => normWeightList((Array.isArray(list) ? list : []).filter((x) => x && x.id !== id)));
+      },
+      /** Teil-Import zusammenführen – jeweils auf dem gespeicherten Stand (auch wenn ein anderes Fenster schrieb). */
+      async importMerge(incoming) {
+        const [log, foods, weights] = await Promise.all([
+          Storage.updateMeta('nutriLog', (stored) => {
+            const cur = (Array.isArray(stored) ? stored : []).map(normNutriEntry).filter(Boolean);
+            const r = mergeNutritionImport({ log: cur, foods: [], weights: [] }, { entries: incoming.entries, foods: [], checkins: [] });
+            return [...cur, ...r.addEntries];
+          }),
+          Storage.updateMeta('nutriFoods', (stored) => {
+            const cur = (Array.isArray(stored) ? stored : []).map(normFood).filter(Boolean);
+            const r = mergeNutritionImport({ log: [], foods: cur, weights: [] }, { entries: [], foods: incoming.foods, checkins: [] });
+            return [...cur, ...r.addFoods];
+          }),
+          Storage.updateMeta('bodyWeights', (stored) => {
+            const cur = normWeightList(stored);
+            return mergeNutritionImport({ log: [], foods: [], weights: cur }, { entries: [], foods: [], checkins: incoming.checkins }).weights;
+          })
+        ]);
+        this.log = dedupeById((log || []).map(normNutriEntry).filter(Boolean));
+        this.foods = dedupeById((foods || []).map(normFood).filter(Boolean));
+        this.weights = normWeightList(weights);
+        this.touch();
       },
       async clearAll() {
         await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [] });
@@ -11155,6 +11562,123 @@
         </button>`;
     }
 
+
+    /* ---------- Teil-Import: Ansicht --------------------------------------------------------- */
+    Actions['nutri-import'] = () => openNutritionImport();
+
+    function openNutritionImport({ presetText = '', presetName = '' } = {}) {
+      const st = { text: presetText, files: presetName ? [presetName] : [], result: null, busy: false };
+      const analyse = () => {
+        if (!st.text.trim()) { st.result = null; return; }
+        // mehrere Dateien: einzeln lesen und zusammenfassen
+        const parts = st.text.split('\u0000').filter((x) => x.trim());
+        const agg = { ok: false, sources: [], entries: [], foods: [], checkins: [], skipped: 0, errors: [] };
+        for (const part of parts) {
+          const r = parseNutritionImport(part);
+          if (r.ok) { agg.sources.push(r.source); agg.entries.push(...r.entries); agg.foods.push(...r.foods); agg.checkins.push(...r.checkins); agg.skipped += r.skipped; }
+          else agg.errors.push(r.error);
+        }
+        agg.checkins = normWeightList(agg.checkins);
+        agg.ok = agg.entries.length + agg.foods.length + agg.checkins.length > 0;
+        agg.preview = agg.ok ? mergeNutritionImport({ log: Nutri.log, foods: Nutri.foods, weights: Nutri.weights }, agg) : null;
+        const dates = [...agg.entries.map((e) => e.date), ...agg.checkins.map((c) => c.date)].sort();
+        agg.range = dates.length ? [dates[0], dates[dates.length - 1]] : null;
+        st.result = agg;
+      };
+      if (st.text) analyse();
+
+      const body = () => {
+        const r = st.result;
+        return html`
+          <p class="form-intro" style="margin-bottom:12px">Fügt Ernährungseinträge und Körper-Check-ins hinzu, <b>ohne</b> etwas zu überschreiben. Doppeltes wird erkannt und übersprungen.</p>
+          <label class="btn btn--tonal btn--lg btn--block file-btn">
+            ${icon('upload')}<span>${st.files.length ? st.files.join(', ') : 'Datei(en) wählen'}</span>
+            <input type="file" multiple accept=".json,.csv,.txt,application/json,text/csv,text/plain" data-n-file aria-label="Import-Dateien wählen">
+          </label>
+          <div class="field" style="margin-top:12px">
+            <label class="field-label" for="ni-text">… oder Text einfügen</label>
+            <textarea class="input backup-area ni-text" id="ni-text" rows="4" placeholder='[{"date":"2026-11-30","time":"08:00","name":"Haferflocken","kcal":372,"protein":13.5}]' data-n-input="text">${st.files.length ? '' : st.text}</textarea>
+          </div>
+          <details class="ni-help">
+            <summary class="text-btn text-btn--muted">Welche Formate gehen?</summary>
+            <ul class="ni-list">
+              <li><b>Samsung Health:</b> In Samsung Health › Einstellungen › „Persönliche Daten herunterladen“. Danach aus dem Ordner die Dateien <code>…nutrition….csv</code> (Mahlzeiten mit Makros) bzw. <code>…food_intake….csv</code> und <code>…weight….csv</code> auswählen – mehrere auf einmal gehen.</li>
+              <li><b>JSON-Liste:</b> Objekte mit <code>date</code>, optional <code>time</code>, <code>name</code>, <code>kcal</code>, <code>carbs</code>, <code>protein</code>, <code>fat</code>, <code>fiber</code> – oder <code>kg</code> für Gewicht. Deutsche Namen (<code>Datum</code>, <code>Kalorien</code>, <code>Eiweiß</code> …) gehen auch.</li>
+              <li><b>IRONLOG-Backup:</b> übernimmt nur Ernährung, Lebensmittel und Körper-Check-ins – Training bleibt unberührt.</li>
+            </ul>
+          </details>
+          ${r ? (r.ok ? html`
+            <div class="ni-preview">
+              <p class="overline">Vorschau · ${r.sources.join(' + ')}</p>
+              <ul class="confirm-list">
+                <li><span>Neue Ernährungseinträge</span><b>${fmtNum(r.preview.counts.entries, 0)}</b></li>
+                ${r.preview.counts.dupEntries ? html`<li><span>Schon vorhanden (übersprungen)</span><b>${fmtNum(r.preview.counts.dupEntries, 0)}</b></li>` : ''}
+                ${r.foods.length ? html`<li><span>Neue Lebensmittel</span><b>${fmtNum(r.preview.counts.foods, 0)}</b></li>` : ''}
+                <li><span>Neue Check-ins</span><b>${fmtNum(r.preview.counts.newCheckins, 0)}</b></li>
+                ${r.preview.counts.filledCheckins ? html`<li><span>Check-ins ergänzt</span><b>${fmtNum(r.preview.counts.filledCheckins, 0)}</b></li>` : ''}
+                ${r.range ? html`<li><span>Zeitraum</span><b class="num">${fmtDate(r.range[0], 'numeric')} – ${fmtDate(r.range[1], 'numeric')}</b></li>` : ''}
+              </ul>
+              ${r.skipped ? html`<p class="hint">${plural(r.skipped, 'Zeile ohne verwertbare Werte wird', 'Zeilen ohne verwertbare Werte werden')} übersprungen.</p>` : ''}
+              ${r.errors.length ? html`<p class="hint" style="color:var(--warn)">${r.errors.join(' · ')}</p>` : ''}
+              ${r.sources.some((x) => !/IRONLOG/.test(x)) && r.entries.length ? html`<p class="hint">Importierte Mahlzeiten erscheinen wie Schnell-Einträge (Werte für den ganzen Eintrag).</p>` : ''}
+            </div>` : html`
+            <div class="notice notice--warn">${icon('alert')}<div class="notice-text"><b>Nichts Verwertbares gefunden</b><span>${r.errors.join(' · ') || 'Bitte Format prüfen.'}</span></div></div>`) : ''}
+          <p class="form-error" role="alert" hidden></p>
+          <button type="button" class="btn btn--primary btn--lg btn--block" data-n="apply" style="margin-top:14px"
+                  ${r && r.ok && (r.preview.counts.entries + r.preview.counts.foods + r.preview.counts.newCheckins + r.preview.counts.filledCheckins) > 0 && !st.busy ? '' : raw('disabled')}>
+            ${st.busy ? 'Wird hinzugefügt …' : 'Hinzufügen'}
+          </button>`;
+      };
+
+      Sheets.open({
+        title: 'Ernährung & Körper hinzufügen',
+        subtitle: 'Zusammenführen statt ersetzen',
+        className: 'layer--tall',
+        body: body(),
+        onMount(el, handle) {
+          const rerender = () => { if (!handle.closed) handle.setBody(body()); };
+          const onText = debounce(() => { analyse(); rerender(); }, 350);
+          el.addEventListener('input', (e) => {
+            if (e.target.dataset.nInput === 'text') { st.text = e.target.value; st.files = []; onText(); }
+          });
+          el.addEventListener('change', (e) => {
+            if (!e.target.matches('[data-n-file]')) return;
+            const files = Array.from(e.target.files || []);
+            if (!files.length) return;
+            Promise.all(files.map((f) => f.text ? f.text() : new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = rej; r.readAsText(f); })))
+              .then((texts) => {
+                st.files = files.map((f) => f.name);
+                st.text = texts.join('\u0000');
+                e.target.value = '';
+                analyse();
+                rerender();
+              })
+              .catch(() => toast('Die Datei konnte nicht gelesen werden.', { type: 'error' }));
+          });
+          el.addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-n="apply"]');
+            if (!b || !st.result || !st.result.ok) return;
+            e.preventDefault();
+            st.busy = true;
+            rerender();
+            try {
+              await Nutri.importMerge(st.result);
+            } catch (err) {
+              st.busy = false;
+              rerender();
+              reportError(err, 'nutri-import');
+              return;
+            }
+            const c = st.result.preview.counts;
+            handle.close();
+            renderView();
+            haptic('success');
+            toast(`Hinzugefügt: ${plural(c.entries, 'Eintrag', 'Einträge')} · ${plural(c.newCheckins + c.filledCheckins, 'Check-in', 'Check-ins')}`, { type: 'success' });
+          });
+        }
+      });
+    }
+
     /* ---------- Plan › Ernährungsziele ---------------------------------------------------------- */
     function nutriGoalsMarkup() {
       const today = todayIso();
@@ -11544,7 +12068,8 @@
         normFood, normNutriEntry, normGoal, normGoalList, isTrainingDay, entryValues, sumEntries, valuesFor,
         maxAmountForKcal, netAnalysisCalc,
         normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope,
-        prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS
+        prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
+        parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport
       });
     } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
