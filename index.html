@@ -1126,7 +1126,7 @@
     .chip.is-selected small { color: inherit; opacity: 0.8; }
 
     .input-unit { position: relative; display: flex; align-items: center; min-width: 0; }
-    .input-unit > .input { flex: 1; min-width: 0; padding-right: 44px; text-align: right; }
+    .input-unit > .input { flex: 1; min-width: 0; padding-right: 54px; text-align: right; }
     .input-unit > span { position: absolute; right: 12px; color: var(--ink-2); font-size: 0.875rem; font-weight: 600; pointer-events: none; }
     .field-label small { color: var(--ink-3); font-weight: 500; margin-left: 4px; }
 
@@ -1135,7 +1135,7 @@
 
     /* Tagesstand: zwei große, antippbare Füllstände + drei kompakte Werte */
     .nsum { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-    .nmeters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .nmeters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
     .nmeter {
       display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px; border-radius: var(--r-md);
       background: var(--surface-2); text-align: left;
@@ -1188,14 +1188,17 @@
     .nrow { display: flex; align-items: stretch; min-height: 60px; }
     .nrow + .nrow { border-top: 1px solid var(--line); }
     .ntime { position: relative; flex: none; display: flex; align-items: center; padding-left: 10px; }
-    .ntime-input {
-      width: 62px; height: 34px; padding: 0 6px; border-radius: var(--r-sm); border: 0;
-      background: var(--surface-2); color: var(--ink); font-size: 1rem; font-weight: 700; text-align: center;
-      -webkit-appearance: none; appearance: none; font-variant-numeric: tabular-nums;
+    /* Sichtbar ist immer HH:MM; darüber liegt unsichtbar das native Zeitfeld (öffnet beim Antippen den Picker) */
+    .ntime-text {
+      display: grid; place-items: center; width: 58px; height: 34px; border-radius: var(--r-sm);
+      background: var(--surface-2); color: var(--ink); font-size: 0.9375rem; font-weight: 700;
     }
-    .ntime-input::-webkit-calendar-picker-indicator { display: none; }
-    .ntime-input::-webkit-date-and-time-value { text-align: center; }
-    .ntime-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .ntime-input {
+      position: absolute; top: 0; bottom: 0; left: 6px; width: 66px; height: 100%; opacity: 0; cursor: pointer;
+      font-size: 1rem; border: 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none;
+    }
+    .ntime-input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .ntime:focus-within .ntime-text { outline: 2px solid var(--accent); outline-offset: 1px; }
     .nrow-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 10px; text-align: left; }
     .nrow-main:active { background: var(--surface-2); }
     .nrow-text { flex: 1; min-width: 0; }
@@ -8658,9 +8661,11 @@
           : (e.portion ? `${fmtNum(e.portion.count, 1)} × ${e.portion.label} · ${fmtG(e.grams)}` : fmtG(e.grams));
         return html`
           <div class="nrow" data-key="${e.id}">
-            <label class="ntime" aria-label="Uhrzeit von ${e.name}: ${e.time}. Tippen zum Ändern">
-              <input type="time" class="ntime-input num" value="${e.time}" data-change="nutri-time" data-id="${e.id}">
-            </label>
+            <span class="ntime">
+              <span class="ntime-text num" aria-hidden="true">${e.time}</span>
+              <input type="time" class="ntime-input" value="${e.time}" data-change="nutri-time" data-act="open-picker" data-id="${e.id}"
+                     aria-label="Uhrzeit von ${e.name}: ${e.time}. Tippen zum Ändern">
+            </span>
             <button type="button" class="nrow-main" data-act="nutri-entry" data-id="${e.id}">
               <span class="nrow-text">
                 <span class="nrow-title">${e.name}${e.kind === 'recipe' ? html` <span class="badge">Netto</span>` : ''}</span>
@@ -9183,7 +9188,7 @@
             haptic('success');
             handle.close();
             if (S.ui.tab === 'nutrition') renderView('nutrition');
-            toast(`${label} · ${fmtN('kcal', vals.kcal)} kcal eingetragen`, { type: 'success', duration: 2200 });
+            toast(`${st.name.trim() ? `${label} · ` : ''}${fmtN('kcal', vals.kcal)} kcal eingetragen`, { type: 'success', duration: 2200 });
           });
         }
       });
@@ -9469,7 +9474,7 @@
         const per100 = { kcal, carbs: num('carbohydrates_100g'), protein: num('proteins_100g'), fat: num('fat_100g'), fiber: num('fiber_100g') };
         const portions = [];
         const sq = Number(p.serving_quantity);
-        if (Number.isFinite(sq) && sq > 0 && sq <= NUTRI_MAX_GRAMS) portions.push({ id: uid('por'), label: '1 Portion', grams: r1(sq) });
+        if (Number.isFinite(sq) && sq > 0 && sq <= NUTRI_MAX_GRAMS) portions.push({ id: uid('por'), label: 'Portion', grams: r1(sq) });
         const pq = Number(p.product_quantity);
         if (Number.isFinite(pq) && pq > 0 && pq <= NUTRI_MAX_GRAMS && Math.abs(pq - sq) > 0.5) portions.push({ id: uid('por'), label: 'Packung', grams: r1(pq) });
         const name = String(p.product_name_de || p.product_name || p.generic_name || '').trim().slice(0, 80);
@@ -10291,7 +10296,7 @@
       if (res.ok || res.status === 404 || res.status === 410) {
         try {
           const manifest = {
-            name: 'IRONLOG', short_name: 'IRONLOG', description: 'Krafttraining protokollieren – offline, lokal, ohne Konto.',
+            name: 'IRONLOG', short_name: 'IRONLOG', description: 'Training und Ernährung protokollieren – offline, lokal, ohne Konto.',
             lang: 'de', start_url: location.href.split('#')[0], scope: new URL('./', location.href).href,
             display: 'standalone', orientation: 'portrait', background_color: '#000000', theme_color: '#000000',
             icons: [
