@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.1.3-timer">
+  <meta name="ironlog-build" content="2.2.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="IRONLOG">
   <meta name="application-name" content="IRONLOG">
   <meta name="format-detection" content="telephone=no">
-  <meta name="description" content="IRONLOG – Krafttraining protokollieren: Trainingsplan, Geräte, Sätze und Fortschritt. Läuft offline, Daten bleiben auf dem Gerät.">
+  <meta name="description" content="IRONLOG – Krafttraining und Ernährung protokollieren: Trainingsplan, Geräte, Sätze, Fortschritt, Kalorien und Makros. Läuft offline, Daten bleiben auf dem Gerät.">
   <title>IRONLOG</title>
   <link rel="manifest" id="manifest-link" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20512%20512%22%3E%20%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22116%22%20fill%3D%22%230a0a0c%22%2F%3E%20%3Crect%20x%3D%2214%22%20y%3D%2214%22%20width%3D%22484%22%20height%3D%22484%22%20rx%3D%22102%22%20fill%3D%22none%22%20stroke%3D%22%2334d399%22%20stroke-opacity%3D%22.22%22%20stroke-width%3D%224%22%2F%3E%20%3Cpath%20d%3D%22M176%20256h160M176%20172v168M112%20212v88M336%20172v168M400%20212v88%22%20fill%3D%22none%22%20stroke%3D%22%2334d399%22%20stroke-width%3D%2240%22%20stroke-linecap%3D%22round%22%2F%3E%20%3C%2Fsvg%3E">
@@ -1116,6 +1116,220 @@
     .stepper--compact { grid-template-columns: 48px 60px 48px; gap: 6px; flex: none; }
     .stepper--compact .stepper-btn, .stepper--compact .stepper-input { height: 48px; }
     .stepper--compact .stepper-input { font-size: 1.125rem; }
+
+    /* ==========================================================================
+       Ernährung
+       ========================================================================== */
+    .chip.is-selected { background: var(--accent-tint); border-color: var(--accent-line); color: var(--accent); }
+    .chip b { font-weight: 750; }
+    .chip small { color: var(--ink-2); font-size: 0.75rem; font-weight: 600; }
+    .chip.is-selected small { color: inherit; opacity: 0.8; }
+
+    .input-unit { position: relative; display: flex; align-items: center; min-width: 0; }
+    .input-unit > .input { flex: 1; min-width: 0; padding-right: 44px; text-align: right; }
+    .input-unit > span { position: absolute; right: 12px; color: var(--ink-2); font-size: 0.875rem; font-weight: 600; pointer-events: none; }
+    .field-label small { color: var(--ink-3); font-weight: 500; margin-left: 4px; }
+
+    /* Tagesleiste */
+    .nutri-daybar .weekbar-label b { font-size: 1.125rem; }
+
+    /* Tagesstand: zwei große, antippbare Füllstände + drei kompakte Werte */
+    .nsum { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .nmeters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .nmeter {
+      display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px; border-radius: var(--r-md);
+      background: var(--surface-2); text-align: left;
+      transition: background-color var(--t-fast) ease, transform var(--t-fast) ease;
+    }
+    .nmeter:active { transform: scale(0.985); background: var(--surface-3); }
+    .nmeter-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .nmeter-name { color: var(--ink-2); font-size: 0.8125rem; font-weight: 650; }
+    .nmeter-pct { color: var(--accent); font-size: 0.75rem; font-weight: 750; }
+    .nmeter-val { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 2px; line-height: 1.1; }
+    .nmeter-val b { font-size: 1.625rem; font-weight: 800; letter-spacing: -0.02em; }
+    .nmeter-val i { font-style: normal; color: var(--ink-2); font-size: 0.9375rem; font-weight: 650; }
+    .nmeter-val small { color: var(--ink-3); font-size: 0.75rem; font-weight: 650; margin-left: 2px; }
+    .nmeter-track { display: block; height: 8px; border-radius: 4px; background: var(--accent-tint); overflow: hidden; }
+    .nmeter-track i { display: block; height: 100%; border-radius: 4px; background: var(--accent-bar); transform-origin: 0 50%; transition: transform var(--t-slow) var(--ease-out); }
+    .nmeter.no-goal .nmeter-track { background: var(--surface-3); }
+    .nmeter.no-goal .nmeter-track i { background: var(--surface-4); }
+    .nmeter.is-over .nmeter-pct { color: var(--warn); }
+    .nmeter.is-over .nmeter-track i { background: linear-gradient(90deg, #34d399, #f6b93b); }
+    .nmeter.is-open { background: var(--surface-3); }
+    .nmeter-detail { display: grid; grid-template-columns: 1fr; gap: 3px; padding-top: 6px; border-top: 1px solid var(--line-2); font-size: 0.8125rem; }
+    .nmeter-detail[hidden] { display: none; }
+    .nmeter-detail > span { display: flex; justify-content: space-between; gap: 8px; }
+    .nmeter-detail em { font-style: normal; color: var(--ink-2); }
+    .nmeter-detail b { font-weight: 700; }
+    .nmeter-detail .nmeter-nogoal { display: block; color: var(--ink-2); line-height: 1.35; }
+
+    .nminis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .nmini { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); }
+    .nmini-label { color: var(--ink-2); font-size: 0.6875rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nmini-val { font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nmini-val b { font-weight: 750; }
+    .nmini-val i { font-style: normal; color: var(--ink-2); }
+    .nmini-val small { color: var(--ink-3); }
+    .nmini-track { display: block; height: 4px; border-radius: 2px; background: var(--accent-tint); overflow: hidden; }
+    .nmini-track[hidden] { display: none; }
+    .nmini-track i { display: block; height: 100%; background: var(--accent); opacity: 0.8; transform-origin: 0 50%; transition: transform var(--t-slow) var(--ease-out); }
+    .nsum-hint {
+      display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: var(--r-sm);
+      background: var(--accent-tint); color: var(--accent); font-size: 0.875rem; font-weight: 650; text-align: left;
+    }
+    .nsum-hint span { flex: 1; }
+    .nsum-hint .icon { width: 18px; height: 18px; }
+
+    .nactions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .nactions .btn { padding-left: 8px; padding-right: 8px; min-width: 0; }
+
+    /* Tagesliste */
+    .nlist { overflow: hidden; }
+    .nrow { display: flex; align-items: stretch; min-height: 60px; }
+    .nrow + .nrow { border-top: 1px solid var(--line); }
+    .ntime { position: relative; flex: none; display: flex; align-items: center; padding-left: 10px; }
+    .ntime-input {
+      width: 62px; height: 34px; padding: 0 6px; border-radius: var(--r-sm); border: 0;
+      background: var(--surface-2); color: var(--ink); font-size: 1rem; font-weight: 700; text-align: center;
+      -webkit-appearance: none; appearance: none; font-variant-numeric: tabular-nums;
+    }
+    .ntime-input::-webkit-calendar-picker-indicator { display: none; }
+    .ntime-input::-webkit-date-and-time-value { text-align: center; }
+    .ntime-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .nrow-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 10px; text-align: left; }
+    .nrow-main:active { background: var(--surface-2); }
+    .nrow-text { flex: 1; min-width: 0; }
+    .nrow-title { display: block; font-size: 0.9375rem; font-weight: 650; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nrow-title .badge { vertical-align: 1px; }
+    .nrow-sub { display: block; margin-top: 1px; color: var(--ink-2); font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nrow-end { flex: none; display: grid; grid-template-columns: auto auto; align-items: baseline; justify-items: end; column-gap: 3px; text-align: right; }
+    .nrow-end b { font-size: 1rem; font-weight: 750; }
+    .nrow-end small { color: var(--ink-3); font-size: 0.6875rem; font-weight: 650; }
+    .nrow-end i { grid-column: 1 / -1; font-style: normal; color: var(--ink-2); font-size: 0.75rem; }
+
+    /* Auswahl / Suche */
+    .layer--tall .panel { min-height: min(86vh, calc(var(--vvh, 100vh) - 40px)); }
+    .pick-search { position: relative; }
+    .pick-search .input { padding-left: 42px; }
+    .pick-search-icon { position: absolute; left: 13px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--ink-2); pointer-events: none; }
+    .pick-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+    .pick-results { display: flex; flex-direction: column; }
+    .pick-row { display: flex; align-items: center; gap: 4px; }
+    .pick-row + .pick-row { border-top: 1px solid var(--line); }
+    .pick-food { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 4px; text-align: left; border-radius: var(--r-sm); }
+    .pick-food:active { background: var(--surface-2); }
+    .pick-empty { padding: 18px 4px; color: var(--ink-2); font-size: 0.875rem; line-height: 1.45; text-align: center; }
+
+    /* Menge */
+    .namount { gap: 14px; }
+    .namount-chips { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); }
+    .namount-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; }
+    .namount-grams .input { font-size: 1.375rem; font-weight: 750; min-height: 56px; }
+    .namount-time .input { min-height: 56px; text-align: center; }
+    .namount-hint { margin-top: -6px; }
+    .namount-preview { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); font-size: 0.8125rem; }
+    .namount-preview b { color: var(--ink); font-weight: 700; }
+    .namount-preview .is-main { flex: 1 1 100%; font-size: 0.9375rem; }
+    .namount-preview .is-main b { font-size: 1.25rem; font-weight: 800; }
+
+    /* Vortag */
+    .ncopy { display: flex; flex-direction: column; gap: 12px; }
+    .ncopy-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .ncopy-row { width: 100%; text-align: left; }
+    .ncopy-check {
+      display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px;
+      border: 2px solid var(--field-line); color: var(--on-accent);
+      transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease;
+    }
+    .ncopy-check .icon { width: 16px; height: 16px; stroke-width: 3; }
+    .ncopy-row.is-on .ncopy-check { background: var(--accent); border-color: var(--accent); }
+
+    /* Produkt prüfen / anlegen */
+    .nfood { gap: 16px; }
+    .nfood-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .nfood-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .nfood-val { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .nfood-val > span:first-child { color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
+    .nfood-val:first-child { grid-column: 1 / -1; }
+    .nfood-check { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; color: var(--warn); font-size: 0.8125rem; line-height: 1.4; }
+    .nfood-check .icon { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+    .nfood-check.is-error { color: var(--danger); }
+    .nfood-portions { display: flex; flex-direction: column; gap: 8px; }
+    .nfood-portion { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+
+    /* Netto-Analyse */
+    .nnet { gap: 16px; }
+    .nnet-items { display: flex; flex-direction: column; gap: 8px; }
+    .nnet-item { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; padding: 6px 0 6px 12px; border-radius: var(--r-md); background: var(--surface-2); }
+    .nnet-item-text { min-width: 0; }
+    .nnet-item-name { display: block; font-weight: 650; font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nnet-item-sub { display: block; color: var(--ink-2); font-size: 0.75rem; }
+    .nnet-weights { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+    .nnet-weights .tile { min-height: 74px; }
+    .nnet-net .input { font-weight: 750; }
+    .nnet-result { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: var(--r-md); background: var(--accent-tint); }
+    .nnet-result .overline { color: var(--accent); }
+    .nnet-result-vals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+    .nnet-result-vals span { display: flex; flex-direction: column; min-width: 0; }
+    .nnet-result-vals b { font-size: 1.0625rem; font-weight: 800; }
+    .nnet-result-vals small { color: var(--ink-2); font-size: 0.6875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Scanner */
+    .nscan { display: flex; flex-direction: column; gap: 12px; }
+    .nscan-view { position: relative; overflow: hidden; aspect-ratio: 4 / 3; border-radius: var(--r-lg); background: #000; }
+    .nscan-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .nscan-frame {
+      position: absolute; left: 12%; right: 12%; top: 32%; bottom: 32%; border-radius: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35);
+    }
+    .nscan-status { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; border-radius: var(--r-sm); background: rgba(16, 20, 27, 0.9); color: var(--ink); font-size: 0.875rem; line-height: 1.4; text-align: center; }
+    .nscan-status[hidden] { display: none; }
+    .nscan-manual { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    .nwait { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 0 12px; }
+    .nspinner { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--accent-tint-2); border-top-color: var(--accent); animation: nspin 0.8s linear infinite; }
+    @keyframes nspin { to { transform: rotate(360deg); } }
+
+    /* Übersicht */
+    .nrange-custom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .nsec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin-bottom: 12px; }
+    .navg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .navg .tile--wide { grid-column: 1 / -1; }
+    .navg .tile--wide .tile-value { font-size: 1.75rem; }
+    .nmetric { margin: -2px calc(-1 * 16px) 8px; padding: 0 16px; }
+    .nchart svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .nbar { fill: var(--accent); opacity: 0.85; transition: opacity var(--t-fast) ease; }
+    .nbar.is-over { fill: var(--warn); }
+    .nbar.is-sel { opacity: 1; stroke: var(--ink); stroke-width: 1.5; }
+    .nbar-hit { fill: transparent; cursor: pointer; }
+    .ngoal-line { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.75; }
+    .nchart-cap { margin-top: 8px; min-height: 20px; color: var(--ink-2); font-size: 0.8125rem; }
+    .nchart-cap b { color: var(--ink); }
+    .nlog-card .card-head { padding-bottom: 8px; }
+    .nlog-list { border-top: 1px solid var(--line); }
+    .nlog .log-date { background: var(--accent-tint); }
+    .nlog .log-date b { color: var(--accent); }
+    .nlog-macros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; font-size: 0.8125rem; }
+    .nlog-macros span { display: flex; flex-direction: column; }
+    .nlog-macros em { font-style: normal; color: var(--ink-2); font-size: 0.75rem; }
+    .nlog-macros b { font-weight: 700; }
+    .nlog-macros i { font-style: normal; color: var(--ink-2); font-weight: 600; }
+    .nlog-entries { list-style: none; margin: 0 14px; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.8125rem; }
+    .nlog-entries li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; }
+    .nlog-entries li > span:first-child { color: var(--ink-2); font-weight: 650; }
+    .nlog-entries li > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nlog-entries li > span:last-child { color: var(--ink-2); }
+
+    /* Ziele */
+    .ngoal-rows { display: flex; flex-direction: column; gap: 8px; }
+    .ngoal-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; align-items: center; min-height: 52px; }
+    .ngoal-name { font-weight: 650; }
+
+    @media (max-width: 360px) {
+      .nmeter-val b { font-size: 1.375rem; }
+      .ngoal-row { grid-template-columns: minmax(0, 1fr) 128px; }
+      .nnet-result-vals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .nquick { gap: 16px; }
   </style>
 </head>
 <body>
@@ -1164,6 +1378,10 @@
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 12.5c0 5-3.4 7.6-7.6 9a1.2 1.2 0 0 1-.8 0C7.4 20.1 4 17.5 4 12.5V6.2a1 1 0 0 1 .8-1c2.3-.400 4.5-1.3 6.5-2.7a1.2 1.2 0 0 1 1.4 0c2 1.4 4.2 2.3 6.5 2.7a1 1 0 0 1 .8 1Z"/><path d="m9 12 2.2 2.2L15.2 10"/></symbol>
     <symbol id="i-flask" viewBox="0 0 24 24"><path d="M10 2.5v7L4.6 18.6a2 2 0 0 0 1.7 3h11.4a2 2 0 0 0 1.7-3L14 9.5v-7"/><path d="M8.5 2.5h7M7.5 15.5h9"/></symbol>
 
+    <symbol id="i-apple" viewBox="0 0 24 24"><path d="M12 7.5c-1.6-1.2-3.4-1.5-5-1-2.6.9-3.8 3.7-3.3 7 .6 3.9 3.1 8 6 8 .9 0 1.5-.4 2.3-.4s1.4.4 2.3.4c2.9 0 5.4-4.1 6-8 .5-3.3-.7-6.1-3.3-7-1.6-.5-3.4-.2-5 1Z"/><path d="M12 7.5c0-2 .8-3.8 2.5-5"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16"/><path d="M7 8v8M10 8v8M13.5 8v8M17 8v8"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m20.5 20.5-5-5"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2.8 9.2 4.6L12 12 2.8 7.4 12 2.8Z"/><path d="m2.8 12 9.2 4.6 9.2-4.6"/><path d="m2.8 16.6 9.2 4.6 9.2-4.6"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 16.5v-5M12 7.8h.01"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.7 2.4 17.5a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4M12 17h.01"/></symbol>
   </svg>
@@ -1192,7 +1410,7 @@
     <main class="main" id="main">
       <section class="view" id="view-workout" aria-label="Training"></section>
       <section class="view" id="view-stats" aria-label="Statistik" hidden></section>
-      <section class="view" id="view-history" aria-label="Verlauf" hidden></section>
+      <section class="view" id="view-nutrition" aria-label="Ernährung" hidden></section>
       <section class="view" id="view-plan" aria-label="Plan" hidden></section>
       <section class="view" id="view-data" aria-label="Daten" hidden></section>
     </main>
@@ -1206,9 +1424,9 @@
         <span class="tab-ico"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg></span>
         <span class="tab-label">Statistik</span>
       </button>
-      <button type="button" class="tab" data-act="tab" data-tab="history">
-        <span class="tab-ico"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg></span>
-        <span class="tab-label">Verlauf</span>
+      <button type="button" class="tab" data-act="tab" data-tab="nutrition">
+        <span class="tab-ico"><svg class="icon" aria-hidden="true"><use href="#i-apple"/></svg></span>
+        <span class="tab-label">Ernährung</span>
       </button>
       <button type="button" class="tab" data-act="tab" data-tab="plan">
         <span class="tab-ico"><svg class="icon" aria-hidden="true"><use href="#i-plan"/></svg></span>
@@ -1522,10 +1740,10 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.1.3';
-    const APP_BUILD = '2.1.3-timer';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.2.0';
+    const APP_BUILD = '2.2.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
-    const BACKUP_VERSION = 9;
+    const BACKUP_VERSION = 10;
 
     const CATEGORIES = [
       { id: 'Brust', name: 'Brust', defaultTarget: 6 },
@@ -1975,6 +2193,29 @@
         return rec ? rec.value : null;
       },
 
+      /**
+       * Liest einen Meta-Wert, wendet fn darauf an und schreibt das Ergebnis – in EINER Transaktion. So arbeitet
+       * jede Änderung auf dem tatsächlich gespeicherten Stand (auch wenn ein anderes Fenster inzwischen geschrieben hat).
+       * fn muss ohne Nebenwirkungen sein (bei einem Verbindungsabbruch wird sie erneut ausgeführt).
+       */
+      async updateMeta(key, fn) {
+        if (this.mode !== 'idb') {
+          const next = fn(this._lsGet(`ironlog_meta_${key}`));
+          this._lsSet(`ironlog_meta_${key}`, next);
+          return next;
+        }
+        let next;
+        await this._tx('meta', 'readwrite', (tx) => {
+          const store = tx.objectStore('meta');
+          const req = store.get(key);
+          req.onsuccess = () => {
+            next = fn(req.result ? req.result.value : null);
+            store.put({ key, value: next });
+          };
+        });
+        return next;
+      },
+
       async setMeta(key, value) {
         if (this.mode !== 'idb') { this._lsSet(`ironlog_meta_${key}`, value); return; }
         await this._tx('meta', 'readwrite', (tx) => { tx.objectStore('meta').put({ key, value }); });
@@ -2008,8 +2249,9 @@
       lsOrphans: null,            // Einträge, die nur im alten Ersatzspeicher (localStorage) liegen
       ui: {
         tab: 'workout',
-        statsTab: 'overview',     // overview | progress
-        planTab: 'plan',          // plan | library
+        statsTab: 'overview',     // overview | progress | history
+        planTab: 'plan',          // plan | library | goals
+        nutri: { tab: 'track', date: null, detail: null, range: '7', from: null, to: null, metric: 'kcal', bar: null, open: new Set(), listLimit: 30 },
         calYear: new Date().getFullYear(),
         calMonth: new Date().getMonth(),
         prog: { exerciseId: null, filter: 'AUTO', metric: 'e1rm', range: '1M', listLimit: 40 },
@@ -3924,7 +4166,8 @@
           splits: S.splits,
           sessions: S.sessions,
           drafts: S.drafts,
-          volumeTargets: S.volumeTargets
+          volumeTargets: S.volumeTargets,
+          nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals }
         }
       };
     }
@@ -3967,13 +4210,27 @@
           if (Number.isFinite(v) && v >= 0) volumeTargets[c] = Math.round(v);
         }
       }
+      // Ernährung (ab Backup-Version 10). Ältere Backups enthalten keine – dann bleiben die vorhandenen unverändert.
+      let nutrition = null;
+      let nutriDropped = 0;
+      if (src.nutrition && typeof src.nutrition === 'object') {
+        const rawFoods = Array.isArray(src.nutrition.foods) ? src.nutrition.foods : [];
+        const rawEntries = Array.isArray(src.nutrition.entries) ? src.nutrition.entries : [];
+        const foods = dedupeById(rawFoods.map(normFood).filter(Boolean));
+        const entries = dedupeById(rawEntries.map(normNutriEntry).filter(Boolean));
+        nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals) };
+        nutriDropped = (rawFoods.length - foods.length) + (rawEntries.length - entries.length);
+      }
       const dropped =
         (src.exercises.length - exercises.length) + (src.machines.length - machines.length) +
-        (src.splits.length - splits.length) + (src.sessions.length - sessions.length);
+        (src.splits.length - splits.length) + (src.sessions.length - sessions.length) + nutriDropped;
       return {
         ok: true,
-        data: { exercises, machines, splits, sessions, drafts, volumeTargets },
-        counts: { exercises: exercises.length, machines: machines.length, splits: splits.length, sessions: sessions.length },
+        data: { exercises, machines, splits, sessions, drafts, volumeTargets, nutrition },
+        counts: {
+          exercises: exercises.length, machines: machines.length, splits: splits.length, sessions: sessions.length,
+          nutriEntries: nutrition ? nutrition.entries.length : null, foods: nutrition ? nutrition.foods.length : null
+        },
         exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : null,
         dropped
       };
@@ -4020,10 +4277,20 @@
       }
       data.splits.forEach((sp, i) => { sp.order = i + 1; });
       const drafts = data.drafts || {};
+      const nutriMeta = data.nutrition
+        ? { nutriFoods: data.nutrition.foods, nutriLog: data.nutrition.entries, nutriGoals: data.nutrition.goals }
+        : {};
       await Storage.replaceStores(
         { exercises: data.exercises, machines, splits: data.splits, sessions: data.sessions },
-        { volumeTargets: data.volumeTargets, draftsMap: drafts, activeDraft: null, initialized: true }
+        { volumeTargets: data.volumeTargets, draftsMap: drafts, activeDraft: null, initialized: true, ...nutriMeta }
       );
+      if (data.nutrition) {
+        Nutri.foods = data.nutrition.foods;
+        Nutri.log = data.nutrition.entries;
+        Nutri.goals = data.nutrition.goals;
+        Nutri.loaded = true;
+        Nutri.touch();
+      }
       S.exercises = data.exercises;
       S.machines = machines;
       S.splits = data.splits;
@@ -4113,7 +4380,8 @@
       const next = { exercises: clone(INITIAL_EXERCISES), machines: clone(INITIAL_MACHINES), splits: clone(INITIAL_SPLITS) };
       next.splits.forEach((sp, i) => { sp.order = i + 1; });
       const targets = { ...DEFAULT_VOLUME_TARGETS };
-      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null });
+      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [] });
+      Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.loaded = true; Nutri.touch();
       S.exercises = next.exercises;
       S.machines = next.machines;
       S.splits = next.splits;
@@ -4690,7 +4958,7 @@
     const TABS = {
       workout: { title: 'Training' },
       stats: { title: 'Statistik' },
-      history: { title: 'Verlauf' },
+      nutrition: { title: 'Ernährung' },
       plan: { title: 'Plan' },
       data: { title: 'Daten' }
     };
@@ -5522,7 +5790,8 @@
         const values = await formSheet({
           title: 'Timer anpassen',
           submitLabel: 'Übernehmen',
-          fields: [{ name: 'minutes', label: 'Bisherige Dauer in Minuten', type: 'stepper', value: curMin, min: 0, max: 360 }]
+          fields: [{ name: 'minutes', label: 'Bisherige Dauer in Minuten', type: 'stepper', value: Math.min(curMin, MAX_TIMER_SEC / 60), min: 0, max: MAX_TIMER_SEC / 60,
+            hint: `Höchstens ${fmtDurationShort(MAX_TIMER_SEC)} – längere Timer pausieren automatisch` }]
         });
         if (values) {
           d.timerElapsed = Math.max(0, Number(values.minutes) || 0) * 60;
@@ -6106,15 +6375,18 @@
       header() {
         return {
           title: 'Statistik',
+          subtitle: S.ui.statsTab === 'history' ? HistoryView.subtitle() : '',
           extra: segmented({
             act: 'stats-tab', value: S.ui.statsTab, label: 'Bereich der Statistik',
-            options: [{ value: 'overview', label: 'Übersicht' }, { value: 'progress', label: 'Fortschritt' }]
+            options: [{ value: 'overview', label: 'Übersicht' }, { value: 'progress', label: 'Fortschritt' }, { value: 'history', label: 'Verlauf' }]
           })
         };
       },
       render() {
         const host = $('#view-stats');
-        if (S.ui.statsTab === 'progress') {
+        if (S.ui.statsTab === 'history') {
+          patch(host, historyMarkup());
+        } else if (S.ui.statsTab === 'progress') {
           const st = progressState();
           patch(host, progressMarkup(st));
           drawProgressChart(st);
@@ -6948,17 +7220,12 @@
 
     const HISTORY_PAGE = 40;
 
-    Views.history = {
-      header() {
+    /* Der Verlauf ist ein Bereich der Statistik (Übersicht · Fortschritt · Verlauf). */
+    const HistoryView = {
+      subtitle() {
         const workouts = S.sessions.filter(isWorkoutSession).length;
         const rest = S.sessions.length - workouts;
-        return {
-          title: 'Verlauf',
-          subtitle: S.sessions.length ? `${plural(workouts, 'Einheit', 'Einheiten')} · ${plural(rest, 'abgehakter Tag', 'abgehakte Tage')}` : ''
-        };
-      },
-      render() {
-        patch($('#view-history'), historyMarkup());
+        return S.sessions.length ? `${plural(workouts, 'Einheit', 'Einheiten')} · ${plural(rest, 'abgehakter Tag', 'abgehakte Tage')}` : '';
       }
     };
 
@@ -7090,7 +7357,7 @@
 
     Actions['hist-more'] = () => {
       S.ui.historyLimit += HISTORY_PAGE;
-      renderView('history');
+      renderView('stats');
     };
 
     Actions['log-open'] = async (el) => {
@@ -7118,12 +7385,12 @@
           title: 'Plan',
           extra: segmented({
             act: 'plan-tab', value: S.ui.planTab, label: 'Bereich im Plan',
-            options: [{ value: 'plan', label: 'Trainingsplan' }, { value: 'library', label: 'Übungen & Geräte' }]
+            options: [{ value: 'plan', label: 'Training' }, { value: 'library', label: 'Übungen' }, { value: 'goals', label: 'Ernährung' }]
           })
         };
       },
       render() {
-        patch($('#view-plan'), S.ui.planTab === 'library' ? libraryMarkup() : planMarkup());
+        patch($('#view-plan'), S.ui.planTab === 'library' ? libraryMarkup() : S.ui.planTab === 'goals' ? nutriGoalsMarkup() : planMarkup());
       }
     };
 
@@ -7516,8 +7783,8 @@
       const workouts = S.sessions.filter(isWorkoutSession).length;
       const backupSub = S.lastBackupAt
         ? `Letztes Backup: ${fmtAgo(S.lastBackupAt)} (${fmtDate(toIso(new Date(S.lastBackupAt)), 'numeric')})`
-        : (S.sessions.length ? 'Noch kein Backup erstellt' : 'Alle Einheiten, Plan, Übungen und Ziele in einer Datei');
-      const backupOld = S.sessions.length > 0 && (!S.lastBackupAt || Date.now() - S.lastBackupAt > 30 * DAY_MS);
+        : (S.sessions.length || Nutri.log.length ? 'Noch kein Backup erstellt' : 'Training, Plan, Ziele und Ernährung in einer Datei');
+      const backupOld = (S.sessions.length > 0 || Nutri.log.length > 0) && (!S.lastBackupAt || Date.now() - S.lastBackupAt > 30 * DAY_MS);
 
       let storageTitle = 'Speicher';
       let storageSub = 'Daten liegen lokal auf diesem Gerät';
@@ -7568,7 +7835,7 @@
           ${backupOld ? html`
             <div class="notice notice--warn">
               ${icon('alert')}
-              <div class="notice-text"><b>${S.lastBackupAt ? 'Dein letztes Backup ist über einen Monat alt' : 'Du hast noch kein Backup'}</b><span>Deine Trainingsdaten liegen nur auf diesem Gerät.</span></div>
+              <div class="notice-text"><b>${S.lastBackupAt ? 'Dein letztes Backup ist über einen Monat alt' : 'Du hast noch kein Backup'}</b><span>Deine Trainings- und Ernährungsdaten liegen nur auf diesem Gerät.</span></div>
             </div>` : ''}
           ${S.lsOrphans ? html`
             <div class="notice notice--warn">
@@ -7641,6 +7908,10 @@
               <span class="row-icon row-icon--danger">${icon('trash')}</span>
               <span class="row-text"><span class="row-title">Alle Einheiten löschen</span><span class="row-sub">Plan, Übungen und Geräte bleiben erhalten</span></span>
             </button>
+            <button type="button" class="row is-danger" data-act="nutri-clear" ${Nutri.log.length || Nutri.foods.length || Nutri.goals.length ? '' : raw('disabled')}>
+              <span class="row-icon row-icon--danger">${icon('apple')}</span>
+              <span class="row-text"><span class="row-title">Ernährungsdaten löschen</span><span class="row-sub">Einträge, Lebensmittel und Ziele – Training bleibt erhalten</span></span>
+            </button>
             <button type="button" class="row is-danger" data-act="factory-reset">
               <span class="row-icon row-icon--danger">${icon('undo')}</span>
               <span class="row-text"><span class="row-title">Auf Werkseinstellungen zurücksetzen</span><span class="row-sub">Löscht alles und stellt den Start-Plan wieder her</span></span>
@@ -7650,7 +7921,7 @@
 
         <p class="app-foot">
           <b>IRONLOG</b><br>
-          Version ${APP_VERSION} · ${plural(workouts, 'Einheit', 'Einheiten')} · ${plural(S.exercises.length, 'Übung', 'Übungen')} · ${plural(S.machines.length, 'Gerät', 'Geräte')}
+          Version ${APP_VERSION} · ${plural(workouts, 'Einheit', 'Einheiten')} · ${plural(S.exercises.length, 'Übung', 'Übungen')} · ${plural(S.machines.length, 'Gerät', 'Geräte')} · ${plural(Nutri.foods.length, 'Lebensmittel', 'Lebensmittel')}
         </p>`;
     }
 
@@ -7768,6 +8039,10 @@
             <li><span>Übungen</span><b>${S.exercises.length} → ${c.exercises}</b></li>
             <li><span>Geräte</span><b>${S.machines.length} → ${c.machines}</b></li>
             <li><span>Trainingstage</span><b>${S.splits.length} → ${c.splits}</b></li>
+            ${c.nutriEntries === null
+              ? html`<li><span>Ernährung</span><b>bleibt unverändert</b></li>`
+              : html`<li><span>Ernährungseinträge</span><b>${Nutri.log.length} → ${c.nutriEntries}</b></li>
+                     <li><span>Lebensmittel</span><b>${Nutri.foods.length} → ${c.foods}</b></li>`}
           </ul>
           ${res.dropped > 0 ? html`<p class="hint" style="margin:-8px 0 20px">${plural(res.dropped, 'beschädigter Datensatz wird', 'beschädigte Datensätze werden')} übersprungen.</p>` : ''}`,
         confirmLabel: 'Daten ersetzen'
@@ -7783,6 +8058,7 @@
       S.ui.planOpen.clear();
       S.ui.libOpen.clear();
       S.ui.prog.exerciseId = null;
+      S.ui.nutri.open.clear();
       Sheets.closeAll();
       switchTab('workout');
       toast(`Backup geladen · ${plural(c.sessions, 'Eintrag', 'Einträge')}`, { type: 'success' });
@@ -7975,7 +8251,7 @@
         title: 'Alles zurücksetzen?',
         iconName: 'alert',
         danger: true,
-        message: 'Verlauf, Trainingsplan, Übungen, Geräte und Wochenziele werden gelöscht und durch den mitgelieferten Start-Plan ersetzt.',
+        message: 'Verlauf, Trainingsplan, Übungen, Geräte, Wochenziele und alle Ernährungsdaten werden gelöscht; der mitgelieferte Start-Plan wird wiederhergestellt.',
         options: [
           { value: 'backup', label: 'Zuerst Backup erstellen', kind: 'soft' },
           { value: 'next', label: 'Weiter zum Zurücksetzen', kind: 'danger-soft' },
@@ -7999,6 +8275,1843 @@
       S.ui.prog.exerciseId = null;
       switchTab('workout');
       toast('IRONLOG wurde zurückgesetzt');
+    };
+
+    /* ==========================================================================
+       14 · ERNÄHRUNG
+       Eigenständiges Modul: Lebensmittel (Produkte und Netto-Analysen), Tages-
+       einträge und persönliche Tagesziele. Nutzt dieselbe Infrastruktur wie der
+       Trainings-Kern (Speicher, Sheets, Morphing, Backup), ist fachlich aber
+       unabhängig davon.
+
+       Speicher: drei Einträge im vorhandenen „meta“-Speicher – bewusst OHNE
+       Versionssprung der Datenbank (ein Sprung würde ältere, noch offene Fenster
+       bzw. eine zurückgespielte Vorversion aussperren):
+         nutriFoods  – [Lebensmittel]   nutriLog – [Einträge]   nutriGoals – [Ziele ab Datum]
+       Jede Änderung wird als Operation in EINER Transaktion auf den gespeicherten
+       Stand angewendet (lesen → ändern → schreiben). Zwei offene Fenster können
+       sich dadurch keine Einträge gegenseitig überschreiben.
+
+       Einträge speichern eine Kopie der 100-g-Werte. Wird ein Produkt später
+       korrigiert, bleiben frühere Tage dadurch unverändert.
+       Fotos/Kamerabilder werden nie gespeichert – der Scanner liest nur die Zahl.
+       ========================================================================== */
+
+    const NUTRI_KEYS = ['kcal', 'carbs', 'protein', 'fat', 'fiber'];
+    const NUTRI_META = {
+      kcal: { label: 'Kalorien', short: 'Kalorien', unit: 'kcal', digits: 0, max: 900 },
+      carbs: { label: 'Kohlenhydrate', short: 'KH', unit: 'g', digits: 1, max: 100 },
+      protein: { label: 'Eiweiß', short: 'Eiweiß', unit: 'g', digits: 1, max: 100 },
+      fat: { label: 'Fett', short: 'Fett', unit: 'g', digits: 1, max: 100 },
+      fiber: { label: 'Ballaststoffe', short: 'Ballaststoffe', unit: 'g', digits: 1, max: 100 }
+    };
+    const NUTRI_MAX_GRAMS = 5000;
+    const OFF_TIMEOUT_MS = 9000;
+    const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm';
+    const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+    const r1 = (v) => Math.round((Number(v) || 0) * 10) / 10;
+    const nowHHMM = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+    /** Nährwert formatiert: kcal ohne, Gramm mit einer Nachkommastelle. */
+    const fmtN = (key, v) => fmtNum(key === 'kcal' ? Math.round(Number(v) || 0) : r1(v), NUTRI_META[key].digits);
+    const fmtG = (g) => `${fmtNum(r1(g), 1)} g`;
+
+    function emptyTotals() { return { kcal: 0, carbs: 0, protein: 0, fat: 0, fiber: 0 }; }
+
+    /** Nicht negative Zahl aus beliebiger Eingabe (null = leer bzw. unlesbar). */
+    function nonNeg(v, max = Infinity) {
+      const n = parseNum(v);
+      if (n === null || n < 0) return null;
+      return Math.min(n, max);
+    }
+
+    /** loose: Schnell-Einträge/-Gerichte (Werte je Portion statt je 100 g) dürfen größer sein. */
+    function normPer100(p, loose = false) {
+      const src = p && typeof p === 'object' ? p : {};
+      const out = {};
+      for (const k of NUTRI_KEYS) out[k] = r1(nonNeg(src[k], loose ? (k === 'kcal' ? 9000 : 1000) : NUTRI_META[k].max) || 0);
+      return out;
+    }
+
+    function normPortion(p) {
+      if (!p || typeof p !== 'object') return null;
+      const grams = nonNeg(p.grams, NUTRI_MAX_GRAMS);
+      const label = str(p.label).trim().slice(0, 40);
+      if (!grams || !label) return null;
+      return { id: str(p.id) || uid('por'), label, grams: r1(grams) };
+    }
+
+    function normRecipeItem(it) {
+      if (!it || typeof it !== 'object') return null;
+      const grams = nonNeg(it.grams, NUTRI_MAX_GRAMS);
+      if (!grams) return null;
+      return { name: str(it.name).trim().slice(0, 80) || 'Zutat', foodId: str(it.foodId), grams: r1(grams), per100: normPer100(it.per100) };
+    }
+
+    function normFood(f) {
+      if (!f || typeof f !== 'object' || !f.id) return null;
+      const name = str(f.name).trim().slice(0, 80);
+      if (!name) return null;
+      const out = {
+        id: str(f.id),
+        kind: f.kind === 'recipe' ? 'recipe' : 'product',
+        name,
+        brand: str(f.brand).trim().slice(0, 60),
+        barcode: str(f.barcode).replace(/\D/g, '').slice(0, 20),
+        per100: normPer100(f.per100, f.quick === true),
+        portions: dedupeById((Array.isArray(f.portions) ? f.portions : []).map(normPortion).filter(Boolean)).slice(0, 12),
+        createdAt: Number.isFinite(Number(f.createdAt)) ? Number(f.createdAt) : Date.now(),
+        updatedAt: Number.isFinite(Number(f.updatedAt)) ? Number(f.updatedAt) : 0,
+        lastUsedAt: Number.isFinite(Number(f.lastUsedAt)) ? Number(f.lastUsedAt) : 0,
+        uses: Math.max(0, parseInt(f.uses, 10) || 0)
+      };
+      if (f.quick === true && out.kind === 'product') out.quick = true;
+      if (out.kind === 'recipe' && f.recipe && typeof f.recipe === 'object') {
+        const items = (Array.isArray(f.recipe.items) ? f.recipe.items : []).map(normRecipeItem).filter(Boolean);
+        const net = nonNeg(f.recipe.netWeight, NUTRI_MAX_GRAMS * 10);
+        out.recipe = { items, netWeight: net ? r1(net) : r1(items.reduce((n, it) => n + it.grams, 0)) };
+      }
+      return out;
+    }
+
+    function normNutriEntry(e) {
+      if (!e || typeof e !== 'object' || !e.id || !isValidIso(e.date)) return null;
+      const grams = nonNeg(e.grams, NUTRI_MAX_GRAMS);
+      if (!grams) return null;
+      const out = {
+        id: str(e.id),
+        date: e.date,
+        time: TIME_RE.test(e.time) ? e.time : '12:00',
+        createdAt: Number.isFinite(Number(e.createdAt)) ? Number(e.createdAt) : isoTs(e.date),
+        foodId: str(e.foodId),
+        name: str(e.name).trim().slice(0, 80) || 'Lebensmittel',
+        grams: r1(grams),
+        per100: normPer100(e.per100, e.quick === true)
+      };
+      if (str(e.brand).trim()) out.brand = str(e.brand).trim().slice(0, 60);
+      if (e.kind === 'recipe') out.kind = 'recipe';
+      if (e.quick === true) out.quick = true;
+      if (e.portion && typeof e.portion === 'object' && str(e.portion.label).trim()) {
+        out.portion = { label: str(e.portion.label).trim().slice(0, 40), count: clamp(Number(e.portion.count) || 1, 0.1, 99) };
+      }
+      return out;
+    }
+
+    function normGoal(g) {
+      if (!g || typeof g !== 'object' || !isValidIso(g.from)) return null;
+      const out = { from: g.from };
+      for (const k of NUTRI_KEYS) {
+        const v = nonNeg(g[k], k === 'kcal' ? 20000 : 2000);
+        out[k] = v ? (k === 'kcal' ? Math.round(v) : r1(v)) : null;
+      }
+      return out;
+    }
+
+    /** Zeitlich sortierte, eindeutige Ziel-Liste (je Datum höchstens ein Eintrag). */
+    function normGoalList(list) {
+      const byFrom = new Map();
+      for (const g of (Array.isArray(list) ? list : []).map(normGoal).filter(Boolean)) byFrom.set(g.from, g);
+      return Array.from(byFrom.values()).sort((a, b) => a.from.localeCompare(b.from));
+    }
+
+    /** Werte eines Eintrags (100-g-Werte × Menge). */
+    function entryValues(e) {
+      const f = (Number(e.grams) || 0) / 100;
+      const out = {};
+      for (const k of NUTRI_KEYS) out[k] = (Number(e.per100 && e.per100[k]) || 0) * f;
+      return out;
+    }
+    function sumEntries(list) {
+      const t = emptyTotals();
+      for (const e of list) {
+        const v = entryValues(e);
+        for (const k of NUTRI_KEYS) t[k] += v[k];
+      }
+      return t;
+    }
+    function valuesFor(per100, grams) {
+      const f = (Number(grams) || 0) / 100;
+      const out = {};
+      for (const k of NUTRI_KEYS) out[k] = (Number(per100[k]) || 0) * f;
+      return out;
+    }
+
+    /* ---------- Speicher-Operationen (lesen → ändern → schreiben in einem Schritt) ---------- */
+    const upsertById = (list, items) => {
+      const arr = Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : [];
+      for (const it of items) {
+        const i = arr.findIndex((x) => x.id === it.id);
+        if (i >= 0) arr[i] = it; else arr.push(it);
+      }
+      return arr;
+    };
+    const removeIds = (list, ids) => {
+      const drop = new Set(ids);
+      return (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object' && !drop.has(x.id));
+    };
+
+    const Nutri = {
+      foods: [],
+      log: [],
+      goals: [],
+      loaded: false,
+      loadError: null,
+      _byDate: null,
+
+      async load() {
+        try {
+          const [foods, log, goals] = await Promise.all([Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals')]);
+          this.foods = dedupeById((Array.isArray(foods) ? foods : []).map(normFood).filter(Boolean));
+          this.log = dedupeById((Array.isArray(log) ? log : []).map(normNutriEntry).filter(Boolean));
+          this.goals = normGoalList(goals);
+          this.loaded = true;
+          this.loadError = null;
+        } catch (err) {
+          // Ohne gelesenen Stand wird hier nichts geschrieben: jede Änderung arbeitet ohnehin auf dem
+          // gespeicherten Stand, aber die Oberfläche soll keinen leeren Tag als „echt“ zeigen.
+          console.error('[IRONLOG] Ernährungsdaten konnten nicht geladen werden:', err);
+          this.loadError = err;
+        }
+        this.touch();
+      },
+
+      touch() { this._byDate = null; },
+
+      byDate() {
+        if (!this._byDate) {
+          const m = new Map();
+          for (const e of this.log) {
+            if (!m.has(e.date)) m.set(e.date, []);
+            m.get(e.date).push(e);
+          }
+          for (const list of m.values()) list.sort((a, b) => a.time.localeCompare(b.time) || a.createdAt - b.createdAt);
+          this._byDate = m;
+        }
+        return this._byDate;
+      },
+      entriesOn(date) { return this.byDate().get(date) || []; },
+      trackedDates() { return Array.from(this.byDate().keys()).sort(); },
+      food(id) { return this.foods.find((f) => f.id === id) || null; },
+      foodByBarcode(code) { return code ? this.foods.find((f) => f.barcode === code) || null : null; },
+
+      /** Ziel, das an einem Tag galt: das jüngste mit „ab“ ≤ Tag; davor gilt das erste festgelegte Ziel. */
+      goalFor(date) {
+        if (!this.goals.length) return null;
+        let hit = null;
+        for (const g of this.goals) { if (g.from <= date) hit = g; else break; }
+        return hit || this.goals[0];
+      },
+      hasGoals() { return this.goals.some((g) => NUTRI_KEYS.some((k) => g[k])); },
+
+      _persist(key, op) {
+        return Storage.bg(Storage.updateMeta(key, op));
+      },
+
+      saveEntries(entries) {
+        if (!entries.length) return;
+        this.log = upsertById(this.log, entries);
+        this.touch();
+        this._persist('nutriLog', (stored) => upsertById(stored, entries));
+      },
+      deleteEntries(ids) {
+        if (!ids.length) return;
+        this.log = removeIds(this.log, ids);
+        this.touch();
+        this._persist('nutriLog', (stored) => removeIds(stored, ids));
+      },
+      saveFood(food) {
+        food.updatedAt = Date.now();
+        this.foods = upsertById(this.foods, [food]);
+        this._persist('nutriFoods', (stored) => upsertById(stored, [food]));
+      },
+      deleteFood(id) {
+        this.foods = removeIds(this.foods, [id]);
+        this._persist('nutriFoods', (stored) => removeIds(stored, [id]));
+      },
+      markUsed(food) {
+        if (!food) return;
+        const next = { ...food, lastUsedAt: Date.now(), uses: (food.uses || 0) + 1 };
+        this.foods = upsertById(this.foods, [next]);
+        this._persist('nutriFoods', (stored) => {
+          const cur = (Array.isArray(stored) ? stored : []).find((x) => x && x.id === food.id);
+          // Gespeicherten Stand des Produkts behalten (könnte in einem anderen Fenster bearbeitet worden sein)
+          return upsertById(stored, [cur ? { ...cur, lastUsedAt: next.lastUsedAt, uses: (Number(cur.uses) || 0) + 1 } : next]);
+        });
+      },
+      setGoal(goal) {
+        const g = normGoal(goal);
+        if (!g) return;
+        const apply = (list) => normGoalList([...(Array.isArray(list) ? list : []).filter((x) => !x || x.from !== g.from), g]);
+        this.goals = apply(this.goals);
+        this._persist('nutriGoals', apply);
+      },
+      async clearAll() {
+        await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [] });
+        this.foods = [];
+        this.log = [];
+        this.goals = [];
+        this.touch();
+      }
+    };
+
+    /* ---------- Ansicht ------------------------------------------------------------------ */
+    const nutriDate = () => (S.ui.nutri.date && isValidIso(S.ui.nutri.date) ? S.ui.nutri.date : todayIso());
+
+    Views.nutrition = {
+      header() {
+        const date = nutriDate();
+        let subtitle = '';
+        if (S.ui.nutri.tab === 'track') {
+          const n = Nutri.entriesOn(date).length;
+          subtitle = n ? plural(n, 'Eintrag', 'Einträge') : '';
+        }
+        return {
+          title: 'Ernährung',
+          subtitle,
+          extra: segmented({
+            act: 'nutri-tab', value: S.ui.nutri.tab, label: 'Bereich der Ernährung',
+            options: [{ value: 'track', label: 'Tracking' }, { value: 'overview', label: 'Übersicht' }]
+          })
+        };
+      },
+      render() {
+        const host = $('#view-nutrition');
+        if (!Nutri.loaded) {
+          patch(host, html`<div class="card">${emptyState({
+            iconName: 'alert', title: 'Ernährungsdaten nicht erreichbar',
+            text: 'Die gespeicherten Einträge konnten gerade nicht gelesen werden. Deine Daten sind unverändert.',
+            action: html`<button type="button" class="btn btn--primary" data-act="nutri-retry">Erneut versuchen</button>`
+          })}</div>`);
+          return;
+        }
+        if (S.ui.nutri.tab === 'overview') {
+          patch(host, nutriOverviewMarkup());
+        } else {
+          patch(host, nutriTrackMarkup());
+        }
+      }
+    };
+
+    Actions['nutri-retry'] = async () => { await Nutri.load(); renderView(); };
+
+    Actions['nutri-tab'] = (el) => {
+      if (S.ui.nutri.tab === el.dataset.v) return;
+      S.ui.nutri.tab = el.dataset.v;
+      haptic();
+      renderView('nutrition');
+      window.scrollTo(0, 0);
+    };
+
+    /* ---------- Tracking ---------------------------------------------------------------- */
+    function nutriMeter(key, eaten, goal) {
+      const m = NUTRI_META[key];
+      const open = S.ui.nutri.detail === key;
+      const pct = goal ? eaten / goal : 0;
+      const fill = goal ? clamp(pct, 0, 1) : (eaten > 0 ? 1 : 0);
+      const over = goal && pct > 1.0001;
+      const pctText = goal ? `${fmtNum(Math.round(pct * 100), 0)} %` : '';
+      return html`
+        <button type="button" class="${cls('nmeter', open && 'is-open', over && 'is-over', !goal && 'no-goal')}" data-act="nutri-meter" data-key="${key}"
+                aria-expanded="${open ? 'true' : 'false'}"
+                aria-label="${m.label}: ${fmtN(key, eaten)} ${m.unit} gegessen${goal ? `, Ziel ${fmtN(key, goal)} ${m.unit}, ${pctText}` : ', kein Ziel festgelegt'}">
+          <span class="nmeter-top">
+            <span class="nmeter-name">${m.label}</span>
+            <span class="nmeter-pct num">${goal ? pctText : ''}</span>
+          </span>
+          <span class="nmeter-val num"><b>${fmtN(key, eaten)}</b>${goal ? html`<i> / ${fmtN(key, goal)}</i>` : ''} <small>${m.unit}</small></span>
+          <span class="nmeter-track"><i style="transform:scaleX(${fill.toFixed(3)})"></i></span>
+          <span class="nmeter-detail" ${open ? '' : raw('hidden')}>
+            ${goal
+              ? html`<span><em>Gegessen</em><b class="num">${fmtN(key, eaten)} ${m.unit}</b></span>
+                     <span><em>Ziel</em><b class="num">${fmtN(key, goal)} ${m.unit}</b></span>
+                     <span><em>Erreicht</em><b class="num">${pctText}</b></span>`
+              : html`<span class="nmeter-nogoal">Kein Ziel festgelegt – unter Plan › Ernährungsziele eintragen.</span>`}
+          </span>
+        </button>`;
+    }
+
+    function nutriMini(key, eaten, goal) {
+      const m = NUTRI_META[key];
+      const pct = goal ? clamp(eaten / goal, 0, 1) : 0;
+      return html`
+        <div class="nmini">
+          <span class="nmini-label">${m.short}</span>
+          <span class="nmini-val num"><b>${fmtN(key, eaten)}</b>${goal ? html`<i>/${fmtN(key, goal)}</i>` : ''}<small> g</small></span>
+          <span class="nmini-track" ${goal ? '' : raw('hidden')}><i style="transform:scaleX(${pct.toFixed(3)})"></i></span>
+        </div>`;
+    }
+
+    function nutriTrackMarkup() {
+      const date = nutriDate();
+      const today = todayIso();
+      const entries = Nutri.entriesOn(date);
+      const tot = sumEntries(entries);
+      const goal = Nutri.goalFor(date) || {};
+      const rel = relativeDay(date);
+      const prevDay = addDays(date, -1);
+      const prevCount = Nutri.entriesOn(prevDay).length;
+
+      const rows = entries.map((e) => {
+        const v = entryValues(e);
+        const amount = e.quick
+          ? (e.portion ? `${fmtNum(e.portion.count, 1)} × ${e.portion.label}` : 'Schnell eingetragen')
+          : (e.portion ? `${fmtNum(e.portion.count, 1)} × ${e.portion.label} · ${fmtG(e.grams)}` : fmtG(e.grams));
+        return html`
+          <div class="nrow" data-key="${e.id}">
+            <label class="ntime" aria-label="Uhrzeit von ${e.name}: ${e.time}. Tippen zum Ändern">
+              <input type="time" class="ntime-input num" value="${e.time}" data-change="nutri-time" data-id="${e.id}">
+            </label>
+            <button type="button" class="nrow-main" data-act="nutri-entry" data-id="${e.id}">
+              <span class="nrow-text">
+                <span class="nrow-title">${e.name}${e.kind === 'recipe' ? html` <span class="badge">Netto</span>` : ''}</span>
+                <span class="nrow-sub num">${amount}</span>
+              </span>
+              <span class="nrow-end num"><b>${fmtN('kcal', v.kcal)}</b><small>kcal</small><i>${fmtN('protein', v.protein)} g E</i></span>
+            </button>
+          </div>`;
+      });
+
+      return html`
+        <div class="weekbar nutri-daybar">
+          <div class="weekbar-label">
+            <b>${rel || fmtDate(date, 'day')}</b>
+            <span class="num">${rel ? fmtDate(date, 'day') : fmtDate(date, 'numeric')}</span>
+          </div>
+          <div class="weekbar-nav">
+            <button type="button" class="icon-btn" data-act="nutri-day" data-dir="-1" aria-label="Vorheriger Tag">${icon('chevron-left')}</button>
+            <button type="button" class="icon-btn" data-act="nutri-day" data-dir="1" aria-label="Nächster Tag" ${date >= today ? raw('disabled') : ''}>${icon('chevron-right')}</button>
+            <span class="icon-btn datepick">
+              ${icon('calendar')}
+              <input type="date" class="datepick-input" value="${date}" max="${today}" data-change="nutri-pick-date" data-act="open-picker" aria-label="Datum wählen">
+            </span>
+          </div>
+        </div>
+
+        <section class="card nsum" aria-label="Tagesstand">
+          <div class="nmeters">
+            ${nutriMeter('kcal', tot.kcal, goal.kcal)}
+            ${nutriMeter('protein', tot.protein, goal.protein)}
+          </div>
+          <div class="nminis">
+            ${nutriMini('carbs', tot.carbs, goal.carbs)}
+            ${nutriMini('fat', tot.fat, goal.fat)}
+            ${nutriMini('fiber', tot.fiber, goal.fiber)}
+          </div>
+          ${Nutri.hasGoals() ? '' : html`
+            <button type="button" class="nsum-hint" data-act="nutri-goto-goals">${icon('target')}<span>Tagesziele festlegen</span>${icon('chevron-right')}</button>`}
+        </section>
+
+        <div class="nactions">
+          <button type="button" class="btn btn--primary btn--lg" data-act="nutri-add">${icon('plus')}Eintragen</button>
+          <button type="button" class="btn btn--tonal btn--lg" data-act="nutri-quick" aria-label="Schnell eintragen: Nährwerte direkt eingeben">${icon('bolt')}Schnell</button>
+          <button type="button" class="btn btn--tonal btn--lg" data-act="nutri-scan" aria-label="Barcode scannen">${icon('scan')}Scan</button>
+          <button type="button" class="btn btn--soft btn--lg" data-act="nutri-copy" ${prevCount ? '' : raw('disabled')}
+                  aria-label="Einträge vom ${fmtDate(prevDay, 'day')} übernehmen">${icon('copy')}Vortag</button>
+        </div>
+
+        ${entries.length ? html`
+          <section class="card nlist" aria-label="Einträge">
+            <div class="nlist-rows" data-animate-children>${rows}</div>
+          </section>` : html`
+          <div class="card">${emptyState({
+            iconName: 'apple',
+            title: date === today ? 'Heute noch nichts eingetragen' : 'Keine Einträge an diesem Tag',
+            text: 'Lebensmittel suchen, Barcode scannen oder Einträge vom Vortag übernehmen.'
+          })}</div>`}`;
+    }
+
+    Actions['nutri-meter'] = (el) => {
+      const key = el.dataset.key;
+      S.ui.nutri.detail = S.ui.nutri.detail === key ? null : key;
+      haptic();
+      renderView('nutrition');
+    };
+
+    function setNutriDate(date) {
+      const today = todayIso();
+      if (!isValidIso(date)) return;
+      if (date > today) date = today;
+      S.ui.nutri.date = date === today ? null : date;
+      renderView('nutrition');
+    }
+    Actions['nutri-day'] = (el) => { haptic(); setNutriDate(addDays(nutriDate(), Number(el.dataset.dir) || 0)); };
+    Changes['nutri-pick-date'] = (el) => { if (isValidIso(el.value)) setNutriDate(el.value); };
+    Actions['nutri-goto-goals'] = () => { S.ui.planTab = 'goals'; switchTab('plan'); };
+
+    Changes['nutri-time'] = (el) => {
+      const e = Nutri.log.find((x) => x.id === el.dataset.id);
+      if (!e) return;
+      const t = String(el.value || '');
+      if (!TIME_RE.test(t)) { el.value = e.time; return; }
+      if (t === e.time) return;
+      Nutri.saveEntries([{ ...e, time: t }]);
+      el.blur();
+      renderView('nutrition');
+    };
+
+    /* ---------- Lebensmittel suchen / auswählen -------------------------------------------- */
+    const foldText = (s) => String(s || '').toLocaleLowerCase('de').normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+    function searchFoods(query) {
+      const q = foldText(query).trim();
+      const list = Nutri.foods.slice();
+      if (!q) {
+        return list.sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0) || (b.uses || 0) - (a.uses || 0) || a.name.localeCompare(b.name, 'de'));
+      }
+      const words = q.split(/\s+/).filter(Boolean);
+      const digits = q.replace(/\D/g, '');
+      return list
+        .map((f) => {
+          const hay = foldText(`${f.name} ${f.brand}`);
+          if (digits.length >= 4 && f.barcode && f.barcode.includes(digits)) return { f, score: 100 };
+          if (!words.every((w) => hay.includes(w))) return null;
+          const name = foldText(f.name);
+          const score = (name.startsWith(words[0]) ? 20 : 0) + Math.min(10, f.uses || 0);
+          return { f, score };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.score - a.score || (b.f.lastUsedAt || 0) - (a.f.lastUsedAt || 0))
+        .map((x) => x.f);
+    }
+
+    function foodRow(f) {
+      const p = f.per100;
+      return html`
+        <div class="pick-row" data-key="${f.id}">
+          <button type="button" class="pick-food" data-n="pick" data-id="${f.id}">
+            <span class="row-icon ${f.kind === 'recipe' ? 'row-icon--accent' : ''}">${icon(f.kind === 'recipe' ? 'layers' : 'apple')}</span>
+            <span class="row-text">
+              <span class="row-title">${f.name}${f.kind === 'recipe' ? html` <span class="badge">Netto</span>` : ''}</span>
+              <span class="row-sub num">${f.brand ? `${f.brand} · ` : ''}${fmtN('kcal', p.kcal)} kcal · ${fmtN('protein', p.protein)} g E / ${f.quick ? 'Portion' : '100 g'}</span>
+            </span>
+          </button>
+          <button type="button" class="icon-btn" data-n="food-menu" data-id="${f.id}" aria-label="Aktionen für ${f.name}">${icon('more')}</button>
+        </div>`;
+    }
+
+    /**
+     * Such-Sheet. mode 'track' trägt direkt ein; mode 'pick' gibt das gewählte Lebensmittel zurück
+     * (Netto-Analyse). onPick(food) wird SYNCHRON im Tipp aufgerufen – so kann das Mengen-Sheet die
+     * Tastatur direkt öffnen (iOS erlaubt das nur innerhalb der Nutzeraktion).
+     */
+    function openFoodPicker({ mode = 'track', date = nutriDate(), onPick = null } = {}) {
+      let query = '';
+      const listMarkup = () => {
+        const found = searchFoods(query);
+        const shown = found.slice(0, 60);
+        if (!Nutri.foods.length) {
+          return html`<p class="pick-empty">Noch keine eigenen Lebensmittel. Scanne einen Barcode oder lege ein Produkt an – es steht danach hier offline zur Verfügung.</p>`;
+        }
+        if (!found.length) return html`<p class="pick-empty">Nichts gefunden für „${query}“.</p>`;
+        return html`${shown.map(foodRow)}${found.length > shown.length ? html`<p class="pick-empty">${plural(found.length - shown.length, 'weiterer Treffer', 'weitere Treffer')} – Suche verfeinern.</p>` : ''}`;
+      };
+      const bodyMarkup = () => html`
+        <div class="pick-search">
+          ${icon('search', 'pick-search-icon')}
+          <input class="input" type="search" placeholder="Lebensmittel oder Netto-Analyse suchen" value="${query}" data-autofocus
+                 autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-n-input="q" aria-label="Suche">
+        </div>
+        <div class="pick-tools">
+          ${mode === 'track' ? html`<button type="button" class="chip" data-n="quick">${icon('bolt')}<span>Schnell eintragen</span></button>` : ''}
+          <button type="button" class="chip" data-n="scan">${icon('scan')}<span>Scannen</span></button>
+          <button type="button" class="chip" data-n="new">${icon('plus')}<span>Neues Produkt</span></button>
+          ${mode === 'track'
+            ? html`<button type="button" class="chip" data-n="net">${icon('layers')}<span>Netto-Analyse</span></button>`
+            : html`<button type="button" class="chip" data-n="manual">${icon('pencil')}<span>Werte eingeben</span></button>`}
+        </div>
+        <div class="pick-results" data-results>${listMarkup()}</div>`;
+
+      Sheets.open({
+        title: mode === 'pick' ? 'Zutat hinzufügen' : 'Eintragen',
+        subtitle: mode === 'track' && date !== todayIso() ? fmtDate(date, 'full') : '',
+        className: 'layer--tall',
+        body: bodyMarkup(),
+        onMount(el, handle) {
+          const refresh = () => patch(el.querySelector('[data-results]'), listMarkup());
+          el.addEventListener('input', (e) => {
+            if (e.target.matches('[data-n-input="q"]')) { query = e.target.value; refresh(); }
+          });
+          el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && e.target.matches('[data-n-input="q"]')) {
+              e.preventDefault();
+              const first = searchFoods(query)[0];
+              if (first) choose(first);
+              else e.target.blur();
+            }
+          });
+          const choose = (food) => {
+            handle.close();
+            if (mode === 'pick') { if (onPick) onPick(food); return; }
+            openAmountSheet({ food, date });
+          };
+          el.addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-n]');
+            if (!b) return;
+            const what = b.dataset.n;
+            if (what === 'pick') {
+              const food = Nutri.food(b.dataset.id);
+              if (food) choose(food);
+            } else if (what === 'quick') {
+              handle.close();
+              openQuickAdd({ date, name: query.trim() });
+            } else if (what === 'scan') {
+              handle.close();
+              openScanner({ mode, date, onPick });
+            } else if (what === 'new') {
+              handle.close();
+              openFoodEditor({ prefill: { name: query.trim() }, then: mode === 'pick' ? 'pick' : 'track', date, onPick });
+            } else if (what === 'manual') {
+              handle.close();
+              openFoodEditor({ prefill: { name: query.trim() }, then: 'pick', saveToDb: false, onPick });
+            } else if (what === 'net') {
+              handle.close();
+              openNetAnalysis({ date });
+            } else if (what === 'food-menu') {
+              const food = Nutri.food(b.dataset.id);
+              if (!food) return;
+              const choice = await actionSheet({
+                title: food.name,
+                subtitle: food.kind === 'recipe' ? 'Netto-Analyse' : (food.brand || 'Produkt'),
+                actions: [
+                  { value: 'edit', label: food.kind === 'recipe' ? 'Netto-Analyse bearbeiten' : 'Werte bearbeiten', icon: 'pencil', hint: 'Frühere Einträge bleiben unverändert' },
+                  { value: 'delete', label: 'Aus der Liste löschen', icon: 'trash', danger: true, hint: 'Einträge im Tagebuch bleiben erhalten' }
+                ]
+              });
+              if (choice === 'edit') {
+                handle.close();
+                if (food.kind === 'recipe') openNetAnalysis({ food, date, thenTrack: false });
+                else if (food.quick) openQuickAdd({ food });
+                else openFoodEditor({ food, then: 'none' });
+              } else if (choice === 'delete') {
+                Nutri.deleteFood(food.id);
+                refresh();
+                toast(`„${food.name}“ gelöscht`, {
+                  action: { label: 'Rückgängig', run: () => { Nutri.saveFood(food); if (!handle.closed) refresh(); } }
+                });
+              }
+            }
+          });
+        }
+      });
+    }
+
+    Actions['nutri-add'] = () => openFoodPicker({ mode: 'track', date: nutriDate() });
+
+    /* ---------- Menge eintragen ----------------------------------------------------------- */
+    /** Vorgeschlagene Menge: zuletzt genutzte Menge dieses Lebensmittels, sonst die erste Portion, sonst 100 g. */
+    function suggestedAmount(food) {
+      let last = null;
+      for (const e of Nutri.log) {
+        if (e.foodId === food.id && (!last || e.createdAt > last.createdAt)) last = e;
+      }
+      if (last) return { grams: last.grams, portion: last.portion ? food.portions.find((p) => p.label === last.portion.label) || null : null, count: last.portion ? last.portion.count : 1 };
+      if (food.portions.length) return { grams: food.portions[0].grams, portion: food.portions[0], count: 1 };
+      return { grams: 100, portion: null, count: 1 };
+    }
+
+    /**
+     * Mengen-Sheet für neues (food) oder bestehendes (entry) Tagebuch-Element.
+     * Fokus liegt direkt im Grammfeld (Zahlentastatur mit Komma).
+     */
+    function openAmountSheet({ food = null, entry = null, date = nutriDate() }) {
+      const per100 = entry ? entry.per100 : food.per100;
+      const portions = food ? food.portions : [];
+      const name = entry ? entry.name : food.name;
+      const start = entry
+        ? { grams: entry.grams, portion: entry.portion ? portions.find((p) => p.label === entry.portion.label) || null : null, count: entry.portion ? entry.portion.count : 1 }
+        : suggestedAmount(food);
+      const st = { grams: numToInput(start.grams), portion: start.portion, count: start.count, time: entry ? entry.time : nowHHMM() };
+      // Schnell-Gerichte: Werte gelten je Portion → statt Gramm wird die Anzahl der Portionen eingegeben (1 Portion = 100 Recheneinheiten)
+      const perPortion = Boolean((food && food.quick) || (entry && entry.quick));
+      if (perPortion) st.grams = numToInput(r1((Number(start.grams) || 100) / 100));
+      const gramsOf = () => (perPortion ? (nonNeg(st.grams, 99) || 0) * 100 : (nonNeg(st.grams, NUTRI_MAX_GRAMS) || 0));
+
+      const preview = () => {
+        const v = valuesFor(per100, gramsOf());
+        return html`
+          <div class="namount-preview num" aria-live="polite">
+            <span class="is-main"><b>${fmtN('kcal', v.kcal)}</b> kcal</span>
+            <span><b>${fmtN('protein', v.protein)}</b> g Eiweiß</span>
+            <span><b>${fmtN('carbs', v.carbs)}</b> g KH</span>
+            <span><b>${fmtN('fat', v.fat)}</b> g Fett</span>
+            <span><b>${fmtN('fiber', v.fiber)}</b> g Ballaststoffe</span>
+          </div>`;
+      };
+      const chips = () => (perPortion ? '' : html`
+        <div class="chips namount-chips" role="group" aria-label="Portion wählen">
+          <button type="button" class="${cls('chip', !st.portion && nonNeg(st.grams) === 100 && 'is-selected')}" data-n="g100">100 g</button>
+          ${portions.map((p) => {
+            const sel = st.portion && st.portion.id === p.id;
+            return html`<button type="button" class="${cls('chip', sel && 'is-selected')}" data-n="portion" data-id="${p.id}"
+                        aria-label="${p.label}, ${fmtG(p.grams)}${sel ? `, ${fmtNum(st.count, 1)} gewählt. Erneut tippen für eine weitere Portion` : ''}">
+                ${sel && st.count !== 1 ? html`<b class="num">${fmtNum(st.count, 1)} ×</b>` : ''}<span>${p.label}</span><small class="num">${fmtNum(p.grams, 1)} g</small></button>`;
+          })}
+        </div>`);
+
+      const body = () => html`
+        <form class="form namount" novalidate>
+          ${chips()}
+          <div class="namount-row">
+            <div class="field namount-grams">
+              <label class="field-label" for="namount-g">${perPortion ? 'Portionen' : 'Menge'}</label>
+              <div class="input-unit">
+                <input class="input num" id="namount-g" name="grams" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
+                       value="${st.grams}" data-autofocus="select" data-select-on-focus data-n-input="grams">
+                <span>${perPortion ? '×' : 'g'}</span>
+              </div>
+            </div>
+            <div class="field namount-time">
+              <label class="field-label" for="namount-t">Uhrzeit</label>
+              <input class="input num" id="namount-t" name="time" type="time" value="${st.time}" data-n-input="time">
+            </div>
+          </div>
+          ${st.portion && !perPortion ? html`<p class="field-hint namount-hint">${fmtNum(st.count, 1)} × ${st.portion.label} – Portion erneut tippen für eine weitere</p>` : ''}
+          ${preview()}
+          <p class="form-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn--primary btn--lg btn--block">${entry ? 'Speichern' : 'Eintragen'}</button>
+          ${entry ? html`<button type="button" class="btn btn--ghost btn--lg btn--block" style="color:var(--danger)" data-n="delete">${icon('trash')}Eintrag löschen</button>` : ''}
+        </form>`;
+
+      Sheets.open({
+        title: name,
+        subtitle: `${entry ? fmtDate(entry.date, 'day') + ' · ' : ''}${perPortion ? '1 Portion' : '100 g'} = ${fmtN('kcal', per100.kcal)} kcal · ${fmtN('protein', per100.protein)} g Eiweiß`,
+        body: body(),
+        onMount(el, handle) {
+          const rerender = () => handle.setBody(body());
+          el.addEventListener('input', (e) => {
+            const t = e.target;
+            if (t.matches('[data-n-input="grams"]')) {
+              st.grams = t.value;
+              // freie Eingabe löst die Portion, außer sie entspricht ihr weiterhin
+              if (!perPortion && st.portion && Math.abs((nonNeg(t.value) || 0) - st.portion.grams * st.count) > 0.05) { st.portion = null; st.count = 1; }
+              rerender();
+            } else if (t.matches('[data-n-input="time"]')) {
+              st.time = t.value;
+            }
+          });
+          el.addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-n]');
+            if (!b) return;
+            if (b.dataset.n === 'g100') {
+              st.portion = null; st.count = 1; st.grams = '100';
+            } else if (b.dataset.n === 'portion') {
+              const p = portions.find((x) => x.id === b.dataset.id);
+              if (!p) return;
+              if (st.portion && st.portion.id === p.id) st.count = Math.min(99, st.count + 1);
+              else { st.portion = p; st.count = 1; }
+              st.grams = numToInput(r1(p.grams * st.count));
+            } else if (b.dataset.n === 'delete') {
+              handle.close();
+              deleteNutriEntryWithUndo(entry);
+              return;
+            } else return;
+            haptic();
+            rerender();
+            const g = el.querySelector('#namount-g');
+            if (g) g.value = st.grams;           // auch wenn das Feld gerade fokussiert ist
+          });
+          el.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const errEl = el.querySelector('.form-error');
+            const rawAmount = nonNeg(st.grams);
+            const grams = perPortion ? (rawAmount || 0) * 100 : rawAmount;
+            if (!grams || grams > NUTRI_MAX_GRAMS || (perPortion && rawAmount > 50)) {
+              errEl.textContent = perPortion
+                ? (rawAmount > 50 ? 'Höchstens 50 Portionen pro Eintrag.' : 'Bitte die Anzahl der Portionen eintragen.')
+                : (grams > NUTRI_MAX_GRAMS ? `Höchstens ${fmtNum(NUTRI_MAX_GRAMS, 0)} g pro Eintrag.` : 'Bitte eine Menge in Gramm eintragen.');
+              errEl.hidden = false;
+              haptic('warn');
+              const g = el.querySelector('#namount-g');
+              if (g) g.focus();
+              return;
+            }
+            const time = TIME_RE.test(st.time) ? st.time : (entry ? entry.time : nowHHMM());
+            const portion = perPortion ? { label: 'Portion', count: r1(rawAmount) } : (st.portion ? { label: st.portion.label, count: st.count } : null);
+            if (entry) {
+              const next = { ...entry, grams: r1(grams), time };
+              if (portion) next.portion = portion; else delete next.portion;
+              Nutri.saveEntries([next]);
+            } else {
+              const next = {
+                id: uid('ne'), date, time, createdAt: Date.now(), foodId: food.id, name: food.name,
+                grams: r1(grams), per100: { ...food.per100 }
+              };
+              if (food.brand) next.brand = food.brand;
+              if (food.kind === 'recipe') next.kind = 'recipe';
+              if (food.quick) next.quick = true;
+              if (portion) next.portion = portion;
+              Nutri.saveEntries([next]);
+              Nutri.markUsed(food);
+              haptic('success');
+            }
+            handle.close();
+            if (S.ui.tab === 'nutrition') renderView('nutrition');
+            if (!entry) toast(`${name} · ${perPortion ? `${fmtNum(r1(rawAmount), 1)} Portion${rawAmount === 1 ? '' : 'en'}` : fmtG(grams)} eingetragen`, { type: 'success', duration: 2200 });
+          });
+        }
+      });
+    }
+
+    function deleteNutriEntryWithUndo(entry) {
+      Nutri.deleteEntries([entry.id]);
+      renderView('nutrition');
+      toast(`„${entry.name}“ gelöscht`, {
+        action: { label: 'Rückgängig', run: () => { Nutri.saveEntries([entry]); renderView('nutrition'); } }
+      });
+    }
+
+    Actions['nutri-entry'] = (el) => {
+      const entry = Nutri.log.find((e) => e.id === el.dataset.id);
+      if (!entry) return;
+      const food = Nutri.food(entry.foodId);
+      if (entry.quick && !food) { openQuickAdd({ entry }); return; }
+      // Portionen des Produkts anbieten, aber mit den Werten des Eintrags rechnen (Historie bleibt unverändert)
+      openAmountSheet({ entry, food: food ? { ...food, per100: entry.per100 } : null, date: entry.date });
+    };
+
+
+    /* ---------- Schnell eintragen ------------------------------------------------------------- */
+    /**
+     * Wie „Schnell hinzufügen“ bei Yazio: Kalorien, KH, Eiweiß, Fett und Ballaststoffe EINMAL direkt für das
+     * Gericht eingeben – ohne Produkt und ohne Grammzahl. Optional als Gericht merken; es steht danach in der
+     * Suche und wird mit einem Tipp (Anzahl Portionen) erneut eingetragen.
+     * Modi: neuer Eintrag | entry = Schnell-Eintrag bearbeiten | food = gemerktes Gericht bearbeiten.
+     */
+    function openQuickAdd({ date = nutriDate(), name = '', entry = null, food = null } = {}) {
+      const src = entry ? entry.per100 : (food ? food.per100 : null);
+      const factor = entry ? (Number(entry.grams) || 100) / 100 : 1;   // Eintrag mit mehreren Portionen: Gesamtwerte zeigen
+      const st = {
+        name: entry ? entry.name : (food ? food.name : name),
+        vals: Object.fromEntries(NUTRI_KEYS.map((k) => [k, src ? numToInput(r1((src[k] || 0) * factor)) : ''])),
+        time: entry ? entry.time : nowHHMM(),
+        remember: Boolean(food)
+      };
+      const body = () => html`
+        <form class="form nquick" novalidate>
+          <div class="field">
+            <label class="field-label" for="nq-name">Name <small>optional</small></label>
+            <input class="input" id="nq-name" type="text" value="${st.name}" maxlength="80" placeholder="z. B. Döner, Kantinenessen" autocomplete="off" autocapitalize="sentences" data-n-input="name">
+          </div>
+          <fieldset class="field">
+            <legend class="field-label">Nährwerte ${food ? 'pro Portion' : 'für das ganze Gericht'}</legend>
+            <div class="nfood-grid">
+              ${NUTRI_KEYS.map((k) => html`
+                <label class="nfood-val">
+                  <span>${NUTRI_META[k].label}</span>
+                  <span class="input-unit">
+                    <input class="input num" type="text" inputmode="decimal" autocomplete="off" value="${st.vals[k]}" placeholder="0" data-n-input="val" data-k="${k}"
+                           data-select-on-focus ${k === 'kcal' ? raw('data-autofocus') : ''}>
+                    <span>${NUTRI_META[k].unit}</span>
+                  </span>
+                </label>`)}
+            </div>
+          </fieldset>
+          ${food ? '' : html`
+            <div class="namount-row">
+              <div class="field namount-time">
+                <label class="field-label" for="nq-time">Uhrzeit</label>
+                <input class="input num" id="nq-time" type="time" value="${st.time}" data-n-input="time">
+              </div>
+            </div>
+            ${entry ? '' : html`
+              <label class="switch-row">
+                <span class="switch-text"><b>Als Gericht merken</b><small>Erscheint in der Suche und lässt sich mit einem Tipp erneut eintragen</small></span>
+                <input type="checkbox" class="switch" data-n-input="remember" ${st.remember ? raw('checked') : ''}>
+              </label>`}`}
+          <p class="form-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn--primary btn--lg btn--block">${food || entry ? 'Speichern' : 'Eintragen'}</button>
+          ${entry ? html`<button type="button" class="btn btn--ghost btn--lg btn--block" style="color:var(--danger)" data-n="delete">${icon('trash')}Eintrag löschen</button>` : ''}
+        </form>`;
+
+      Sheets.open({
+        title: food ? 'Gericht bearbeiten' : (entry ? 'Schnell-Eintrag' : 'Schnell eintragen'),
+        subtitle: food ? 'Frühere Einträge behalten ihre Werte' : (date !== todayIso() && !entry ? fmtDate(date, 'full') : ''),
+        body: body(),
+        onMount(el, handle) {
+          el.addEventListener('input', (e) => {
+            const t = e.target;
+            const k = t.dataset.nInput;
+            if (k === 'name') st.name = t.value;
+            else if (k === 'val') st.vals[t.dataset.k] = t.value;
+            else if (k === 'time') st.time = t.value;
+          });
+          el.addEventListener('change', (e) => { if (e.target.dataset.nInput === 'remember') st.remember = e.target.checked; });
+          el.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-n="delete"]');
+            if (b && entry) { handle.close(); deleteNutriEntryWithUndo(entry); }
+          });
+          el.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const errEl = el.querySelector('.form-error');
+            const fail = (msg, sel) => { errEl.textContent = msg; errEl.hidden = false; haptic('warn'); const f = sel && el.querySelector(sel); if (f) f.focus(); };
+            const vals = {};
+            for (const k of NUTRI_KEYS) {
+              const rv = String(st.vals[k] || '').trim();
+              const v = rv === '' ? 0 : nonNeg(rv);
+              const max = k === 'kcal' ? 9000 : 1000;
+              if (v === null || v > max) return fail(`${NUTRI_META[k].label}: bitte eine Zahl bis ${fmtNum(max, 0)} eintragen.`, `[data-k="${k}"]`);
+              vals[k] = r1(v);
+            }
+            if (!vals.kcal && !vals.carbs && !vals.protein && !vals.fat) return fail('Bitte mindestens die Kalorien eintragen.', '[data-k="kcal"]');
+            const label = st.name.trim() || 'Schnell eingetragen';
+            const time = TIME_RE.test(st.time) ? st.time : nowHHMM();
+            // Gespeichert wird je Portion (1 Portion = 100 Recheneinheiten) – so passen die bestehenden Summen ohne Sonderfall.
+            if (food) {
+              Nutri.saveFood(normFood({ ...food, name: label, per100: vals }));
+              handle.close();
+              toast('Gericht gespeichert · frühere Einträge unverändert', { type: 'success' });
+              if (S.ui.tab === 'nutrition') renderView('nutrition');
+              return;
+            }
+            if (entry) {
+              const next = { ...entry, name: label, time, grams: 100, per100: vals };
+              delete next.portion;
+              Nutri.saveEntries([next]);
+              handle.close();
+              renderView('nutrition');
+              return;
+            }
+            let foodId = '';
+            if (st.remember) {
+              const f = normFood({ id: uid('food'), kind: 'product', quick: true, name: label, per100: vals, portions: [], createdAt: Date.now(), lastUsedAt: Date.now(), uses: 1 });
+              Nutri.saveFood(f);
+              foodId = f.id;
+            }
+            const next = { id: uid('ne'), date, time, createdAt: Date.now(), foodId, name: label, grams: 100, per100: vals, quick: true };
+            if (foodId) next.portion = { label: 'Portion', count: 1 };
+            Nutri.saveEntries([next]);
+            haptic('success');
+            handle.close();
+            if (S.ui.tab === 'nutrition') renderView('nutrition');
+            toast(`${label} · ${fmtN('kcal', vals.kcal)} kcal eingetragen`, { type: 'success', duration: 2200 });
+          });
+        }
+      });
+    }
+
+    Actions['nutri-quick'] = () => openQuickAdd({ date: nutriDate() });
+
+    /* ---------- Vortag übernehmen --------------------------------------------------------- */
+    Actions['nutri-copy'] = () => {
+      const date = nutriDate();
+      const from = addDays(date, -1);
+      const source = Nutri.entriesOn(from);
+      if (!source.length) { toast('Am Vortag gibt es keine Einträge.'); return; }
+      const picked = new Set();
+      const body = () => html`
+        <div class="ncopy">
+          <div class="ncopy-head">
+            <span class="hint">Einzelne Einträge antippen, die du übernehmen möchtest.</span>
+            <button type="button" class="text-btn" data-n="all">${picked.size === source.length ? 'Keine' : 'Alle'}</button>
+          </div>
+          <div class="group">
+            ${source.map((e) => {
+              const v = entryValues(e);
+              const on = picked.has(e.id);
+              return html`
+                <button type="button" class="${cls('row ncopy-row', on && 'is-on')}" data-n="toggle" data-id="${e.id}" aria-pressed="${on ? 'true' : 'false'}" data-key="${e.id}">
+                  <span class="ncopy-check">${on ? icon('check') : ''}</span>
+                  <span class="row-text">
+                    <span class="row-title">${e.name}</span>
+                    <span class="row-sub num">${e.time} · ${e.quick ? (e.portion ? `${fmtNum(e.portion.count, 1)} × ${e.portion.label}` : 'Schnell eingetragen') : `${e.portion ? `${fmtNum(e.portion.count, 1)} × ${e.portion.label} · ` : ''}${fmtG(e.grams)}`}</span>
+                  </span>
+                  <span class="row-end num">${fmtN('kcal', v.kcal)} kcal</span>
+                </button>`;
+            })}
+          </div>
+          <button type="button" class="btn btn--primary btn--lg btn--block" data-n="apply" ${picked.size ? '' : raw('disabled')}>
+            ${picked.size ? `${plural(picked.size, 'Eintrag', 'Einträge')} übernehmen` : 'Einträge auswählen'}
+          </button>
+        </div>`;
+      Sheets.open({
+        title: 'Vom Vortag übernehmen',
+        subtitle: `${fmtDate(from, 'full')} → ${relativeDay(date) || fmtDate(date, 'day')}`,
+        body: body(),
+        onMount(el, handle) {
+          el.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-n]');
+            if (!b) return;
+            if (b.dataset.n === 'toggle') {
+              if (picked.has(b.dataset.id)) picked.delete(b.dataset.id); else picked.add(b.dataset.id);
+              haptic();
+            } else if (b.dataset.n === 'all') {
+              if (picked.size === source.length) picked.clear(); else source.forEach((x) => picked.add(x.id));
+            } else if (b.dataset.n === 'apply') {
+              const isToday = date === todayIso();
+              const now = Date.now();
+              const time = nowHHMM();
+              const copies = source.filter((x) => picked.has(x.id)).map((x, i) => {
+                const c = { ...clone(x), id: uid('ne'), date, createdAt: now + i };
+                // Heute: aktuelle Uhrzeit (wie jeder neue Eintrag); beim Nachtragen eines früheren Tages die ursprüngliche
+                if (isToday) c.time = time;
+                return c;
+              });
+              Nutri.saveEntries(copies);
+              handle.close();
+              renderView('nutrition');
+              haptic('success');
+              toast(`${plural(copies.length, 'Eintrag', 'Einträge')} übernommen`, {
+                type: 'success',
+                action: { label: 'Rückgängig', run: () => { Nutri.deleteEntries(copies.map((c) => c.id)); renderView('nutrition'); } }
+              });
+              return;
+            } else return;
+            handle.setBody(body());
+          });
+        }
+      });
+    };
+
+    /* ---------- Produkt anlegen / prüfen ----------------------------------------------------- */
+    /**
+     * Prüf-Dialog. Gespeichert wird erst beim Bestätigen – abgebrochene Scans hinterlassen nichts.
+     * then: 'track' (danach Menge eintragen) | 'pick' (an Netto-Analyse zurückgeben) | 'none'
+     * saveToDb=false: nur Werte erfassen (Zutat einer Netto-Analyse), nichts dauerhaft speichern.
+     */
+    function openFoodEditor({ food = null, prefill = {}, source = '', then = 'none', date = nutriDate(), onPick = null, saveToDb = true }) {
+      const base = food || {};
+      const p100 = base.per100 || prefill.per100 || {};
+      const st = {
+        name: base.name || prefill.name || '',
+        brand: base.brand || prefill.brand || '',
+        barcode: base.barcode || prefill.barcode || '',
+        per: Object.fromEntries(NUTRI_KEYS.map((k) => [k, Number.isFinite(Number(p100[k])) && p100[k] !== null && p100[k] !== '' ? numToInput(r1(p100[k])) : ''])),
+        portions: (base.portions || prefill.portions || []).map((p) => ({ id: p.id || uid('por'), label: p.label, grams: numToInput(p.grams) }))
+      };
+
+      const plausibility = () => {
+        const v = {};
+        for (const k of NUTRI_KEYS) v[k] = nonNeg(st.per[k]) || 0;
+        const macroSum = v.carbs + v.protein + v.fat + v.fiber;
+        if (macroSum > 100.5) return { kind: 'error', text: `KH, Eiweiß, Fett und Ballaststoffe ergeben zusammen ${fmtNum(r1(macroSum), 1)} g – mehr als 100 g sind pro 100 g nicht möglich.` };
+        const calc = 4 * v.carbs + 4 * v.protein + 9 * v.fat + 2 * v.fiber;
+        if (v.kcal > 0 && calc > 0 && Math.abs(calc - v.kcal) > Math.max(25, v.kcal * 0.2)) {
+          return { kind: 'warn', text: `Aus den Makros ergeben sich etwa ${fmtNum(Math.round(calc), 0)} kcal – bitte die Werte prüfen.` };
+        }
+        return null;
+      };
+
+      const body = () => {
+        const pl = plausibility();
+        return html`
+          <form class="form nfood" novalidate>
+            ${source === 'off' ? html`
+              <div class="notice">${icon('info')}<div class="notice-text"><b>Werte von Open Food Facts</b><span>Bitte mit der Verpackung abgleichen und bei Bedarf korrigieren.</span></div></div>` : ''}
+            ${source === 'notfound' ? html`
+              <div class="notice notice--warn">${icon('alert')}<div class="notice-text"><b>Produkt nicht gefunden</b><span>${prefill.reason || 'Bitte die Werte von der Verpackung eintragen.'}</span></div></div>` : ''}
+            <div class="field">
+              <label class="field-label" for="nf-name">Name</label>
+              <input class="input" id="nf-name" type="text" value="${st.name}" maxlength="80" autocomplete="off" autocapitalize="sentences" data-n-input="name"
+                     ${st.name ? '' : raw('data-autofocus')}>
+            </div>
+            ${saveToDb ? html`
+            <div class="nfood-two">
+              <div class="field">
+                <label class="field-label" for="nf-brand">Marke <small>optional</small></label>
+                <input class="input" id="nf-brand" type="text" value="${st.brand}" maxlength="60" autocomplete="off" data-n-input="brand">
+              </div>
+              <div class="field">
+                <label class="field-label" for="nf-code">Barcode <small>optional</small></label>
+                <input class="input num" id="nf-code" type="text" inputmode="numeric" value="${st.barcode}" maxlength="20" autocomplete="off" data-n-input="barcode">
+              </div>
+            </div>` : ''}
+            <fieldset class="field">
+              <legend class="field-label">Nährwerte pro 100 g</legend>
+              <div class="nfood-grid">
+                ${NUTRI_KEYS.map((k) => html`
+                  <label class="nfood-val">
+                    <span>${NUTRI_META[k].label}</span>
+                    <span class="input-unit">
+                      <input class="input num" type="text" inputmode="decimal" autocomplete="off" value="${st.per[k]}" data-n-input="per" data-k="${k}"
+                             data-select-on-focus placeholder="0" ${st.name && k === 'kcal' && !st.per.kcal ? raw('data-autofocus') : ''}>
+                      <span>${NUTRI_META[k].unit}</span>
+                    </span>
+                  </label>`)}
+              </div>
+              ${pl ? html`<p class="${cls('nfood-check', pl.kind === 'error' && 'is-error')}">${icon('alert')}<span>${pl.text}</span></p>` : ''}
+            </fieldset>
+            ${saveToDb ? html`
+            <fieldset class="field">
+              <legend class="field-label">Portionen <small>optional, z. B. 1 Becher = 200 g</small></legend>
+              <div class="nfood-portions">
+                ${st.portions.map((p) => html`
+                  <div class="nfood-portion" data-key="${p.id}">
+                    <input class="input" type="text" value="${p.label}" placeholder="z. B. Scoop" maxlength="40" aria-label="Bezeichnung der Portion" data-n-input="plabel" data-id="${p.id}">
+                    <span class="input-unit">
+                      <input class="input num" type="text" inputmode="decimal" value="${p.grams}" placeholder="30" aria-label="Gramm je Portion" data-n-input="pgrams" data-id="${p.id}">
+                      <span>g</span>
+                    </span>
+                    <button type="button" class="icon-btn" data-n="premove" data-id="${p.id}" aria-label="Portion entfernen">${icon('x')}</button>
+                  </div>`)}
+                <button type="button" class="add-set" data-n="padd">${icon('plus')}Portion hinzufügen</button>
+              </div>
+            </fieldset>` : ''}
+            <p class="form-error" role="alert" hidden></p>
+            <button type="submit" class="btn btn--primary btn--lg btn--block">${
+              then === 'track' ? 'Speichern & eintragen' : then === 'pick' ? 'Als Zutat übernehmen' : 'Speichern'}</button>
+          </form>`;
+      };
+
+      Sheets.open({
+        title: food ? 'Werte bearbeiten' : (source === 'off' ? 'Produkt prüfen' : (saveToDb ? 'Neues Produkt' : 'Zutat eingeben')),
+        subtitle: food ? 'Frühere Einträge behalten ihre Werte' : '',
+        className: 'layer--tall',
+        body: body(),
+        onMount(el, handle) {
+          const rerender = () => handle.setBody(body());
+          el.addEventListener('input', (e) => {
+            const t = e.target;
+            const k = t.dataset.nInput;
+            if (!k) return;
+            if (k === 'name') st.name = t.value;
+            else if (k === 'brand') st.brand = t.value;
+            else if (k === 'barcode') st.barcode = t.value;
+            else if (k === 'per') { st.per[t.dataset.k] = t.value; rerender(); }
+            else if (k === 'plabel' || k === 'pgrams') {
+              const p = st.portions.find((x) => x.id === t.dataset.id);
+              if (p) p[k === 'plabel' ? 'label' : 'grams'] = t.value;
+            }
+          });
+          el.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-n]');
+            if (!b) return;
+            if (b.dataset.n === 'padd') {
+              const p = { id: uid('por'), label: '', grams: '' };
+              st.portions.push(p);
+              rerender();
+              const inp = el.querySelector(`[data-n-input="plabel"][data-id="${p.id}"]`);
+              if (inp) inp.focus();
+            } else if (b.dataset.n === 'premove') {
+              st.portions = st.portions.filter((x) => x.id !== b.dataset.id);
+              rerender();
+            }
+          });
+          el.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const errEl = el.querySelector('.form-error');
+            const fail = (msg, focusSel) => {
+              errEl.textContent = msg;
+              errEl.hidden = false;
+              haptic('warn');
+              const f = focusSel && el.querySelector(focusSel);
+              if (f) f.focus();
+            };
+            const name = st.name.trim();
+            if (!name) return fail('Bitte einen Namen eintragen.', '#nf-name');
+            const per100 = {};
+            for (const k of NUTRI_KEYS) {
+              const raw0 = String(st.per[k] || '').trim();
+              const v = raw0 === '' ? 0 : nonNeg(raw0);
+              if (v === null) return fail(`${NUTRI_META[k].label}: bitte eine Zahl eintragen.`, `[data-k="${k}"]`);
+              if (v > NUTRI_META[k].max) return fail(`${NUTRI_META[k].label}: höchstens ${NUTRI_META[k].max} ${NUTRI_META[k].unit} pro 100 g.`, `[data-k="${k}"]`);
+              per100[k] = r1(v);
+            }
+            if (String(st.per.kcal || '').trim() === '') return fail('Bitte mindestens die Kalorien eintragen.', '[data-k="kcal"]');
+            const pl = plausibility();
+            if (pl && pl.kind === 'error') return fail(pl.text, '[data-k="carbs"]');
+            const portions = [];
+            for (const p of st.portions) {
+              const label = String(p.label || '').trim();
+              const grams = nonNeg(p.grams, NUTRI_MAX_GRAMS);
+              if (!label && !String(p.grams || '').trim()) continue;      // leere Zeile einfach ignorieren
+              if (!label || !grams) return fail('Jede Portion braucht eine Bezeichnung und eine Grammzahl.', `[data-id="${p.id}"]`);
+              portions.push({ id: p.id, label: label.slice(0, 40), grams: r1(grams) });
+            }
+            const barcode = String(st.barcode || '').replace(/\D/g, '');
+            if (saveToDb && barcode) {
+              const dup = Nutri.foodByBarcode(barcode);
+              if (dup && (!food || dup.id !== food.id)) return fail(`Dieser Barcode gehört schon zu „${dup.name}“.`, '#nf-code');
+            }
+            const next = normFood({
+              ...(food || {}),
+              id: food ? food.id : uid('food'),
+              kind: food ? food.kind : 'product',
+              name, brand: st.brand, barcode, per100, portions,
+              createdAt: food ? food.createdAt : Date.now()
+            });
+            if (saveToDb) Nutri.saveFood(next);
+            handle.close();
+            if (then === 'track') openAmountSheet({ food: next, date });
+            else if (then === 'pick') { if (onPick) onPick(next); }
+            else {
+              toast(food ? 'Werte gespeichert · frühere Einträge unverändert' : 'Produkt gespeichert', { type: 'success' });
+              if (S.ui.tab === 'nutrition') renderView('nutrition');
+            }
+          });
+        }
+      });
+    }
+
+    /* ---------- Barcode-Scanner + Open Food Facts --------------------------------------------- */
+    let zxingModule = null;
+    async function loadZxing() {
+      if (!zxingModule) zxingModule = import(ZXING_URL).catch((e) => { zxingModule = null; throw e; });
+      return zxingModule;
+    }
+
+    /** Fragt Open Food Facts nach den 100-g-Werten. Rückgabe: { ok, prefill } | { ok:false, reason } */
+    async function fetchOpenFoodFacts(code) {
+      if (!navigator.onLine) return { ok: false, reason: 'Keine Internetverbindung – die Werte bitte von der Verpackung eintragen.' };
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), OFF_TIMEOUT_MS) : 0;
+      try {
+        const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_de,generic_name,brands,nutriments,serving_quantity,serving_size,product_quantity`;
+        const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, credentials: 'omit', cache: 'no-store' });
+        if (res.status === 404) return { ok: false, reason: 'Open Food Facts kennt diesen Barcode nicht – die Werte bitte von der Verpackung eintragen.' };
+        if (!res.ok) return { ok: false, reason: 'Open Food Facts ist gerade nicht erreichbar – die Werte bitte von der Verpackung eintragen.' };
+        const data = await res.json();
+        const p = data && data.product;
+        if (!p || data.status === 0) return { ok: false, reason: 'Open Food Facts kennt diesen Barcode nicht – die Werte bitte von der Verpackung eintragen.' };
+        const n = p.nutriments || {};
+        const num = (...keys) => { for (const k of keys) { const v = Number(n[k]); if (Number.isFinite(v) && v >= 0) return v; } return null; };
+        let kcal = num('energy-kcal_100g');
+        if (kcal === null) { const kj = num('energy-kj_100g', 'energy_100g'); if (kj !== null) kcal = kj / 4.184; }
+        const per100 = { kcal, carbs: num('carbohydrates_100g'), protein: num('proteins_100g'), fat: num('fat_100g'), fiber: num('fiber_100g') };
+        const portions = [];
+        const sq = Number(p.serving_quantity);
+        if (Number.isFinite(sq) && sq > 0 && sq <= NUTRI_MAX_GRAMS) portions.push({ id: uid('por'), label: '1 Portion', grams: r1(sq) });
+        const pq = Number(p.product_quantity);
+        if (Number.isFinite(pq) && pq > 0 && pq <= NUTRI_MAX_GRAMS && Math.abs(pq - sq) > 0.5) portions.push({ id: uid('por'), label: 'Packung', grams: r1(pq) });
+        const name = String(p.product_name_de || p.product_name || p.generic_name || '').trim().slice(0, 80);
+        const brand = String(p.brands || '').split(',')[0].trim().slice(0, 60);
+        const per = {};
+        for (const k of NUTRI_KEYS) per[k] = per100[k] === null ? undefined : Math.min(per100[k], NUTRI_META[k].max);
+        return { ok: true, prefill: { name, brand, barcode: code, per100: per, portions } };
+      } catch (err) {
+        const aborted = err && err.name === 'AbortError';
+        return { ok: false, reason: aborted ? 'Open Food Facts antwortet nicht – die Werte bitte von der Verpackung eintragen.' : 'Open Food Facts ist gerade nicht erreichbar – die Werte bitte von der Verpackung eintragen.' };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    /** Ein erkannter oder eingetippter Barcode: lokal → sonst Open Food Facts → Prüf-Dialog. */
+    async function handleBarcode(code, { mode = 'track', date = nutriDate(), onPick = null } = {}) {
+      const clean = String(code || '').replace(/\D/g, '');
+      if (clean.length < 6) { toast('Das ist keine gültige Barcode-Nummer.', { type: 'warn' }); return; }
+      const known = Nutri.foodByBarcode(clean);
+      if (known) {
+        if (mode === 'pick') { if (onPick) onPick(known); }
+        else openAmountSheet({ food: known, date });
+        return;
+      }
+      const wait = Sheets.open({
+        title: 'Produkt wird gesucht …',
+        subtitle: `Barcode ${clean}`,
+        dismissible: true,
+        body: html`<div class="nwait"><span class="nspinner" aria-hidden="true"></span><p class="hint">Abfrage bei Open Food Facts</p></div>`
+      });
+      const res = await fetchOpenFoodFacts(clean);
+      if (wait.closed) return;          // abgebrochen
+      wait.close();
+      if (res.ok) {
+        openFoodEditor({ prefill: res.prefill, source: 'off', then: mode === 'pick' ? 'pick' : 'track', date, onPick });
+      } else {
+        openFoodEditor({ prefill: { barcode: clean, reason: res.reason }, source: 'notfound', then: mode === 'pick' ? 'pick' : 'track', date, onPick });
+      }
+    }
+
+    /**
+     * Kamera öffnet sich erst hier (auf Knopfdruck) und schließt sofort nach dem ersten erkannten Code oder
+     * beim Schließen des Sheets. Erkennung: BarcodeDetector (Android/Chrome) – sonst ZXing, das erst bei
+     * Bedarf aus dem Netz geladen wird (ohne Netz bleibt die Eingabe der Nummer).
+     */
+    function openScanner({ mode = 'track', date = nutriDate(), onPick = null } = {}) {
+      let stream = null;
+      let stopped = false;
+      let loopTimer = 0;
+      let zxControls = null;
+      const stop = () => {
+        stopped = true;
+        clearTimeout(loopTimer);
+        try { if (zxControls) zxControls.stop(); } catch (_) { /* egal */ }
+        zxControls = null;
+        if (stream) { for (const t of stream.getTracks()) { try { t.stop(); } catch (_) { /* egal */ } } }
+        stream = null;
+      };
+
+      const handle = Sheets.open({
+        title: 'Barcode scannen',
+        subtitle: 'Strichcode ins Feld halten',
+        className: 'layer--scan',
+        body: html`
+          <div class="nscan">
+            <div class="nscan-view">
+              <video class="nscan-video" playsinline muted autoplay aria-hidden="true"></video>
+              <span class="nscan-frame" aria-hidden="true"></span>
+              <p class="nscan-status" role="status">Kamera wird gestartet …</p>
+            </div>
+            <form class="nscan-manual" novalidate>
+              <input class="input num" type="text" inputmode="numeric" autocomplete="off" placeholder="Nummer eintippen" aria-label="Barcode-Nummer" enterkeyhint="search" maxlength="20">
+              <button type="submit" class="btn btn--soft">Suchen</button>
+            </form>
+          </div>`,
+        onClose: stop,
+        onMount(el, h) {
+          const video = el.querySelector('video');
+          const status = el.querySelector('.nscan-status');
+          const setStatus = (t) => { status.textContent = t; status.hidden = !t; };
+          const found = (code) => {
+            if (stopped) return;
+            stop();                              // Kamera sofort aus
+            haptic('success');
+            h.close();
+            handleBarcode(code, { mode, date, onPick }).catch((e) => reportError(e, 'barcode'));
+          };
+          el.querySelector('.nscan-manual').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const v = e.target.querySelector('input').value;
+            if (String(v).replace(/\D/g, '').length < 6) { toast('Bitte die komplette Nummer unter dem Strichcode eintippen.', { type: 'warn' }); return; }
+            found(v);
+          });
+
+          (async () => {
+            if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+              setStatus('Kamera wird hier nicht unterstützt – bitte die Nummer eintippen.');
+              return;
+            }
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+            } catch (err) {
+              const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+              setStatus(denied ? 'Kein Kamerazugriff erlaubt – bitte die Nummer eintippen oder den Zugriff in den Einstellungen erlauben.' : 'Kamera nicht verfügbar – bitte die Nummer eintippen.');
+              return;
+            }
+            if (stopped) { stop(); return; }
+            video.srcObject = stream;
+            try { await video.play(); } catch (_) { /* autoplay greift trotzdem */ }
+            setStatus('');
+
+            let detector = null;
+            if ('BarcodeDetector' in window) {
+              try {
+                const supported = typeof window.BarcodeDetector.getSupportedFormats === 'function' ? await window.BarcodeDetector.getSupportedFormats() : [];
+                const want = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter((f) => !supported.length || supported.includes(f));
+                if (want.length) detector = new window.BarcodeDetector({ formats: want });
+              } catch (_) { detector = null; }
+            }
+            if (detector) {
+              const tick = async () => {
+                if (stopped) return;
+                try {
+                  if (video.readyState >= 2) {
+                    const codes = await detector.detect(video);
+                    const hit = codes && codes.find((c) => /^\d{6,14}$/.test(String(c.rawValue || '')));
+                    if (hit) { found(hit.rawValue); return; }
+                  }
+                } catch (_) { /* einzelner Fehlversuch */ }
+                loopTimer = setTimeout(tick, 180);
+              };
+              tick();
+              return;
+            }
+            try {
+              setStatus('Scanner wird geladen …');
+              const mod = await loadZxing();
+              if (stopped) return;
+              const reader = new mod.BrowserMultiFormatReader();
+              setStatus('');
+              zxControls = await reader.decodeFromStream(stream, video, (result) => {
+                if (!result || stopped) return;
+                const text = String(result.getText ? result.getText() : result.text || '');
+                if (/^\d{6,14}$/.test(text)) found(text);
+              });
+              if (stopped && zxControls) { try { zxControls.stop(); } catch (_) { /* egal */ } }
+            } catch (_) {
+              setStatus('Automatisches Erkennen ist ohne Internet nicht verfügbar – bitte die Nummer eintippen.');
+            }
+          })().catch((e) => { setStatus('Kamera nicht verfügbar – bitte die Nummer eintippen.'); console.warn('[IRONLOG] Scanner:', e); });
+        }
+      });
+      return handle;
+    }
+
+    Actions['nutri-scan'] = () => openScanner({ mode: 'track', date: nutriDate() });
+
+    /* ---------- Netto-Analyse ------------------------------------------------------------------ */
+    /**
+     * Selbstgekochtes, Shakes, Mischungen: Zutaten mit Rohgewicht sammeln, am Ende das Nettogewicht des
+     * fertigen Gerichts angeben (vorausgefüllt mit dem Bruttogewicht = Summe der Zutaten). Daraus entstehen
+     * exakte Werte pro 100 g, gespeichert als nutzbares Lebensmittel.
+     */
+    function openNetAnalysis({ food = null, date = nutriDate(), thenTrack = true } = {}) {
+      const st = {
+        name: food ? food.name : '',
+        items: food && food.recipe ? food.recipe.items.map((it) => ({ key: uid('it'), name: it.name, foodId: it.foodId, per100: { ...it.per100 }, grams: numToInput(it.grams) })) : [],
+        net: food && food.recipe ? numToInput(food.recipe.netWeight) : '',
+        netTouched: Boolean(food && food.recipe && Math.abs(food.recipe.netWeight - food.recipe.items.reduce((n, it) => n + it.grams, 0)) > 0.05)
+      };
+      let handleRef = null;
+
+      const calc = () => {
+        let gross = 0;
+        const tot = emptyTotals();
+        for (const it of st.items) {
+          const g = nonNeg(it.grams, NUTRI_MAX_GRAMS) || 0;
+          gross += g;
+          const v = valuesFor(it.per100, g);
+          for (const k of NUTRI_KEYS) tot[k] += v[k];
+        }
+        const net = st.netTouched ? (nonNeg(st.net, NUTRI_MAX_GRAMS * 10) || 0) : gross;
+        const per100 = {};
+        for (const k of NUTRI_KEYS) per100[k] = net > 0 ? (tot[k] / net) * 100 : 0;
+        return { gross, net, tot, per100 };
+      };
+
+      const body = () => {
+        const c = calc();
+        const netValue = st.netTouched ? st.net : (c.gross ? numToInput(r1(c.gross)) : '');
+        const loss = st.netTouched && c.gross > 0 && c.net > 0 ? (1 - c.net / c.gross) * 100 : 0;
+        return html`
+          <form class="form nnet" novalidate>
+            <div class="field">
+              <label class="field-label" for="nn-name">Name des Gerichts</label>
+              <input class="input" id="nn-name" type="text" value="${st.name}" maxlength="80" placeholder="z. B. Proteinshake, Chili" autocomplete="off" data-n-input="name"
+                     ${st.name ? '' : raw('data-autofocus')}>
+            </div>
+            <fieldset class="field">
+              <legend class="field-label">Zutaten mit Rohgewicht</legend>
+              <div class="nnet-items">
+                ${st.items.map((it) => {
+                  const v = valuesFor(it.per100, nonNeg(it.grams) || 0);
+                  return html`
+                    <div class="nnet-item" data-key="${it.key}">
+                      <span class="nnet-item-text">
+                        <span class="nnet-item-name">${it.name}</span>
+                        <span class="nnet-item-sub num">${fmtN('kcal', v.kcal)} kcal · ${fmtN('protein', v.protein)} g E</span>
+                      </span>
+                      <span class="input-unit nnet-grams">
+                        <input class="input num" type="text" inputmode="decimal" value="${it.grams}" placeholder="0" aria-label="Rohgewicht von ${it.name} in Gramm"
+                               data-n-input="grams" data-id="${it.key}" data-select-on-focus>
+                        <span>g</span>
+                      </span>
+                      <button type="button" class="icon-btn" data-n="remove" data-id="${it.key}" aria-label="${it.name} entfernen">${icon('x')}</button>
+                    </div>`;
+                })}
+                <button type="button" class="add-set" data-n="add">${icon('plus')}Zutat hinzufügen</button>
+              </div>
+            </fieldset>
+            <div class="nnet-weights">
+              <div class="tile"><p class="tile-label">Brutto (Summe)</p><p class="tile-value num">${fmtNum(r1(c.gross), 1)}<small>g</small></p></div>
+              <div class="field nnet-net">
+                <label class="field-label" for="nn-net">Nettogewicht fertig</label>
+                <span class="input-unit">
+                  <input class="input num" id="nn-net" type="text" inputmode="decimal" value="${netValue}" placeholder="0" data-n-input="net" data-select-on-focus>
+                  <span>g</span>
+                </span>
+              </div>
+            </div>
+            <p class="field-hint">${st.netTouched
+              ? html`${loss > 0.05 ? `Koch-/Wasserverlust ${fmtNum(r1(loss), 1)} %. ` : loss < -0.05 ? `Gewichtszunahme ${fmtNum(r1(-loss), 1)} % (z. B. Wasser beim Kochen). ` : ''}<button type="button" class="text-btn" data-n="net-reset">Wieder Brutto übernehmen</button>`
+              : 'Entspricht dem Brutto – nur ändern, wenn beim Kochen Gewicht verloren geht oder Reste bleiben.'}</p>
+            <div class="nnet-result">
+              <p class="overline">Pro 100 g fertiges Gericht</p>
+              <div class="nnet-result-vals num">
+                ${NUTRI_KEYS.map((k) => html`<span><b>${fmtN(k, c.per100[k])}</b><small>${k === 'kcal' ? 'kcal' : `g ${NUTRI_META[k].short === 'Ballaststoffe' ? 'Ballast.' : NUTRI_META[k].short}`}</small></span>`)}
+              </div>
+              <p class="hint num">Gesamt: ${fmtN('kcal', c.tot.kcal)} kcal · ${fmtN('protein', c.tot.protein)} g Eiweiß · ${fmtN('carbs', c.tot.carbs)} g KH · ${fmtN('fat', c.tot.fat)} g Fett · ${fmtN('fiber', c.tot.fiber)} g Ballaststoffe</p>
+            </div>
+            <p class="form-error" role="alert" hidden></p>
+            <div class="btn-stack">
+              ${thenTrack ? html`<button type="submit" class="btn btn--primary btn--lg" data-submit="track">Speichern & eintragen</button>` : ''}
+              <button type="submit" class="btn ${thenTrack ? 'btn--soft' : 'btn--primary'} btn--lg" data-submit="save">Speichern</button>
+            </div>
+          </form>`;
+      };
+
+      const addIngredient = (f) => {
+        st.items.push({ key: uid('it'), name: f.name, foodId: saveableId(f), per100: { ...f.per100 }, grams: '' });
+        if (handleRef && !handleRef.closed) {
+          handleRef.setBody(body());
+          const last = st.items[st.items.length - 1];
+          const inp = handleRef.el.querySelector(`[data-n-input="grams"][data-id="${last.key}"]`);
+          if (inp) { try { inp.focus(); } catch (_) { /* egal */ } }
+        }
+      };
+      // Nur Lebensmittel aus der Liste werden verknüpft; frei eingegebene Werte stehen nur in der Analyse
+      const saveableId = (f) => (Nutri.food(f.id) ? f.id : '');
+
+      handleRef = Sheets.open({
+        title: food ? 'Netto-Analyse bearbeiten' : 'Netto-Analyse',
+        subtitle: 'Werte pro 100 g des fertigen Gerichts',
+        className: 'layer--tall',
+        body: body(),
+        onMount(el, handle) {
+          const rerender = () => handle.setBody(body());
+          el.addEventListener('input', (e) => {
+            const t = e.target;
+            const k = t.dataset.nInput;
+            if (k === 'name') { st.name = t.value; return; }
+            if (k === 'grams') { const it = st.items.find((x) => x.key === t.dataset.id); if (it) it.grams = t.value; rerender(); }
+            else if (k === 'net') { st.net = t.value; st.netTouched = true; rerender(); }
+          });
+          let submitKind = 'save';
+          el.addEventListener('click', (e) => {
+            const s = e.target.closest('[data-submit]');
+            if (s) submitKind = s.dataset.submit;
+            const b = e.target.closest('[data-n]');
+            if (!b) return;
+            if (b.dataset.n === 'add') {
+              openFoodPicker({ mode: 'pick', onPick: addIngredient });
+            } else if (b.dataset.n === 'remove') {
+              st.items = st.items.filter((x) => x.key !== b.dataset.id);
+              rerender();
+            } else if (b.dataset.n === 'net-reset') {
+              st.netTouched = false;
+              st.net = '';
+              rerender();
+            }
+          });
+          el.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const errEl = el.querySelector('.form-error');
+            const fail = (msg, sel) => { errEl.textContent = msg; errEl.hidden = false; haptic('warn'); const f = sel && el.querySelector(sel); if (f) f.focus(); };
+            const name = st.name.trim();
+            if (!name) return fail('Bitte einen Namen eintragen.', '#nn-name');
+            const items = st.items.map((it) => normRecipeItem({ name: it.name, foodId: it.foodId, grams: it.grams, per100: it.per100 }));
+            const badIdx = items.findIndex((x) => !x);
+            if (!st.items.length) return fail('Bitte mindestens eine Zutat hinzufügen.');
+            if (badIdx >= 0) return fail(`Bitte das Rohgewicht von „${st.items[badIdx].name}“ eintragen.`, `[data-n-input="grams"][data-id="${st.items[badIdx].key}"]`);
+            const c = calc();
+            if (!(c.net > 0)) return fail('Bitte das Nettogewicht des fertigen Gerichts eintragen.', '#nn-net');
+            const per100 = {};
+            for (const k of NUTRI_KEYS) per100[k] = Math.min(NUTRI_META[k].max, c.per100[k]);
+            const net = r1(c.net);
+            const keepPortions = food ? food.portions.filter((p) => p.label !== 'Ganzes Gericht') : [];
+            const next = normFood({
+              ...(food || {}),
+              id: food ? food.id : uid('food'),
+              kind: 'recipe',
+              name,
+              per100,
+              portions: [{ id: uid('por'), label: 'Ganzes Gericht', grams: net }, ...keepPortions],
+              recipe: { items, netWeight: net },
+              createdAt: food ? food.createdAt : Date.now()
+            });
+            Nutri.saveFood(next);
+            handle.close();
+            if (submitKind === 'track' && thenTrack) openAmountSheet({ food: next, date });
+            else {
+              toast(food ? 'Netto-Analyse gespeichert · frühere Einträge unverändert' : `„${name}“ gespeichert`, { type: 'success' });
+              if (S.ui.tab === 'nutrition') renderView('nutrition');
+            }
+          });
+        }
+      });
+    }
+
+    /* ---------- Übersicht / Statistik ---------------------------------------------------------- */
+    const NUTRI_RANGES = [
+      { value: '7', label: '7 Tage' },
+      { value: '30', label: '30 Tage' },
+      { value: 'all', label: 'Alle' },
+      { value: 'custom', label: 'Zeitraum' }
+    ];
+
+    function nutriRange() {
+      const u = S.ui.nutri;
+      const today = todayIso();
+      const dates = Nutri.trackedDates();
+      if (u.range === '7') return { from: addDays(today, -6), to: today };
+      if (u.range === '30') return { from: addDays(today, -29), to: today };
+      if (u.range === 'all') return { from: dates[0] || today, to: today };
+      let from = isValidIso(u.from) ? u.from : addDays(today, -13);
+      let to = isValidIso(u.to) ? u.to : today;
+      if (from > to) [from, to] = [to, from];
+      return { from, to };
+    }
+
+    function daysBetween(from, to) {
+      return Math.round((isoTs(to) - isoTs(from)) / DAY_MS) + 1;
+    }
+
+    /** Tage im Zeitraum mit Summen; nur Tage mit Einträgen zählen für Durchschnitte. */
+    function nutriDays(from, to) {
+      const out = [];
+      const map = Nutri.byDate();
+      const n = daysBetween(from, to);
+      for (let i = 0; i < n; i++) {
+        const date = addDays(from, i);
+        const list = map.get(date);
+        out.push({ date, tracked: Boolean(list && list.length), totals: list ? sumEntries(list) : emptyTotals(), goal: Nutri.goalFor(date), count: list ? list.length : 0 });
+      }
+      return out;
+    }
+
+    function nutriOverviewMarkup() {
+      const u = S.ui.nutri;
+      const { from, to } = nutriRange();
+      const days = nutriDays(from, to);
+      const tracked = days.filter((d) => d.tracked);
+      const avg = emptyTotals();
+      for (const d of tracked) for (const k of NUTRI_KEYS) avg[k] += d.totals[k];
+      if (tracked.length) for (const k of NUTRI_KEYS) avg[k] /= tracked.length;
+      const goalAvg = {};
+      for (const k of NUTRI_KEYS) {
+        const gs = tracked.map((d) => d.goal && d.goal[k]).filter((v) => v > 0);
+        goalAvg[k] = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : null;
+      }
+
+      const rangeCtl = html`
+        ${segmented({ act: 'nutri-range', value: u.range, options: NUTRI_RANGES, label: 'Zeitraum', small: true })}
+        ${u.range === 'custom' ? html`
+          <div class="nrange-custom">
+            <label class="field"><span class="field-label">Von</span><input class="input num" type="date" value="${from}" max="${to}" data-change="nutri-from"></label>
+            <label class="field"><span class="field-label">Bis</span><input class="input num" type="date" value="${to}" min="${from}" max="${todayIso()}" data-change="nutri-to"></label>
+          </div>` : ''}`;
+
+      if (!Nutri.log.length) {
+        return html`
+          ${rangeCtl}
+          <div class="card">${emptyState({
+            iconName: 'chart', title: 'Noch keine Daten',
+            text: 'Sobald du Lebensmittel einträgst, siehst du hier Durchschnitte, Verlauf und Tageswerte.',
+            action: html`<button type="button" class="btn btn--primary" data-act="nutri-tab" data-v="track">Zum Tracking</button>`
+          })}</div>`;
+      }
+
+      const tiles = NUTRI_KEYS.map((k) => html`
+        <div class="${cls('tile', k === 'kcal' && 'tile--wide')}">
+          <p class="tile-label">Ø ${NUTRI_META[k].label}</p>
+          <p class="tile-value num">${tracked.length ? fmtN(k, avg[k]) : '–'}<small>${NUTRI_META[k].unit}</small></p>
+          ${goalAvg[k] ? html`<p class="tile-note num">Ziel ${fmtN(k, goalAvg[k])} · ${fmtNum(Math.round((avg[k] / goalAvg[k]) * 100), 0)} %</p>` : ''}
+        </div>`);
+
+      return html`
+        ${rangeCtl}
+        <section class="card card-pad" aria-labelledby="navg-title">
+          <div class="nsec-head">
+            <h2 class="card-title" id="navg-title">Durchschnitt</h2>
+            <span class="card-sub num">${fmtDate(from, 'short')}–${fmtDate(to, 'short')} · ${plural(tracked.length, 'erfasster Tag', 'erfasste Tage')}${days.length > tracked.length ? ` von ${days.length}` : ''}</span>
+          </div>
+          <div class="tiles navg">${tiles}</div>
+          ${days.length > tracked.length && tracked.length ? html`<p class="hint" style="margin-top:10px">Tage ohne Einträge zählen nicht mit.</p>` : ''}
+        </section>
+
+        ${nutriChartMarkup(days)}
+
+        ${nutriDayListMarkup(days)}`;
+    }
+
+    Actions['nutri-range'] = (el) => {
+      if (S.ui.nutri.range === el.dataset.v) return;
+      S.ui.nutri.range = el.dataset.v;
+      if (el.dataset.v === 'custom' && !S.ui.nutri.from) {
+        S.ui.nutri.from = addDays(todayIso(), -13);
+        S.ui.nutri.to = todayIso();
+      }
+      S.ui.nutri.bar = null;
+      S.ui.nutri.listLimit = 30;
+      haptic();
+      renderView('nutrition');
+    };
+    Changes['nutri-from'] = (el) => { if (isValidIso(el.value)) { S.ui.nutri.from = el.value; S.ui.nutri.bar = null; renderView('nutrition'); } };
+    Changes['nutri-to'] = (el) => { if (isValidIso(el.value)) { S.ui.nutri.to = el.value; S.ui.nutri.bar = null; renderView('nutrition'); } };
+    Actions['nutri-metric'] = (el) => { S.ui.nutri.metric = el.dataset.v; S.ui.nutri.bar = null; haptic(); renderView('nutrition'); };
+    Actions['nutri-bar'] = (el) => { S.ui.nutri.bar = S.ui.nutri.bar === el.dataset.k ? null : el.dataset.k; renderView('nutrition'); };
+
+    /** Säulendiagramm mit Ziellinie. Ab 63 Tagen werden Wochen zusammengefasst (Ø der erfassten Tage). */
+    function nutriChartMarkup(days) {
+      const metric = NUTRI_KEYS.includes(S.ui.nutri.metric) ? S.ui.nutri.metric : 'kcal';
+      const m = NUTRI_META[metric];
+      const weekly = days.length > 62;
+      let buckets;
+      if (weekly) {
+        const map = new Map();
+        for (const d of days) {
+          const key = mondayOf(d.date);
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push(d);
+        }
+        buckets = Array.from(map.entries()).map(([key, list]) => {
+          const tr = list.filter((d) => d.tracked);
+          const val = tr.length ? tr.reduce((n, d) => n + d.totals[metric], 0) / tr.length : null;
+          const gs = tr.map((d) => d.goal && d.goal[metric]).filter((v) => v > 0);
+          const goal = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : (list[0].goal && list[0].goal[metric]) || null;
+          return { key, label: `KW ${isoWeek(key)}`, sub: `${fmtDate(list[0].date, 'short')}–${fmtDate(list[list.length - 1].date, 'short')} · Ø aus ${plural(tr.length, 'Tag', 'Tagen')}`, val, goal };
+        });
+      } else {
+        buckets = days.map((d) => ({ key: d.date, label: fmtDate(d.date, 'short'), sub: fmtDate(d.date, 'day'), val: d.tracked ? d.totals[metric] : null, goal: (d.goal && d.goal[metric]) || null }));
+      }
+
+      const W = 340;
+      const H = 170;
+      const padL = 34;
+      const padR = 6;
+      const padT = 10;
+      const padB = 22;
+      const maxVal = Math.max(1, ...buckets.map((b) => b.val || 0), ...buckets.map((b) => b.goal || 0));
+      const nice = (() => {
+        const raw0 = maxVal * 1.08;
+        const mag = Math.pow(10, Math.floor(Math.log10(raw0)));
+        const steps = [1, 2, 2.5, 5, 10];
+        for (const s of steps) if (raw0 <= s * mag) return s * mag;
+        return 10 * mag;
+      })();
+      const n = buckets.length;
+      const innerW = W - padL - padR;
+      const innerH = H - padT - padB;
+      const slot = innerW / Math.max(1, n);
+      const barW = Math.max(2, Math.min(28, slot * 0.68));
+      const y = (v) => padT + innerH - (v / nice) * innerH;
+      const ticks = [0, nice / 2, nice];
+      const labelEvery = Math.max(1, Math.ceil(n / 7));
+      const sel = S.ui.nutri.bar;
+
+      const bars = buckets.map((b, i) => {
+        const x = padL + slot * i + (slot - barW) / 2;
+        const over = b.goal && b.val !== null && b.val > b.goal * 1.0001;
+        return b.val === null ? '' : raw(`<rect class="${cls('nbar', over && 'is-over', sel === b.key && 'is-sel')}" x="${x.toFixed(1)}" y="${y(b.val).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, padT + innerH - y(b.val)).toFixed(1)}" rx="${Math.min(4, barW / 2).toFixed(1)}"/>`);
+      });
+      const hits = buckets.map((b, i) => raw(`<rect class="nbar-hit" data-act="nutri-bar" data-k="${esc(b.key)}" x="${(padL + slot * i).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${innerH + padB}"><title>${esc(b.sub)}</title></rect>`));
+      // Ziellinie als Stufenlinie (Ziele können sich im Zeitraum ändern)
+      let goalPath = '';
+      buckets.forEach((b, i) => {
+        if (!b.goal) return;
+        const x0 = padL + slot * i;
+        const x1 = x0 + slot;
+        const yy = y(b.goal).toFixed(1);
+        const prev = buckets[i - 1];
+        goalPath += (prev && prev.goal ? `L${x0.toFixed(1)},${yy}` : `M${x0.toFixed(1)},${yy}`) + `L${x1.toFixed(1)},${yy}`;
+      });
+      const xLabels = buckets.map((b, i) => (i % labelEvery === 0
+        ? raw(`<text class="chart-tick" x="${(padL + slot * i + slot / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(weekly ? b.label.replace('KW ', '') : b.label.slice(0, 5))}</text>`)
+        : ''));
+
+      const selB = buckets.find((b) => b.key === sel) || null;
+      const anyVal = buckets.some((b) => b.val !== null);
+
+      return html`
+        <section class="card card-pad chart-card" aria-labelledby="nchart-title">
+          <div class="nsec-head">
+            <h2 class="card-title" id="nchart-title">${m.label}${weekly ? ' · Wochenschnitt' : ''}</h2>
+            <span class="card-sub">${weekly ? 'Ø je Woche aus erfassten Tagen' : 'je Tag'}${buckets.some((b) => b.goal) ? ' · Linie = Ziel' : ''}</span>
+          </div>
+          <div class="chips nmetric" role="group" aria-label="Wert im Diagramm">
+            ${NUTRI_KEYS.map((k) => html`<button type="button" class="${cls('chip', k === metric && 'is-selected')}" data-act="nutri-metric" data-v="${k}" aria-pressed="${k === metric ? 'true' : 'false'}"><span>${NUTRI_META[k].short === 'Ballaststoffe' ? 'Ballaststoffe' : NUTRI_META[k].short}</span></button>`)}
+          </div>
+          ${anyVal ? html`
+            <div class="nchart" role="img" aria-label="${m.label} ${weekly ? 'je Woche' : 'je Tag'} im gewählten Zeitraum">
+              <svg viewBox="0 0 ${W} ${H}">
+                ${ticks.map((t) => raw(`<line class="chart-grid" x1="${padL}" x2="${W - padR}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text class="chart-tick" x="${padL - 6}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${esc(fmtNum(Math.round(t), 0))}</text>`))}
+                ${bars}
+                ${goalPath ? raw(`<path class="ngoal-line" d="${goalPath}"/>`) : ''}
+                ${xLabels}
+                ${hits}
+              </svg>
+            </div>
+            <p class="nchart-cap num" aria-live="polite">${selB
+              ? html`<b>${selB.sub}</b> · ${selB.val === null ? 'keine Einträge' : `${fmtN(metric, selB.val)} ${m.unit}`}${selB.goal ? ` · Ziel ${fmtN(metric, selB.goal)} ${m.unit}` : ''}`
+              : 'Säule antippen für den genauen Wert'}</p>` : html`<div class="chart-empty">Im gewählten Zeitraum gibt es keine Einträge.</div>`}
+        </section>`;
+    }
+
+    function nutriDayListMarkup(days) {
+      const tracked = days.filter((d) => d.tracked).reverse();
+      if (!tracked.length) return '';
+      const limit = S.ui.nutri.listLimit || 30;
+      const shown = tracked.slice(0, limit);
+      return html`
+        <section class="card nlog-card" aria-labelledby="nlog-title">
+          <div class="card-head"><div><h2 class="card-title" id="nlog-title">Tageswerte</h2><p class="card-sub">Antippen für Details</p></div></div>
+          <div class="nlog-list">
+            ${shown.map((d) => {
+              const open = S.ui.nutri.open.has(d.date);
+              const t = d.totals;
+              const g = d.goal || {};
+              const [, mm, dd] = d.date.split('-');
+              const entries = Nutri.entriesOn(d.date);
+              return html`
+                <div class="${cls('log nlog', open && 'is-open')}" data-key="${d.date}">
+                  <button type="button" class="log-head" data-act="nutri-log-toggle" data-id="${d.date}" aria-expanded="${open ? 'true' : 'false'}">
+                    <span class="log-date"><b class="num">${Number(dd)}</b><i>${MONTHS_SHORT[Number(mm) - 1]}</i></span>
+                    <span class="log-main">
+                      <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span></span>
+                      <span class="log-sub num">${fmtN('kcal', t.kcal)}${g.kcal ? ` / ${fmtN('kcal', g.kcal)}` : ''} kcal · ${fmtN('protein', t.protein)}${g.protein ? ` / ${fmtN('protein', g.protein)}` : ''} g Eiweiß</span>
+                    </span>
+                    ${icon('chevron-down', 'log-chevron')}
+                  </button>
+                  <div class="log-body-wrap" ${open ? '' : raw('inert')}>
+                    <div class="log-body">
+                      <div class="nlog-macros num">
+                        ${NUTRI_KEYS.map((k) => html`<span><em>${NUTRI_META[k].short}</em><b>${fmtN(k, t[k])}${g[k] ? html`<i> / ${fmtN(k, g[k])}</i>` : ''} ${NUTRI_META[k].unit}</b></span>`)}
+                      </div>
+                      <ul class="nlog-entries">
+                        ${entries.map((e) => html`<li><span class="num">${e.time}</span><span>${e.name}</span><span class="num">${e.quick ? '' : `${fmtG(e.grams)} · `}${fmtN('kcal', entryValues(e).kcal)} kcal</span></li>`)}
+                      </ul>
+                      <button type="button" class="btn btn--tonal" data-act="nutri-open-day" data-id="${d.date}">${icon('pencil')}Tag öffnen</button>
+                    </div>
+                  </div>
+                </div>`;
+            })}
+          </div>
+          ${tracked.length > shown.length ? html`<button type="button" class="btn btn--ghost btn--block" data-act="nutri-log-more">${plural(tracked.length - shown.length, 'weiterer Tag', 'weitere Tage')} anzeigen</button>` : ''}
+        </section>`;
+    }
+
+    Actions['nutri-log-toggle'] = (el) => toggleFold(el, S.ui.nutri.open, el.dataset.id);
+    Actions['nutri-log-more'] = () => { S.ui.nutri.listLimit = (S.ui.nutri.listLimit || 30) + 30; renderView('nutrition'); };
+    Actions['nutri-open-day'] = (el) => {
+      S.ui.nutri.tab = 'track';
+      setNutriDate(el.dataset.id);
+      window.scrollTo(0, 0);
+    };
+
+    /* ---------- Plan › Ernährungsziele ---------------------------------------------------------- */
+    function nutriGoalsMarkup() {
+      const today = todayIso();
+      const g = Nutri.goalFor(today) || {};
+      const cur = Nutri.goals.filter((x) => x.from <= today).pop() || null;
+      return html`
+        <section class="card card-pad ngoals" aria-labelledby="ngoals-title">
+          <h2 class="card-title" id="ngoals-title">Tagesziele</h2>
+          <p class="card-sub" style="margin-bottom:14px">Eigene Zielwerte pro Tag. Leer lassen = kein Ziel. Jeder Tag wird mit dem Ziel verglichen, das an diesem Tag galt.</p>
+          <div class="ngoal-rows">
+            ${NUTRI_KEYS.map((k) => html`
+              <label class="ngoal-row">
+                <span class="ngoal-name">${NUTRI_META[k].label}</span>
+                <span class="input-unit">
+                  <input class="input num" type="text" inputmode="decimal" autocomplete="off" placeholder="–" value="${g[k] ? numToInput(g[k]) : ''}"
+                         data-change="nutri-goal" data-k="${k}" data-select-on-focus enterkeyhint="done" aria-label="Tagesziel ${NUTRI_META[k].label} in ${NUTRI_META[k].unit}">
+                  <span>${NUTRI_META[k].unit}</span>
+                </span>
+              </label>`)}
+          </div>
+          <p class="hint" style="margin-top:12px">${cur
+            ? `Gültig seit ${cur.from === today ? 'heute' : fmtDate(cur.from, 'numeric')}. Änderungen gelten ab heute – frühere Tage behalten ihr damaliges Ziel.`
+            : (Nutri.goals.length ? 'Gilt ab dem ersten festgelegten Tag.' : 'Noch keine Ziele festgelegt.')}</p>
+        </section>`;
+    }
+
+    Changes['nutri-goal'] = (el) => {
+      const k = el.dataset.k;
+      if (!NUTRI_KEYS.includes(k)) return;
+      const rawV = String(el.value || '').trim();
+      const v = rawV === '' ? null : nonNeg(rawV);
+      if (rawV !== '' && v === null) { toast('Bitte eine Zahl eintragen.', { type: 'warn' }); renderView('plan'); return; }
+      const today = todayIso();
+      const base = Nutri.goalFor(today) || {};
+      const next = { from: today };
+      for (const key of NUTRI_KEYS) next[key] = base[key] || null;
+      next[k] = v;
+      Nutri.setGoal(next);
+      renderView('plan');
+      toast(`${NUTRI_META[k].label}: ${v ? `${fmtN(k, v)} ${NUTRI_META[k].unit}` : 'kein Ziel'}`, { type: 'success', duration: 1800 });
+    };
+
+    Actions['nutri-clear'] = async () => {
+      const ok = await confirmDialog({
+        title: 'Ernährungsdaten löschen?',
+        iconName: 'trash',
+        danger: true,
+        message: `${plural(Nutri.log.length, 'Eintrag', 'Einträge')}, ${plural(Nutri.foods.length, 'Lebensmittel', 'Lebensmittel')} und deine Ernährungsziele werden gelöscht. Trainingsdaten bleiben unverändert.`,
+        confirmLabel: 'Ernährungsdaten löschen'
+      });
+      if (!ok) return;
+      try { await Nutri.clearAll(); } catch (e) { reportError(e, 'nutri-clear'); return; }
+      S.ui.nutri.open.clear();
+      renderView('data');
+      toast('Ernährungsdaten gelöscht');
     };
 
     /* ==========================================================================
@@ -8237,6 +10350,7 @@
       listenForUpdates();
       try {
         await loadState();
+        await Nutri.load();       // Fehler hier legen nur das Ernährungsmodul still, nicht die App
       } catch (err) {
         showFatal(err);
         return;
