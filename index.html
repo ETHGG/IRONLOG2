@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.7.0-ernaehrung">
+  <meta name="ironlog-build" content="2.7.1-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1473,6 +1473,7 @@
     .chip--recent .icon { width: 14px; height: 14px; color: var(--ink-2); }
     .namount-row.has-factor { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr) minmax(0, 1.1fr); }
     .namount-row.has-factor .namount-time .input { padding-left: 6px; padding-right: 6px; }
+    .namount-factor[hidden] { display: none; }
     .namount-factor .field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .namount-factor .input { min-height: 56px; font-size: 1.25rem; font-weight: 750; }
     .input-unit--lead > .input { padding-right: 12px; padding-left: 30px; text-align: left; }
@@ -1901,8 +1902,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.7.0';
-    const APP_BUILD = '2.7.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.7.1';
+    const APP_BUILD = '2.7.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -2992,7 +2993,8 @@
             ? Storage.saveDrafts(changes, S.draft)
             : Storage.mergeDrafts(changes);
           return Storage.bg(writeJob.then(
-            () => { for (const k of keys) this._retry.delete(k); Storage.syncRev(); },
+            // Kein syncRev(): die fremden Änderungen sind noch nicht geladen – resyncIfStale holt sie nach
+            () => { for (const k of keys) this._retry.delete(k); },
             (err) => { for (const k of keys) this._retry.add(k); throw err; }
           ));
         }
@@ -4347,7 +4349,7 @@
           sessions: S.sessions,
           drafts: S.drafts,
           volumeTargets: S.volumeTargets,
-          nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights }
+          ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights } } : {})
         }
       };
     }
@@ -4371,7 +4373,8 @@
       // Geräte ohne (noch vorhandene) Übung bleiben erhalten: der Verlauf braucht ihren Namen und ihre Einheit
       const machines = dedupeById(src.machines.map(normMachine).filter(Boolean));
       const splits = dedupeById(src.splits.map(normSplit).filter(Boolean)).sort((a, b) => a.order - b.order);
-      if (!(Number(parsed.version) >= BACKUP_VERSION)) legacySortSplits(splits); // Backup der alten Version: Reihenfolge wie dort angezeigt
+      // Erst Backups vor Version 9 kannten keine gespeicherte Reihenfolge – feste Schwelle (nicht BACKUP_VERSION)
+      if (!(Number(parsed.version) >= 9)) legacySortSplits(splits);
       splits.forEach((sp) => { sp.items = sp.items.filter((it) => exIds.has(it.exerciseId)); });
       const sessions = dedupeById(src.sessions.map(normSession).filter(Boolean));
       if (!splits.length) return { ok: false, error: 'Das Backup enthält keinen Trainingsplan.' };
@@ -5652,7 +5655,7 @@
         </div>
 
         ${saved && d.editDirty ? html`
-          <div class="notice notice--warn">
+          <div class="notice notice--warn" data-key="edit-notice">
             ${icon('alert')}
             <div class="notice-text"><b>Ungespeicherte Änderungen</b><span>Speichere unten oder verwirf die Änderungen.</span></div>
             <button type="button" class="btn btn--sm btn--soft" data-act="discard-edits">Verwerfen</button>
@@ -5664,9 +5667,9 @@
               title: 'Noch keine Übungen',
               text: 'Füge Übungen für diese Einheit hinzu oder ergänze den Trainingstag im Plan.'
             })}</div>`
-          : html`<div class="ex-list" data-animate-children>${d.entries.map((e, i) => exerciseCard(e, i, d))}</div>`)}
+          : html`<div class="ex-list" data-key="ex-list" data-animate-children>${d.entries.map((e, i) => exerciseCard(e, i, d))}</div>`)}
 
-        <div class="workout-actions">
+        <div class="workout-actions" data-key="workout-actions">
           <button type="button" class="btn btn--soft btn--lg btn--block" data-act="add-exercise">${icon('plus')}Übung hinzufügen</button>
           ${rest ? '' : finishButton(d, counts)}
           ${saved
@@ -8360,7 +8363,7 @@
         json, filename,
         title: 'Backup erstellen',
         subtitle: `${plural(S.sessions.length, 'Eintrag', 'Einträge')} im Verlauf · ${plural(Nutri.log.length, 'Ernährungseintrag', 'Ernährungseinträge')} · ${fmtNum(sizeKb, 0)} KB`,
-        intro: 'Das Backup enthält Verlauf, Trainingsplan, Übungen, Geräte, Ziele, Ernährung und Körper-Check-ins. Bewahre es außerhalb dieses Geräts auf, z. B. in Google Drive oder per Nachricht an dich selbst. Als gesichert zählt es erst, wenn das Speichern bestätigt ist.'
+        intro: (Nutri.loaded ? '' : 'Achtung: Die Ernährungsdaten konnten gerade nicht gelesen werden und fehlen in diesem Backup. ') + 'Das Backup enthält Verlauf, Trainingsplan, Übungen, Geräte, Ziele, Ernährung und Körper-Check-ins. Bewahre es außerhalb dieses Geräts auf, z. B. in Google Drive oder per Nachricht an dich selbst. Als gesichert zählt es erst, wenn das Speichern bestätigt ist.'
       });
     };
 
@@ -8671,7 +8674,8 @@
       fat: { label: 'Fett', short: 'Fett', unit: 'g', digits: 1, max: 100 },
       fiber: { label: 'Ballaststoffe', short: 'Ballaststoffe', unit: 'g', digits: 1, max: 100 }
     };
-    const NUTRI_MAX_GRAMS = 5000;
+    const NUTRI_MAX_GRAMS = 5000;            // ein Tagebuch-Eintrag
+    const RECIPE_MAX_GRAMS = 50000;          // Zutat bzw. fertiges Gericht einer Netto-Analyse (Meal-Prep)
     const OFF_TIMEOUT_MS = 9000;
     const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm';
     const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -8701,7 +8705,7 @@
 
     function normPortion(p) {
       if (!p || typeof p !== 'object') return null;
-      const grams = nonNeg(p.grams, NUTRI_MAX_GRAMS);
+      const grams = nonNeg(p.grams, RECIPE_MAX_GRAMS);       // „Ganzes Gericht“ kann über 5 kg liegen
       const label = str(p.label).trim().slice(0, 40);
       if (!grams || !label) return null;
       return { id: str(p.id) || uid('por'), label, grams: r1(grams) };
@@ -8709,7 +8713,7 @@
 
     function normRecipeItem(it) {
       if (!it || typeof it !== 'object') return null;
-      const grams = nonNeg(it.grams, NUTRI_MAX_GRAMS);
+      const grams = nonNeg(it.grams, RECIPE_MAX_GRAMS);
       if (!grams) return null;
       return { name: str(it.name).trim().slice(0, 80) || 'Zutat', foodId: str(it.foodId), grams: r1(grams), per100: normPer100(it.per100) };
     }
@@ -9038,12 +9042,12 @@
       let gross = 0;
       const tot = emptyTotals();
       for (const it of items) {
-        const g = nonNeg(it.grams, NUTRI_MAX_GRAMS) || 0;
+        const g = nonNeg(it.grams, RECIPE_MAX_GRAMS) || 0;
         gross += g;
         const v = valuesFor(it.per100, g);
         for (const k of NUTRI_KEYS) tot[k] += v[k];
       }
-      const net = netTouched ? (nonNeg(netInput, NUTRI_MAX_GRAMS * 10) || 0) : gross;
+      const net = netTouched ? (nonNeg(netInput, RECIPE_MAX_GRAMS) || 0) : gross;
       const per100 = {};
       for (const k of NUTRI_KEYS) per100[k] = net > 0 ? (tot[k] / net) * 100 : 0;
       return { gross, net, tot, per100 };
@@ -9136,6 +9140,7 @@
       const tm = String(rawTime || '').match(/^(\d{1,2}):(\d{2})/);
       if (tm) { hh = +tm[1]; mi = +tm[2]; }
       const off = String(rawOffset || '').match(/([+-])(\d{2}):?(\d{2})/);
+      if (!isValidIso(`${y}-${pad2(+mo)}-${pad2(+d)}`) || hh > 23 || mi > 59) return null;    // z. B. 31.02. ablehnen statt überrollen
       let dt = new Date(Date.UTC(+y, +mo - 1, +d, hh, mi));
       if (off) {
         // Wert war UTC → Ortszeit laut Offset der Aufnahme
@@ -9149,10 +9154,14 @@
 
     /** Ein Datensatz (Objekt mit beliebigen Feldnamen) → Ernährungseintrag oder Check-in. */
     function importRecord(rec) {
+      // Je Feld gewinnt die Spalte mit dem besten Namen (Reihenfolge in IMPORT_FIELDS), z. B. start_time vor create_time
       const f = {};
+      const rank = {};
       for (const [k, v] of Object.entries(rec || {})) {
         const field = importFieldOf(k);
-        if (field && (f[field] === undefined || f[field] === '')) f[field] = v;
+        if (!field || v === undefined || v === null || String(v).trim() === '') continue;
+        const r = IMPORT_FIELDS[field].indexOf(String(k).trim().toLowerCase().replace(/^.*\./, '').replace(/\s+/g, '_').replace(/[()]/g, ''));
+        if (rank[field] === undefined || r < rank[field]) { f[field] = v; rank[field] = r; }
       }
       // IRONLOG-eigene Felder direkt übernehmen
       if (rec && rec.per100 && typeof rec.per100 === 'object' && rec.grams !== undefined) {
@@ -9252,7 +9261,7 @@
       for (const e of incoming.entries) {
         const sig = entrySignature(e);
         if (ids.has(e.id) || sigs.has(sig)) { dupEntries++; continue; }
-        ids.add(e.id); sigs.add(sig);
+        ids.add(e.id);                 // gleich aussehende Einträge INNERHALB des Imports bleiben (z. B. 2× derselbe Shake)
         addEntries.push(e);
       }
       const foodIds = new Set(current.foods.map((f) => f.id));
@@ -9265,7 +9274,8 @@
         const cur = byDate.get(c.date);
         if (!cur) { byDate.set(c.date, c); newCheckins++; continue; }
         const merged = mergeCheckins(c, { ...cur, createdAt: cur.createdAt });       // vorhandene Werte gewinnen
-        if (JSON.stringify({ kg: merged.kg, m: merged.m }) !== JSON.stringify({ kg: cur.kg, m: cur.m })) {
+        const sameM = (a = {}, b = {}) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
+        if (merged.kg !== cur.kg || !sameM(merged.m, cur.m)) {
           byDate.set(c.date, { ...merged, id: cur.id });
           filledCheckins++;
         }
@@ -10046,16 +10056,16 @@
         <form class="form namount" novalidate>
           ${chips()}
           <div class="${cls('namount-row', st.portion && !perPortion && 'has-factor')}">
-            ${st.portion && !perPortion ? html`
-              <div class="field namount-factor">
-                <label class="field-label" for="namount-f">${st.portion.label}</label>
-                <div class="input-unit input-unit--lead">
-                  <span>×</span>
-                  <input class="input num" id="namount-f" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
-                         value="${st.factor}" data-select-on-focus data-n-input="factor" aria-label="Faktor für ${st.portion.label}">
-                </div>
-              </div>` : ''}
-            <div class="field namount-grams">
+            ${/* Faktor-Feld immer im DOM (nur ausgeblendet): so verschiebt das Morphing nie das fokussierte Grammfeld */ ''}
+            <div class="field namount-factor" data-key="factor" ${st.portion && !perPortion ? '' : raw('hidden')}>
+              <label class="field-label" for="namount-f">${st.portion ? st.portion.label : 'Portion'}</label>
+              <div class="input-unit input-unit--lead">
+                <span>×</span>
+                <input class="input num" id="namount-f" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
+                       value="${st.factor}" data-select-on-focus data-n-input="factor" aria-label="Faktor für ${st.portion ? st.portion.label : 'die Portion'}">
+              </div>
+            </div>
+            <div class="field namount-grams" data-key="grams">
               <label class="field-label" for="namount-g">${perPortion ? 'Portionen' : 'Menge'}</label>
               <div class="input-unit">
                 <input class="input num" id="namount-g" name="grams" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
@@ -10063,7 +10073,7 @@
                 <span>${perPortion ? '×' : 'g'}</span>
               </div>
             </div>
-            <div class="field namount-time">
+            <div class="field namount-time" data-key="time">
               <label class="field-label" for="namount-t">Uhrzeit</label>
               <input class="input num" id="namount-t" name="time" type="time" value="${st.time}" data-n-input="time">
             </div>
@@ -10511,6 +10521,7 @@
               if (p) p[k === 'plabel' ? 'label' : 'grams'] = t.value;
             }
           });
+          enterMovesOn(el, '[data-n-input="plabel"], [data-n-input="pgrams"]');
           el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-n]');
             if (!b) return;
@@ -10838,6 +10849,20 @@
 
     Actions['nutri-scan'] = () => openScanner({ mode: 'track', date: nutriDate() });
 
+
+    /**
+     * Enter in einem Zwischenfeld soll nicht das ganze Formular absenden (implizites Submit löst sonst den ersten
+     * Submit-Knopf aus, z. B. „Speichern & eintragen“) – stattdessen zum nächsten Feld springen bzw. Tastatur schließen.
+     */
+    function enterMovesOn(root, selector) {
+      root.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || !e.target.matches(selector)) return;
+        e.preventDefault();
+        const fields = Array.from(root.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([disabled]), textarea'));
+        const next = fields[fields.indexOf(e.target) + 1];
+        if (next && next.matches(selector)) next.focus(); else e.target.blur();
+      });
+    }
     /* ---------- Netto-Analyse ------------------------------------------------------------------ */
     /**
      * Selbstgekochtes, Shakes, Mischungen: Zutaten mit Rohgewicht sammeln, am Ende das Nettogewicht des
@@ -10941,6 +10966,7 @@
         body: body(),
         onMount(el, handle) {
           const rerender = () => handle.setBody(body());
+          enterMovesOn(el, '[data-n-input="grams"], [data-n-input="net"], [data-n-input="name"]');
           el.addEventListener('input', (e) => {
             const t = e.target;
             const k = t.dataset.nInput;
@@ -10985,6 +11011,8 @@
             const fail = (msg, sel) => { errEl.textContent = msg; errEl.hidden = false; haptic('warn'); const f = sel && el.querySelector(sel); if (f) f.focus(); };
             const name = st.name.trim();
             if (!name) return fail('Bitte einen Namen eintragen.', '#nn-name');
+            const tooBig = st.items.find((it) => (parseNum(it.grams) || 0) > RECIPE_MAX_GRAMS);
+            if (tooBig) return fail(`„${tooBig.name}“: höchstens ${fmtNum(RECIPE_MAX_GRAMS, 0)} g je Zutat.`, `[data-n-input="grams"][data-id="${tooBig.key}"]`);
             const items = st.items.map((it) => normRecipeItem({ name: it.name, foodId: it.foodId, grams: it.grams, per100: it.per100 }));
             const badIdx = items.findIndex((x) => !x);
             if (!st.items.length) return fail('Bitte mindestens eine Zutat hinzufügen.');
@@ -12177,7 +12205,7 @@
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
         parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport,
         finishDraft, calendarMonth, upsertSession,
-        html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum
+        html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion
       });
     } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();

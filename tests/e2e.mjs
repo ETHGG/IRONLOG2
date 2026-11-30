@@ -1,0 +1,192 @@
+/**
+ * IRONLOG – Browser-Tests (echter Chrome über Playwright). Prüfen das Zusammenspiel von Oberfläche,
+ * Morphing, Fokus und Speicher – also Dinge, die die Logik-Tests ohne Browser nicht sehen.
+ *
+ * Start:  npm run test:e2e
+ * Voraussetzung: `npm i --no-save playwright` und `npx playwright install chromium`
+ * (lokal alternativ CHROME_PATH=/pfad/zu/chrome setzen). Ein kleiner Webserver wird automatisch gestartet.
+ */
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json' };
+
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const file = join(root, path === '/' ? 'index.html' : path);
+  if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
+  try {
+    const body = await readFile(file);
+    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' }).end(body);
+  } catch (_) { res.writeHead(404).end('nicht gefunden'); }
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+  args: ['--no-sandbox']
+});
+
+const results = [];
+async function check(name, fn) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
+  // Open Food Facts nie wirklich anfragen
+  await ctx.route(/openfoodfacts\.org/, (r) => r.fulfill({ status: 404, body: '{}' }));
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await fn(page, ctx);
+    assert.deepEqual(errors, [], 'keine Skriptfehler');
+    results.push([true, name]);
+  } catch (err) {
+    results.push([false, name, err.message.split('\n')[0]]);
+  } finally {
+    await ctx.close();
+  }
+}
+
+const top = (p) => p.locator('#sheet-root .layer.is-open').last();
+async function open(p) {
+  await p.goto(BASE);
+  await p.waitForSelector('html.is-ready');
+  await p.waitForTimeout(400);
+}
+async function closeChangelog(p) {
+  const btn = p.locator('#sheet-root .layer.is-open [data-act="layer-close"]');
+  for (let i = 0; i < 10 && !(await btn.count()); i++) await p.waitForTimeout(150);
+  if (await btn.count()) { await btn.last().click(); await p.waitForTimeout(300); }
+}
+async function putMeta(p, entries) {
+  await p.evaluate((list) => new Promise((res, rej) => {
+    const rq = indexedDB.open('GymProgressDB', 1);
+    rq.onsuccess = () => {
+      const db = rq.result;
+      const tx = db.transaction(['meta'], 'readwrite');
+      for (const [key, value] of list) tx.objectStore('meta').put({ key, value });
+      tx.oncomplete = () => { db.close(); res(); };
+      tx.onerror = rej;
+    };
+    rq.onerror = rej;
+  }), entries);
+}
+
+await check('App startet ohne Fehler, alle Tabs lassen sich öffnen', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  for (const tab of ['workout', 'stats', 'nutrition', 'plan', 'data']) {
+    await p.click(`.tab[data-tab="${tab}"]`);
+    await p.waitForTimeout(150);
+  }
+  await p.click('.tab[data-tab="stats"]');
+  for (const v of ['overview', 'progress', 'body', 'history']) { await p.click(`[data-act="stats-tab"][data-v="${v}"]`); await p.waitForTimeout(120); }
+});
+
+await check('Start-Meldung „IRONLOG 2.0“ erscheint genau einmal', async (p) => {
+  await open(p);
+  await p.waitForTimeout(600);
+  assert.equal(await top(p).locator('text=IRONLOG 2.0').count(), 1);
+  await closeChangelog(p);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(1200);
+  assert.equal(await p.locator('#sheet-root .layer.is-open').count(), 0);
+});
+
+await check('Mengen-Sheet: Tippen bei vorgewählter Portion behält Fokus und alle Ziffern', async (p) => {
+  await open(p);
+  await putMeta(p, [
+    ['seenChangelogV2', true],
+    ['nutriFoods', [{ id: 'f1', name: 'Skyr', per100: { kcal: 60, protein: 11 }, portions: [{ id: 'p1', label: 'Becher', grams: 450 }] }]]
+  ]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="nutrition"]');
+  await p.click('[data-act="nutri-add"]'); await p.waitForTimeout(300);
+  await p.click('[data-n="pick"]'); await p.waitForTimeout(300);
+  await p.keyboard.type('150'); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.id), 'namount-g');
+  assert.equal(await p.inputValue('#namount-g'), '150');
+  await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.nrow').count(), 1);
+  assert.match(await p.locator('.nrow-sub').first().innerText(), /150 g/);
+});
+
+await check('Gespeicherte Einheit bearbeiten: erste Eingabe zerstört die Karten nicht', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="workout"]');
+  const w = p.locator('input[data-field="weight"], input[name="weight"], .set-row input').first();
+  await w.click(); await p.keyboard.type('40'); await p.keyboard.press('Tab'); await p.keyboard.type('10');
+  await p.click('[data-act="finish"]'); await p.waitForTimeout(400);
+  const choice = top(p).locator('[data-choice="all"]');
+  if (await choice.count()) { await choice.click(); await p.waitForTimeout(400); }
+  // Genau dieses Feld beobachten (nicht neu suchen): es muss die ganze Zeit im Dokument bleiben
+  const reps = await p.locator('.set-row input').nth(1).elementHandle();
+  await reps.click(); await reps.press('End'); await p.keyboard.press('Backspace');
+  await p.waitForTimeout(400);                                   // Neuzeichnen nach der ersten Änderung abwarten
+  await p.keyboard.press('Backspace'); await p.keyboard.type('1');
+  await p.waitForTimeout(400);
+  await p.keyboard.type('2'); await p.waitForTimeout(400);
+  assert.equal(await reps.evaluate((el) => el.isConnected), true, 'Eingabefeld bleibt erhalten');
+  assert.equal(await reps.evaluate((el) => el === document.activeElement), true, 'Fokus bleibt im Feld');
+  assert.equal(await reps.inputValue(), '12');
+});
+
+await check('Leerer Trainingstag: Skip wird gespeichert und im Kalender markiert', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="workout"]');
+  const btn = p.locator('[data-act="finish"]');
+  if (!/ohne Sätze/.test(await btn.innerText())) {
+    // Heute ist laut Plan Pausentag → einen Trainingstag-Chip wählen
+    await p.locator('[data-act="pick-split"]').first().click(); await p.waitForTimeout(300);
+  }
+  await p.click('[data-act="finish"]'); await p.waitForTimeout(300);
+  const skip = top(p).locator('[data-choice="skip"]');
+  if (await skip.count()) {
+    await skip.click(); await p.waitForTimeout(400);
+    await p.click('.tab[data-tab="stats"]');
+    await p.click('[data-act="stats-tab"][data-v="overview"]'); await p.waitForTimeout(200);
+    assert.equal(await p.locator('.cal-day.is-skip').count(), 1);
+  }
+});
+
+await check('Netto-Analyse: Enter im Grammfeld speichert nicht ungewollt', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true], ['nutriFoods', [{ id: 'f1', name: 'Reis', per100: { kcal: 350 } }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="nutrition"]');
+  await p.click('[data-act="nutri-add"]'); await p.waitForTimeout(250);
+  await top(p).locator('[data-n="net"]').click(); await p.waitForTimeout(250);
+  await top(p).locator('#nn-name').fill('Chili');
+  await top(p).locator('[data-n="add"]').click(); await p.waitForTimeout(250);
+  await top(p).locator('[data-n="pick"]').first().click(); await p.waitForTimeout(250);
+  await top(p).locator('[data-n-input="grams"]').last().fill('500');
+  await top(p).locator('[data-n-input="grams"]').last().press('Enter'); await p.waitForTimeout(300);
+  assert.equal(await top(p).locator('#nn-name').count(), 1, 'Netto-Analyse bleibt offen');
+});
+
+await check('Backup-Export meldet keinen Erfolg, bevor er bestätigt ist', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="data"]');
+  await p.click('[data-act="backup-export"]'); await p.waitForTimeout(300);
+  await top(p).locator('[data-bk="download"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.toast').count(), 0);
+  assert.equal(await top(p).locator('[data-bk="dl-yes"]').count(), 1);
+});
+
+await browser.close();
+server.close();
+
+let failed = 0;
+for (const [ok, name, msg] of results) {
+  console.log(`${ok ? '✓' : '✗'} ${name}${ok ? '' : `\n    ${msg}`}`);
+  if (!ok) failed++;
+}
+console.log(`\n${results.length - failed}/${results.length} Browser-Tests bestanden`);
+process.exit(failed ? 1 : 0);

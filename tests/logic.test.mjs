@@ -150,6 +150,7 @@ describe('Plan- und Backup-Normalisierung', () => {
     app.Nutri.log = [app.normNutriEntry({ id: 'n1', date: TODAY, time: '08:00', foodId: 'f1', name: 'Skyr', grams: 250, per100: { kcal: 63, protein: 11 } })];
     app.Nutri.goals = app.normGoalList([{ from: TODAY, kcal: 2600, protein: 160 }]);
     app.Nutri.weights = app.normWeightList([{ date: TODAY, kg: 80.4 }]);
+    app.Nutri.loaded = true;
     const payload = app.buildBackupPayload();
     const again = app.parseBackup(JSON.stringify(payload));
     assert.equal(again.ok, true);
@@ -597,5 +598,51 @@ describe('Ernährung: Suche', () => {
     same(app.searchFoods('ARLA skyr').map((f) => f.id), ['a']);
     same(app.searchFoods('34567').map((f) => f.id), ['a']);
     assert.equal(app.searchFoods('').length, 3);
+  });
+});
+
+
+describe('Regressionen aus der unabhängigen Prüfung (2.7.1)', () => {
+  test('Teil-Import: gleich aussehende Einträge innerhalb der Datei bleiben beide, zweiter Import fügt nichts hinzu', () => {
+    const mk = (id) => app.normNutriEntry({ id, date: TODAY, time: '08:00', name: 'Shake', grams: 100, quick: true, per100: { kcal: 250 } });
+    const r1 = app.mergeNutritionImport({ log: [], foods: [], weights: [] }, { entries: [mk('a'), mk('b')], foods: [], checkins: [] });
+    assert.equal(r1.counts.entries, 2);
+    const r2 = app.mergeNutritionImport({ log: r1.addEntries, foods: [], weights: [] }, { entries: [mk('a'), mk('b')], foods: [], checkins: [] });
+    assert.equal(r2.counts.entries, 0);
+    const csv = 'Datum,Name,Kalorien\n30.11.2026,Shake,250\n30.11.2026,Shake,250\n';
+    const parsed = app.parseNutritionImport(csv);
+    assert.equal(app.mergeNutritionImport({ log: [], foods: [], weights: [] }, parsed).counts.entries, 2);
+  });
+  test('Check-in-Vorschau zählt nur echte Ergänzungen (unabhängig von der Feldreihenfolge)', () => {
+    const cur = app.normWeightList([{ id: 'w', date: TODAY, m: { neck: 40, waist: 80 } }]);
+    const inc = app.normWeightList([{ id: 'x', date: TODAY, m: { waist: 80 } }]);
+    assert.equal(app.mergeNutritionImport({ log: [], foods: [], weights: cur }, { entries: [], foods: [], checkins: inc }).counts.filledCheckins, 0);
+  });
+  test('Backup Version 9 behält die Plan-Reihenfolge, ältere werden nach Wochentagen sortiert', () => {
+    const mk = (version) => JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version, data: {
+      exercises: [], machines: [], sessions: [],
+      splits: [{ id: 'a', order: 1, name: 'Freitag – Arme' }, { id: 'b', order: 2, name: 'Montag – Push' }, { id: 'c', order: 3, name: 'Beine' }] } });
+    same(app.parseBackup(mk(9)).data.splits.map((x) => x.id), ['a', 'b', 'c']);
+    same(app.parseBackup(mk(10)).data.splits.map((x) => x.id), ['a', 'b', 'c']);
+    assert.notDeepEqual(JSON.parse(JSON.stringify(app.parseBackup(mk(8)).data.splits.map((x) => x.id))), ['a', 'b', 'c']);
+  });
+  test('Export ohne geladene Ernährung enthält keinen Ernährungsteil (Import lässt sie dann unverändert)', () => {
+    const was = app.Nutri.loaded;
+    app.Nutri.loaded = false;
+    const payload = app.buildBackupPayload();
+    app.Nutri.loaded = was;
+    assert.equal('nutrition' in payload.data, false);
+  });
+  test('Netto-Analyse über 5 kg: Portion „Ganzes Gericht“ und Zutaten werden nicht gekappt', () => {
+    assert.equal(app.normPortion({ label: 'Ganzes Gericht', grams: 6200 }).grams, 6200);
+    const c = app.netAnalysisCalc([{ grams: '6000', per100: { kcal: 100 } }], '', false);
+    assert.equal(c.gross, 6000);
+  });
+  test('Import: unmögliche Daten werden abgelehnt, start_time hat Vorrang vor create_time', () => {
+    assert.equal(app.importDateTime('2026-02-31'), null);
+    assert.equal(app.importDateTime('31.02.2026'), null);
+    assert.equal(app.importDateTime('2026-11-30 25:10'), null);
+    const r = app.parseNutritionImport('create_time,start_time,calorie\n2026-11-30 20:00:00.000,2026-11-28 08:00:00.000,500\n');
+    assert.equal(r.entries[0].date, '2026-11-28');
   });
 });
