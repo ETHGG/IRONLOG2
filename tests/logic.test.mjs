@@ -370,6 +370,16 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     same(app.normBodyProfile({ heightCm: '181,4', sex: 'x' }), { heightCm: 181, sex: null });
     same(app.normBodyProfile(null), { heightCm: null, sex: null });
   });
+  test('Taille/Hüfte: entspannt und angespannt getrennt, alte Einzelwerte zählen als entspannt', () => {
+    same(app.normWeight({ date: TODAY, m: { waist_r: 84, waist_t: 81, hip_r: 98, hip_t: 97 } }).m, { waist_r: 84, waist_t: 81, hip_r: 98, hip_t: 97 });
+    same(app.normWeight({ date: TODAY, m: { waist: 85, hip: 99 } }).m, { waist_r: 85, hip_r: 99 });
+    same(app.normWeight({ date: TODAY, m: { waist: 85, waist_r: 84 } }).m, { waist_r: 84 });   // neuer Wert gewinnt
+    // KFA nutzt die entspannten Werte
+    const w = app.normWeightList([{ date: TODAY, kg: 80, m: { neck: 38, waist_r: 85, waist_t: 80 } }]);
+    const r = app.estimateTdee(w, new Map(), TODAY, [], { heightCm: 180, sex: 'm' });
+    assert.equal(r.anchor.method, 'katch');
+    near(r.anchor.bodyFat, 16.1, 0.05);
+  });
   test('Taillen-Check dämpft Gewichtsanstieg', () => {
     const mk = (waistNow) => app.normWeightList([
       ...series(35, 80, 0.03).map((c) => ({ ...c })),
@@ -429,7 +439,7 @@ describe('Körper-Check-ins: Umfänge und Veränderung zum letzten Mal', () => {
     assert.equal(app.normWeight({ date: TODAY }), null);
     assert.equal(app.normWeight({ date: TODAY, m: { waist: 5 } }), null);
     const c = app.normWeight({ date: TODAY, m: { waist: '84,3', foto: 'data:image/png;base64,AAAA', neck_t: 40 } });
-    same(c.m, { waist: 84.3 });
+    same(c.m, { waist_r: 84.3 });                              // alter Einzelwert → entspannt
     assert.equal(c.kg, undefined);
     assert.equal('foto' in c, false);
   });
@@ -439,7 +449,7 @@ describe('Körper-Check-ins: Umfänge und Veränderung zum letzten Mal', () => {
   });
   test('Feldschlüssel: Hals/Taille/Hüfte einfach, Paare entspannt/angespannt, Arme/Beine optional L/R', () => {
     const keys = app.BODY_KEYS.map((f) => f.key);
-    for (const k of ['neck', 'waist', 'hip', 'chest_r', 'chest_t', 'shoulders_r', 'shoulders_t', 'arm_r', 'armL_t', 'armR_r', 'thigh_t', 'thighL_r', 'thighR_t']) {
+    for (const k of ['neck', 'waist_r', 'waist_t', 'hip_r', 'hip_t', 'chest_r', 'chest_t', 'shoulders_r', 'shoulders_t', 'arm_r', 'armL_t', 'armR_r', 'thigh_t', 'thighL_r', 'thighR_t']) {
       assert.ok(keys.includes(k), k);
     }
     assert.equal(keys.includes('neck_t'), false);
@@ -449,20 +459,20 @@ describe('Körper-Check-ins: Umfänge und Veränderung zum letzten Mal', () => {
     const l = list();
     const d = app.checkinDeltas(l, l[3]);
     assert.equal(d.kg, 0);                                    // ±0,0 kg zu c3
-    near(d.waist, 0, 1e-9);                                   // 85,2 → 85,2 (c2)
+    near(d.waist_r, 0, 1e-9);                                   // 85,2 → 85,2 (c2)
     near(d.chest_r, 0.6, 1e-9);                               // 104 (c1) → 104,6
     assert.equal(d.neck, undefined);                          // erste Messung: kein Vorwert
     const d3 = app.checkinDeltas(l, l[2]);
     near(d3.kg, -0.8, 1e-9);                                  // 82,4 (c1) → 81,6 – c2 ohne Gewicht übersprungen
     const d2 = app.checkinDeltas(l, l[1]);
-    near(d2.waist, -0.8, 1e-9);
+    near(d2.waist_r, -0.8, 1e-9);
     assert.equal(d2.armL_r, undefined);                       // links/rechts ist ein eigenes Feld
   });
   test('Aktueller Stand je Feld mit Veränderung', () => {
     const latest = app.latestBodyValues(list());
     assert.equal(latest.kg.value, 81.6);
     assert.equal(latest.kg.delta, 0);
-    assert.equal(latest.waist.date, TODAY);
+    assert.equal(latest.waist_r.date, TODAY);
     assert.equal(latest.chest_t.value, 107);
     assert.equal(latest.chest_t.delta, null);
     assert.equal(latest.armR_r.value, 38.1);
@@ -479,7 +489,7 @@ describe('Körper-Check-ins: Umfänge und Veränderung zum letzten Mal', () => {
     const merged = app.mergeCheckins(morning, evening);
     assert.equal(merged.id, 'a');
     assert.equal(merged.kg, 80.9);
-    same(merged.m, { waist: 84 });
+    same(merged.m, { waist_r: 84 });
     assert.equal(merged.note, 'abends');
   });
 });
@@ -566,7 +576,7 @@ describe('Teil-Import Ernährung & Körper', () => {
     assert.equal(r.addEntries[0].id, 'neu2');
     const today = r.weights.find((c) => c.date === TODAY);
     assert.equal(today.kg, 81.4);                 // vorhandenes Gewicht bleibt
-    assert.equal(today.m.waist, 85);              // fehlendes Maß ergänzt
+    assert.equal(today.m.waist_r, 85);              // fehlendes Maß ergänzt
     assert.equal(today.id, 'w1');
   });
   test('kaputte Eingaben liefern eine verständliche Meldung', () => {

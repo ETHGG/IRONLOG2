@@ -8945,11 +8945,12 @@
     const CM_MIN = 10;
     const CM_MAX = 300;
     /**
-     * Umfänge: Hals, Taille, Hüfte je ein Wert; Brust, Schultern, Oberarm, Oberschenkel entspannt (_r) und
-     * angespannt (_t). Oberarm/Oberschenkel wahlweise für beide Seiten zusammen oder links/rechts getrennt (L/R).
+     * Umfänge: Hals ein Wert; Brust, Schultern, Taille, Hüfte, Oberarm, Oberschenkel entspannt (_r) und
+     * angespannt (_t). Ältere Check-ins mit nur einem Taillen-/Hüftwert zählen als entspannt (waist → waist_r). Oberarm/Oberschenkel wahlweise für beide Seiten zusammen oder links/rechts getrennt (L/R).
      */
-    const BODY_SINGLE = [['neck', 'Hals'], ['waist', 'Taille'], ['hip', 'Hüfte']];
-    const BODY_PAIRS = [['chest', 'Brust', false], ['shoulders', 'Schultern', false], ['arm', 'Oberarm', true], ['thigh', 'Oberschenkel', true]];
+    const BODY_SINGLE = [['neck', 'Hals']];
+    const BODY_PAIRS = [['chest', 'Brust', false], ['shoulders', 'Schultern', false], ['waist', 'Taille', false], ['hip', 'Hüfte', false], ['arm', 'Oberarm', true], ['thigh', 'Oberschenkel', true]];
+    const BODY_LEGACY = { waist: 'waist_r', hip: 'hip_r' };   // bis 2.7: ein Wert → entspannt
     const BODY_KEYS = (() => {
       const out = BODY_SINGLE.map(([k, label]) => ({ key: k, label, short: label }));
       for (const [base, label, sided] of BODY_PAIRS) {
@@ -8972,7 +8973,8 @@
       if (kg !== null && kg >= WEIGHT_MIN && kg <= WEIGHT_MAX) out.kg = Math.round(kg * 100) / 100;
       const m = {};
       if (w.m && typeof w.m === 'object') {
-        for (const [k, v] of Object.entries(w.m)) {
+        for (const [k0, v] of Object.entries(w.m)) {
+          const k = BODY_LEGACY[k0] && w.m[BODY_LEGACY[k0]] === undefined ? BODY_LEGACY[k0] : k0;
           if (!BODY_KEY_SET.has(k)) continue;
           const cm = parseNum(v);
           if (cm !== null && cm >= CM_MIN && cm <= CM_MAX) m[k] = Math.round(cm * 10) / 10;
@@ -9229,13 +9231,13 @@
      * kurzfristiger Gewichtsanstieg eher Wasser/Glykogen als Fett. Liefert true (dämpfen) | false | null (keine Daten).
      */
     function waistSteady(all, date) {
-      const w = all.filter((c) => c.m && c.m.waist !== undefined && c.date <= date);
+      const w = all.filter((c) => c.m && c.m.waist_r !== undefined && c.date <= date);
       if (!w.length) return null;
       const last = w[w.length - 1];
       if (dayIndex(date) - dayIndex(last.date) > 10) return null;              // Messung zu alt
       const ref = w.filter((c) => dayIndex(last.date) - dayIndex(c.date) >= 7 && dayIndex(last.date) - dayIndex(c.date) <= 21).pop();
       if (!ref) return null;
-      return last.m.waist - ref.m.waist <= 0;
+      return last.m.waist_r - ref.m.waist_r <= 0;
     }
 
     /**
@@ -9254,7 +9256,7 @@
       // Physiologischer Anker aus dem jüngsten Gewicht und den jüngsten Maßen
       const latest = latestBodyValues(all);
       const kgNow = latest.kg ? latest.kg.value : null;
-      const anchor = bodyAnchor(profile, kgNow, { neck: latest.neck && latest.neck.value, waist: latest.waist && latest.waist.value, hip: latest.hip && latest.hip.value });
+      const anchor = bodyAnchor(profile, kgNow, { neck: latest.neck && latest.neck.value, waist: latest.waist_r && latest.waist_r.value, hip: latest.hip_r && latest.hip_r.value });
       result.anchor = anchor;
       const floor = anchor ? anchor.bmr * 1.15 : 0;            // harte Untergrenze für den Ruhe-Verbrauch
       const eat = eatByDate(sessions, kgs, from, yesterday);
@@ -11907,7 +11909,7 @@
                   <input type="checkbox" class="switch" data-n-input="sided" ${st.sided ? raw('checked') : ''}>
                 </label>
               </fieldset>` : html`
-              <button type="button" class="add-set" data-n="measures">${icon('plus')}Umfänge erfassen (Hals, Taille, Brust …)</button>`}
+              <button type="button" class="add-set" data-n="measures">${icon('plus')}Umfänge erfassen (Hals, Brust, Taille …)</button>`}
 
             <div class="field">
               <label class="field-label" for="bc-note">Notiz <small>optional</small></label>
