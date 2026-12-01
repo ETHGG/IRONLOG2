@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.11.0-ernaehrung">
+  <meta name="ironlog-build" content="2.12.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1135,7 +1135,7 @@
 
     /* Tagesstand: zwei große, antippbare Füllstände + drei kompakte Werte */
     .nsum { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-    .nmeters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+    .nmeters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
     .nmeter {
       display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px; border-radius: var(--r-md);
       background: var(--surface-2); text-align: left;
@@ -1155,6 +1155,13 @@
     .nmeter.no-goal .nmeter-track i { background: var(--surface-4); }
     .nmeter.is-over .nmeter-pct { color: var(--warn); }
     .nmeter.is-over .nmeter-track i { background: linear-gradient(90deg, #34d399, #f6b93b); }
+    .nmeter.is-over-good .nmeter-pct { color: var(--accent); }
+    .nmeter .nmeter-val { flex-wrap: nowrap; white-space: nowrap; }
+    .nmeter .nmeter-val b { font-size: clamp(1.25rem, 6.2vw, 1.625rem); }
+    .nmeter .nmeter-val i { font-size: 0.875rem; }
+    .nmeter .nmeter-track { margin-top: auto; }
+    .nmeter .nmeter-perkg { font-size: 0.8125rem; }
+    .nmeter-rest.is-over { color: var(--warn); }
     .nmeter.is-open { background: var(--surface-3); }
     .nmeter-detail { display: grid; grid-template-columns: 1fr; gap: 3px; padding-top: 6px; border-top: 1px solid var(--line-2); font-size: 0.8125rem; }
     .nmeter-detail[hidden] { display: none; }
@@ -1184,7 +1191,7 @@
     .nsum-hint span { flex: 1; }
     .nsum-hint .icon { width: 18px; height: 18px; }
 
-    .nactions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .nactions { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px; }
     .nactions .btn { padding-left: 8px; padding-right: 8px; min-width: 0; }
 
     /* Tagesliste */
@@ -1194,8 +1201,8 @@
     .ntime { position: relative; flex: none; display: flex; align-items: center; padding-left: 10px; }
     /* Sichtbar ist immer HH:MM; darüber liegt unsichtbar das native Zeitfeld (öffnet beim Antippen den Picker) */
     .ntime-text {
-      display: grid; place-items: center; width: 58px; height: 34px; border-radius: var(--r-sm);
-      background: var(--surface-2); color: var(--ink); font-size: 0.9375rem; font-weight: 700;
+      display: grid; place-items: center; width: 50px; height: 34px; border-radius: var(--r-sm);
+      color: var(--ink-3); font-size: 0.875rem; font-weight: 600;
     }
     .ntime-input {
       position: absolute; top: 0; bottom: 0; left: 6px; width: 66px; height: 100%; opacity: 0; cursor: pointer;
@@ -1219,7 +1226,19 @@
     .pick-search { position: relative; }
     .pick-search .input { padding-left: 42px; }
     .pick-search-icon { position: absolute; left: 13px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--ink-2); pointer-events: none; }
-    .pick-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+    .pick-search .input { padding-right: 44px; }
+    .pick-search .input:focus, .pick-search .input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 0.5px var(--accent); }
+    .pick-search .input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+    .pick-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--ink-3); }
+    .pick-clear .icon { width: 16px; height: 16px; }
+    .pick-clear:active { background: var(--surface-3); }
+    .pick-clear[hidden] { display: none; }
+    .pick-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; margin: 8px 0 8px; }
+    .pick-tool { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 38px; padding: 0 6px; border-radius: 10px; background: var(--surface-2); color: var(--ink); font-size: 0.8125rem; font-weight: 650; white-space: nowrap; }
+    .pick-tool .icon { flex: none; width: 15px; height: 15px; color: var(--accent); }
+    .pick-tool span { overflow: hidden; text-overflow: ellipsis; }
+    .pick-tool:active { background: var(--surface-3); }
+    .pick-tool:disabled { opacity: .4; }
     .pick-results { display: flex; flex-direction: column; }
     .pick-row { display: flex; align-items: center; gap: 4px; }
     .pick-row + .pick-row { border-top: 1px solid var(--line); }
@@ -1391,7 +1410,8 @@
     .bprofile-h > .input { text-align: left; padding-right: 40px; }
     .bdelta { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-style: normal; font-size: 0.6875rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .bdelta.is-up { color: #f6b93b; background: rgba(246, 185, 59, 0.12); }
-    .bdelta.is-down { color: var(--accent); background: var(--accent-tint); }
+    .bdelta.is-down, .bdelta.is-good { color: var(--accent); background: var(--accent-tint); }
+    .bdelta.is-muted { color: var(--ink-3); background: var(--surface-2); }
     .bm-table { display: flex; flex-direction: column; margin: 0 2px; }
     .bm-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; min-height: 38px; border-bottom: 1px solid var(--line); font-size: 0.875rem; }
     .bm-row:last-child { border-bottom: 0; }
@@ -1421,6 +1441,15 @@
     .bc-photo { display: flex; align-items: flex-start; gap: 6px; font-size: 0.75rem; }
     .bc-photo .icon { flex: none; width: 14px; height: 14px; margin-top: 1px; }
     .bfig .nsec-head { align-items: center; }
+    .bfig-head-actions { display: flex; align-items: center; gap: 4px; }
+    .bfig-head-actions .btn--sm .icon { width: 16px; height: 16px; }
+    .info-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; min-height: 36px; border-radius: 10px; color: var(--ink-3); }
+    .info-btn .icon { width: 18px; height: 18px; }
+    .info-btn.is-open { color: var(--accent); }
+    .info-btn:active { background: var(--surface-3); }
+    .info-btn--row { align-self: flex-start; padding: 0 6px; margin: 4px 0 -4px -6px; font-size: 0.8125rem; font-weight: 600; }
+    .binfo { display: flex; flex-direction: column; gap: 2px; }
+    .bfig-note[hidden] { display: none; }
     .bh-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding-bottom: 16px; }
     .bh-chevron { width: 20px; height: 20px; color: var(--ink-3); transition: transform .2s ease; flex: none; }
     .bh-toggle[aria-expanded="true"] .bh-chevron { transform: rotate(180deg); }
@@ -1461,8 +1490,9 @@
     .bfig-val { font-size: 12.5px; fill: var(--ink); font-weight: 750; font-variant-numeric: tabular-nums; }
     .bfig-val.is-empty { fill: var(--ink-ghost); }
     .bfig-d { font-size: 10.5px; font-weight: 650; fill: var(--ink-2); }
-    .bfig-d.is-down { fill: var(--accent); }
+    .bfig-d.is-down, .bfig-d.is-good { fill: var(--accent); }
     .bfig-d.is-up { fill: var(--warn); }
+    .bfig-d.is-muted { fill: var(--ink-3); }
     .bfig-note { font-size: 0.75rem; margin-top: 2px; }
     .bfig .nw-tdee { display: block; margin-top: 6px; font-size: 0.8125rem; }
     .bteaser { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; }
@@ -1509,7 +1539,7 @@
     .nscan-torch[hidden] { display: none; }
     .nscan-torch[aria-pressed="true"] { background: #f6d34a; color: #111; }
     .nscan-torch .icon { width: 22px; height: 22px; }
-    .pick-filter { margin: 4px 0 4px; }
+    .pick-filter { margin: 0 0 6px; }
     .pick-more { margin-top: 4px; }
     .pick-online-head { display: flex; align-items: center; gap: 8px; margin: 14px 4px 4px; color: var(--ink-2); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
     .pick-online-btn {
@@ -1982,8 +2012,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.11.0';
-    const APP_BUILD = '2.11.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.12.0';
+    const APP_BUILD = '2.12.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -2492,7 +2522,7 @@
       ui: {
         tab: 'workout',
         statsTab: 'overview',     // overview | progress | body | history
-        body: { open: new Set(), limit: 20, listOpen: false, legendOpen: false },
+        body: { open: new Set(), limit: 20, listOpen: false, legendOpen: false, figInfo: false, info: false },
         planTab: 'plan',          // plan | library | goals
         nutri: { tab: 'track', date: null, detail: null, goalHistOpen: false, weightOpen: false, filter: 'all', pickLimit: 40, range: '7', from: null, to: null, metric: 'kcal', bar: null, open: new Set(), listLimit: 30 },
         calYear: new Date().getFullYear(),
@@ -10269,8 +10299,9 @@
       const fill = goal ? clamp(pct, 0, 1) : (eaten > 0 ? 1 : 0);
       const over = goal && pct > 1.0001;
       const pctText = goal ? `${fmtNum(Math.round(pct * 100), 0)} %` : '';
+      const gap = key === 'kcal' ? goalGap(key, eaten, goal) : null;
       return html`
-        <button type="button" class="${cls('nmeter', open && 'is-open', over && 'is-over', !goal && 'no-goal')}" data-act="nutri-meter" data-key="${key}"
+        <button type="button" class="${cls('nmeter', open && 'is-open', over && key !== 'protein' && 'is-over', over && key === 'protein' && 'is-over-good', !goal && 'no-goal')}" data-act="nutri-meter" data-key="${key}"
                 aria-expanded="${open ? 'true' : 'false'}"
                 aria-label="${m.label}: ${fmtN(key, eaten)} ${m.unit} gegessen${goal ? `, Ziel ${fmtN(key, goal)} ${m.unit}, ${pctText}` : ', kein Ziel festgelegt'}">
           <span class="nmeter-top">
@@ -10278,6 +10309,7 @@
             <span class="nmeter-pct num">${goal ? pctText : ''}</span>
           </span>
           <span class="nmeter-val num"><b>${fmtN(key, eaten)}</b>${goal ? html`<i> / ${fmtN(key, goal)}</i>` : ''} <small>${m.unit}</small></span>
+          ${gap && gap.state !== 'nogoal' ? html`<span class="${cls('nmeter-perkg nmeter-rest num', gap.state === 'over' && 'is-over')}">${gap.state === 'open' ? `noch ${fmtN('kcal', gap.value)} kcal` : gap.state === 'over' ? `drüber +${fmtN('kcal', gap.value)} kcal` : 'Ziel genau erreicht'}</span>` : ''}
           ${key === 'protein' && kg ? html`<span class="nmeter-perkg num">${fmtNum(Math.round(proteinPerKg(eaten, kg) * 100) / 100, 2)}${goal ? ` / ${fmtNum(Math.round(proteinPerKg(goal, kg) * 100) / 100, 2)}` : ''} g/kg</span>` : ''}
           <span class="nmeter-track"><i style="transform:scaleX(${fill.toFixed(3)})"></i></span>
           <span class="nmeter-detail" ${open ? '' : raw('hidden')}>
@@ -10319,9 +10351,6 @@
       const tot = sumEntries(entries);
       const goal = Nutri.goalFor(date) || {};
       const rel = relativeDay(date);
-      const prevDay = addDays(date, -1);
-      const prevCount = Nutri.entriesOn(prevDay).length;
-
       const rows = entries.map((e) => {
         const v = entryValues(e);
         const amount = e.quick
@@ -10379,8 +10408,6 @@
           <button type="button" class="btn btn--primary btn--lg" data-act="nutri-add">${icon('plus')}Eintragen</button>
           <button type="button" class="btn btn--tonal btn--lg" data-act="nutri-quick" aria-label="Schnell eintragen: Nährwerte direkt eingeben">${icon('bolt')}Schnell</button>
           <button type="button" class="btn btn--tonal btn--lg" data-act="nutri-scan" aria-label="Barcode scannen">${icon('scan')}Scan</button>
-          <button type="button" class="btn btn--soft btn--lg" data-act="nutri-copy" ${prevCount ? '' : raw('disabled')}
-                  aria-label="Einträge vom ${fmtDate(prevDay, 'day')} übernehmen">${icon('copy')}Vortag</button>
         </div>
 
         ${entries.length ? html`
@@ -10390,7 +10417,7 @@
           <div class="card">${emptyState({
             iconName: 'apple',
             title: date === today ? 'Heute noch nichts eingetragen' : 'Keine Einträge an diesem Tag',
-            text: 'Lebensmittel suchen, Barcode scannen oder Einträge vom Vortag übernehmen.'
+            text: 'Lebensmittel suchen, Barcode scannen oder unter „Eintragen“ Einträge vom Vortag übernehmen.'
           })}</div>`}`;
     }
 
@@ -10523,24 +10550,29 @@
         }
         return html`${local}${onlineMarkup()}`;
       };
+      const FILTERS = [['all', 'Alle'], ['product', 'Produkte'], ['recipe', 'Netto']];
       const filterChips = () => html`
-        <div class="chips pick-filter" role="group" aria-label="Filter">
-          ${[['all', 'Alle'], ['product', 'Produkte'], ['recipe', 'Netto']].map(([v, l]) => html`
-            <button type="button" class="${cls('chip', filterOf() === v && 'is-selected')}" data-n="filter" data-v="${v}" aria-pressed="${filterOf() === v ? 'true' : 'false'}"><span>${l}</span></button>`)}
+        <div class="seg seg--sm pick-filter" role="group" aria-label="Filter" style="--seg-n:3;--seg-i:${Math.max(0, FILTERS.findIndex(([v]) => v === filterOf()))}">
+          ${FILTERS.map(([v, l]) => html`
+            <button type="button" class="${cls('seg-btn', filterOf() === v && 'is-active')}" data-n="filter" data-v="${v}" aria-pressed="${filterOf() === v ? 'true' : 'false'}">${l}</button>`)}
         </div>`;
+      const prevCount = mode === 'track' ? Nutri.entriesOn(addDays(date, -1)).length : 0;
       const bodyMarkup = () => html`
         <div class="pick-search">
           ${icon('search', 'pick-search-icon')}
           <input class="input" type="search" placeholder="Lebensmittel oder Netto-Analyse suchen" value="${query}" data-autofocus
                  autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-n-input="q" aria-label="Suche">
+          <button type="button" class="pick-clear" data-n="clear" aria-label="Suche leeren" ${query ? '' : raw('hidden')}>${icon('x')}</button>
         </div>
         <div class="pick-tools">
-          ${mode === 'track' ? html`<button type="button" class="chip" data-n="quick">${icon('bolt')}<span>Schnell eintragen</span></button>` : ''}
-          <button type="button" class="chip" data-n="scan">${icon('scan')}<span>Scannen</span></button>
-          <button type="button" class="chip" data-n="new">${icon('plus')}<span>Neues Produkt</span></button>
-          ${mode === 'track'
-            ? html`<button type="button" class="chip" data-n="net">${icon('layers')}<span>Netto-Analyse</span></button>`
-            : html`<button type="button" class="chip" data-n="manual">${icon('pencil')}<span>Werte eingeben</span></button>`}
+          ${mode === 'track' ? html`
+            <button type="button" class="pick-tool" data-n="quick" aria-label="Schnell eintragen">${icon('bolt')}<span>Schnell</span></button>
+            <button type="button" class="pick-tool" data-n="new" aria-label="Neues Produkt anlegen">${icon('plus')}<span>Neu</span></button>
+            <button type="button" class="pick-tool" data-n="net" aria-label="Netto-Analyse">${icon('layers')}<span>Netto</span></button>
+            <button type="button" class="pick-tool" data-n="yesterday" aria-label="Einträge vom Vortag übernehmen" ${prevCount ? '' : raw('disabled')}>${icon('copy')}<span>Vortag</span></button>` : html`
+            <button type="button" class="pick-tool" data-n="new" aria-label="Neues Produkt anlegen">${icon('plus')}<span>Neu</span></button>
+            <button type="button" class="pick-tool" data-n="manual" aria-label="Werte eingeben">${icon('pencil')}<span>Werte</span></button>
+            <button type="button" class="pick-tool" data-n="scan" aria-label="Barcode scannen">${icon('scan')}<span>Scan</span></button>`}
         </div>
         <div data-filter>${filterChips()}</div>
         <div class="pick-results" data-results>${listMarkup()}</div>`;
@@ -10585,6 +10617,8 @@
             if (!e.target.matches('[data-n-input="q"]')) return;
             query = e.target.value;
             limit = PICK_STEP;
+            const clr = el.querySelector('[data-n="clear"]');
+            if (clr) clr.hidden = !query;
             cancelOnline();
             if (online.q !== qTrim()) Object.assign(online, { status: 'idle', items: [] });
             refresh();
@@ -10628,6 +10662,19 @@
               if (!it) return;
               handle.close();
               openFoodEditor({ prefill: clone(it), source: 'off', then: mode === 'pick' ? 'pick' : 'track', date, onPick });
+            } else if (what === 'clear') {
+              const inp = el.querySelector('[data-n-input="q"]');
+              query = '';
+              limit = PICK_STEP;
+              cancelOnline();
+              Object.assign(online, { q: '', status: 'idle', items: [] });
+              b.hidden = true;
+              if (inp) { inp.value = ''; try { inp.focus(); } catch (_) { /* egal */ } }
+              refresh();
+            } else if (what === 'yesterday') {
+              if (b.disabled) return;
+              handle.close();
+              Actions['nutri-copy']();
             } else if (what === 'quick') {
               handle.close();
               openQuickAdd({ date, name: query.trim() });
@@ -12152,7 +12199,12 @@
       const sign = r === 0 ? '±' : v > 0 ? '+' : '−';
       return `${sign}${r.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${unit}`;
     };
-    const deltaChip = (v, unit) => (v === null || v === undefined ? '' : html`<i class="${cls('bdelta', v > 0.04 && 'is-up', v < -0.04 && 'is-down')}">${fmtDelta(v, unit)}</i>`);
+    const MUSCLE_BASES = ['shoulders', 'chest', 'arm', 'thigh'];
+    /** 'muscle' für Schultern/Brust/Oberarm/Oberschenkel (auch L/R, entspannt/angespannt), sonst 'fat'. */
+    const deltaKind = (key) => (MUSCLE_BASES.some((b) => String(key).startsWith(b)) ? 'muscle' : 'fat');
+    /** Delta-Klasse: fat → Abnahme grün, Zunahme gelb · muscle → Zunahme grün, Abnahme gedämpft */
+    const deltaClass = (v, kind = 'fat') => (v > 0.04 ? (kind === 'muscle' ? 'is-good' : 'is-up') : v < -0.04 ? (kind === 'muscle' ? 'is-muted' : 'is-down') : '');
+    const deltaChip = (v, unit, kind = 'fat') => (v === null || v === undefined ? '' : html`<i class="${cls('bdelta', deltaClass(v, kind))}">${fmtDelta(v, unit)}</i>`);
     const bodyLabel = (key) => (key === 'kg' ? 'Gewicht' : (BODY_KEYS.find((f) => f.key === key) || { label: key }).label);
 
     function nutriKcalByDate() {
@@ -12187,7 +12239,7 @@
       const cell = (key) => {
         const v = values[key];
         if (v === undefined || v === null) return html`<span class="bm-cell is-empty">–</span>`;
-        return html`<span class="bm-cell num"><b>${fmtNum(v, 1)}</b>${deltaChip(deltas ? deltas[key] : null, 'cm')}</span>`;
+        return html`<span class="bm-cell num"><b>${fmtNum(v, 1)}</b>${deltaChip(deltas ? deltas[key] : null, 'cm', deltaKind(key))}</span>`;
       };
       const rows = [];
       for (const [k, label] of BODY_SINGLE) {
@@ -12254,15 +12306,19 @@
               <option value="w" ${Nutri.profile.sex === 'w' ? raw('selected') : ''}>weiblich</option>
             </select>
           </div>
-          ${tdee.ok && tdee.anchor ? html`<p class="hint bnote num">Grundumsatz ≈ ${fmtNum(tdee.anchor.bmr, 0)} kcal ${tdee.anchor.method === 'katch' ? `(Katch-McArdle · KFA ${fmtNum(tdee.anchor.bodyFat, 1)} %, Navy/RFM)` : '(Mifflin-St Jeor)'}</p>` : ''}
-          <p class="hint bnote">Verbrauch nur zur Orientierung (7.700 kcal ≈ 1 kg Körpermasse) – deine Ernährungsziele bleiben unverändert.</p>
+          <button type="button" class="${cls('info-btn info-btn--row', S.ui.body.info && 'is-open')}" data-act="body-info" aria-expanded="${S.ui.body.info ? 'true' : 'false'}">${icon('info')}<span>So wird gerechnet</span></button>
+          ${S.ui.body.info ? html`
+            <div class="binfo">
+              ${tdee.ok && tdee.anchor ? html`<p class="hint bnote num">Grundumsatz ≈ ${fmtNum(tdee.anchor.bmr, 0)} kcal ${tdee.anchor.method === 'katch' ? `(Katch-McArdle · KFA ${fmtNum(tdee.anchor.bodyFat, 1)} %, Navy/RFM)` : '(Mifflin-St Jeor)'}</p>` : ''}
+              <p class="hint bnote">Verbrauch nur zur Orientierung (7.700 kcal ≈ 1 kg Körpermasse) – deine Ernährungsziele bleiben unverändert.</p>
+            </div>` : ''}
         </section>
 
         <button type="button" class="btn btn--primary btn--lg btn--block" data-act="body-checkin">${icon('plus')}Neuer Check-in</button>
 
         ${Object.keys(measureValues).length ? html`
           <section class="card card-pad" aria-labelledby="bm-title">
-            <div class="nsec-head"><h2 class="card-title" id="bm-title">Aktuelle Maße</h2><span class="card-sub">cm · Veränderung zum letzten Messwert</span></div>
+            <div class="nsec-head"><h2 class="card-title" id="bm-title">Aktuelle Maße</h2><span class="card-sub">cm · zum letzten Messwert</span></div>
             ${bodyMeasureRows(measureValues, measureDeltas)}
           </section>` : ''}
 
@@ -12345,7 +12401,7 @@
       const liveDelta = (key, raw0, unit) => {
         const v = parseNum(raw0);
         const p = prevOf(key);
-        return v === null || p === null ? '' : deltaChip(v - p, unit);
+        return v === null || p === null ? '' : deltaChip(v - p, unit, deltaKind(key));
       };
       const mInput = (key, label) => html`
         <span class="input-unit bm-in">
@@ -12535,7 +12591,7 @@
       const order = { r: ['neck', 'chest', 'arm', 'thigh'], l: ['shoulders', 'waist', 'hip'] };
       const dotZone = { neck: null, shoulders: 'shoulders', chest: 'chest', waist: 'waist', hip: 'hip' };
       const sgnTxt = (v) => (v > 0.04 ? '+' : v < -0.04 ? '−' : '±');
-      const dSpan = (d) => (d === null ? '' : `<tspan class="bfig-d${d < -0.04 ? ' is-down' : d > 0.04 ? ' is-up' : ''}" dx="4">${esc(`${sgnTxt(d)}${fmtNum(Math.abs(d), 1)}`)}</tspan>`);
+      const dSpan = (d, id) => (d === null ? '' : `<tspan class="bfig-d ${deltaClass(d, deltaKind(id))}" dx="4">${esc(`${sgnTxt(d)}${fmtNum(Math.abs(d), 1)}`)}</tspan>`);
       const dotColor = (zid) => { const c = zid && FIGURE_CLASSES[zones[zid]]; return c && c.color ? c.color : null; };
       const labels = [];
       for (const side of ['r', 'l']) {
@@ -12552,10 +12608,10 @@
           let valueLines;
           if (sided) {
             const sv = model.sides[id];
-            const line = (sd, dy) => `<text class="bfig-val bfig-val--sm" x="${tx}" y="${(y + dy).toFixed(1)}" text-anchor="${anchor}"><tspan class="bfig-side">${sd}</tspan> ${esc(sv[sd].value !== null ? `${fmtNum(sv[sd].value, 1)} cm` : '–')}${dSpan(sv[sd].delta)}</text>`;
+            const line = (sd, dy) => `<text class="bfig-val bfig-val--sm" x="${tx}" y="${(y + dy).toFixed(1)}" text-anchor="${anchor}"><tspan class="bfig-side">${sd}</tspan> ${esc(sv[sd].value !== null ? `${fmtNum(sv[sd].value, 1)} cm` : '–')}${dSpan(sv[sd].delta, id)}</text>`;
             valueLines = line('L', 9) + line('R', 21);
           } else {
-            valueLines = `<text class="bfig-val${part.measured ? '' : ' is-empty'}" x="${tx}" y="${(y + 9).toFixed(1)}" text-anchor="${anchor}">${esc(part.measured ? `${fmtNum(part.value, 1)} cm` : '–')}${dSpan(part.delta)}</text>`;
+            valueLines = `<text class="bfig-val${part.measured ? '' : ' is-empty'}" x="${tx}" y="${(y + 9).toFixed(1)}" text-anchor="${anchor}">${esc(part.measured ? `${fmtNum(part.value, 1)} cm` : '–')}${dSpan(part.delta, id)}</text>`;
           }
           const col = id === 'arm' || id === 'thigh' ? dotColor(`${id}L`) : dotColor(dotZone[id]);
           labels.push(`
@@ -12593,7 +12649,12 @@
         <section class="${cls('card card-pad bfig', anyZone && 'has-zones')}" aria-labelledby="bfig-title">
           <div class="nsec-head">
             <h2 class="card-title" id="bfig-title">${inStats ? 'Figur' : 'Körper'}</h2>
-            ${inStats ? '' : html`<button type="button" class="btn btn--ghost btn--sm" data-act="goto-body">Details ${icon('chevron-right')}</button>`}
+            <span class="bfig-head-actions">
+              <button type="button" class="${cls('info-btn', S.ui.body.figInfo && 'is-open')}" data-act="body-fig-info" aria-expanded="${S.ui.body.figInfo ? 'true' : 'false'}" aria-label="Hinweise zur Figur">${icon('info')}</button>
+              ${inStats
+                ? html`<button type="button" class="btn btn--tonal btn--sm" data-act="body-checkin">${icon('plus')}Check-in</button>`
+                : html`<button type="button" class="btn btn--ghost btn--sm" data-act="goto-body">Details ${icon('chevron-right')}</button>`}
+            </span>
           </div>
           <div class="bfig-stats num">
             <div><span>Gewicht</span><b>${kg ? fmtKg(kg.value) : '–'}</b>${kg && kg.delta !== null ? html`<i class="${cls('bdelta', kg.delta > 0.04 && 'is-up', kg.delta < -0.04 && 'is-down')}">${fmtSignedKg(kg.delta)}</i>` : ''}</div>
@@ -12601,7 +12662,7 @@
             <div><span>Ø Bilanz</span><b>${tdee.ok && tdee.balance !== null ? fmtBalance(tdee.balance).replace(' kcal/Tag', '') : '–'}</b>${tdee.ok && tdee.balance !== null ? html`<i class="bdelta">kcal/Tag</i>` : ''}</div>
           </div>
           <div class="bfig-wrap">${raw(svg)}</div>
-          <p class="hint bfig-note num">${model.measuredCount
+          <p class="hint bfig-note num" ${S.ui.body.figInfo || !model.measuredCount ? '' : raw('hidden')}>${model.measuredCount
             ? `Veränderung seit dem ersten Check-in${kg && kg.since ? ` (${fmtDate(kg.since, 'short')})` : ''}${model.changed ? ' · gestrichelt: Start' : ''} · Umfänge entspannt · L/R = deine linke/rechte Seite`
             : 'Trag Umfänge im Check-in ein – die Figur passt sich deinen Maßen an.'}${model.sexKnown ? '' : ' · Geschlecht unter Statistik › Körper wählen'}</p>
           <div class="bleg">
@@ -12623,6 +12684,8 @@
             : (tdee.reason || '')}</p>`}
         </section>`;
     }
+    Actions['body-fig-info'] = () => { S.ui.body.figInfo = !S.ui.body.figInfo; renderView(S.ui.tab === 'stats' ? 'stats' : 'nutrition'); };
+    Actions['body-info'] = () => { S.ui.body.info = !S.ui.body.info; renderView('stats'); };
     Actions['body-legend-toggle'] = () => { S.ui.body.legendOpen = !S.ui.body.legendOpen; renderView('stats'); };
 
     function bodyTeaserMarkup() {
