@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.9.1-ernaehrung">
+  <meta name="ironlog-build" content="2.9.2-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1393,7 +1393,8 @@
     .bm-row:last-child { border-bottom: 0; }
     .bm-row--single { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr); }
     .bm-head { min-height: 24px; color: var(--ink-2); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 0; }
-    .bm-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bm-name { font-weight: 650; line-height: 1.2; padding: 4px 0; overflow-wrap: anywhere; }
+    .bm-name small { display: block; font-size: 0.75rem; font-weight: 600; color: var(--ink-3); }
     .bm-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
     .bm-cell b { font-weight: 700; }
     .bm-cell.is-empty { color: var(--ink-3); }
@@ -1937,8 +1938,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.9.1';
-    const APP_BUILD = '2.9.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.9.2';
+    const APP_BUILD = '2.9.2-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -11921,7 +11922,7 @@
           const kr = `${base}${side}_r`;
           const kt = `${base}${side}_t`;
           if (values[kr] === undefined && values[kt] === undefined) continue;
-          rows.push(html`<div class="bm-row"><span class="bm-name">${label}${side === 'L' ? ' links' : side === 'R' ? ' rechts' : ''}</span>${cell(kr)}${cell(kt)}</div>`);
+          rows.push(html`<div class="bm-row"><span class="bm-name">${label}${side ? html`<small>${side === 'L' ? 'links' : 'rechts'}</small>` : ''}</span>${cell(kr)}${cell(kt)}</div>`);
         }
       }
       if (!rows.length) return '';
