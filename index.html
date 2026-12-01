@@ -658,24 +658,26 @@
     /* ---------- Training: Wochenleiste -------------------------------------------- */
     .weeknav { display: flex; flex-direction: column; gap: 8px; }
     .weekbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
-    .weekbar-label { display: flex; align-items: center; gap: 8px; padding-left: 4px; min-width: 0; flex-wrap: wrap; }
-    .weekbar-label b { font-size: 1rem; font-weight: 700; white-space: nowrap; }
-    .weekbar-label span { color: var(--ink-2); font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .weekbar-label { display: flex; align-items: baseline; gap: 8px; padding-left: 4px; min-width: 0; flex-wrap: wrap; }
+    .weekbar-label b { font-size: 1.0625rem; font-weight: 750; letter-spacing: -0.015em; white-space: nowrap; }
+    .weekbar-label span { color: var(--ink-3); font-size: 0.8125rem; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .weekbar-nav { display: flex; align-items: center; flex: none; margin-right: -8px; }
+
     .workout-timer {
-      display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px;
-      border-radius: var(--r-full); background: var(--surface-2); border: 1px solid var(--line-2);
-      color: var(--ink-2); font-size: 0.8125rem; font-weight: 700; line-height: 1;
-      transition: background-color var(--t-fast) ease, color var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-fast) ease;
+      display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px;
+      border-radius: var(--r-full); background: var(--surface-2);
+      color: var(--ink-2); font-family: var(--font-num); font-size: 0.875rem; font-weight: 700; line-height: 1; position: relative;
+      transition: background-color var(--t-fast) ease, color var(--t-fast) ease, transform var(--t-fast) var(--ease-out);
     }
+    .workout-timer::after { content: ""; position: absolute; top: -7px; right: -4px; bottom: -7px; left: -4px; }
     .workout-timer:active { transform: scale(0.95); }
-    .workout-timer.is-running { background: var(--accent-tint); border-color: var(--accent-line); color: var(--accent); }
-    .workout-timer.is-paused { background: var(--warn-tint); border-color: transparent; color: var(--warn); }
-    .workout-timer.is-saved { background: var(--surface-2); border-color: var(--line-2); color: var(--ink); }
-    .workout-timer .icon { width: 13px; height: 13px; color: var(--ink-2); }
+    .workout-timer.is-running { background: var(--accent-tint); color: var(--accent); }
+    .workout-timer.is-paused { background: var(--warn-tint); color: var(--warn); }
+    .workout-timer.is-saved { background: var(--surface-2); color: var(--ink); }
+    .workout-timer .icon { width: 14px; height: 14px; color: var(--ink-3); }
     .workout-timer-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
     .workout-timer.is-running .workout-timer-dot { animation: timer-pulse 1.4s ease-in-out infinite; }
     @keyframes timer-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-    .weekbar-nav { display: flex; align-items: center; flex: none; margin-right: -8px; }
 
     .datepick { position: relative; overflow: hidden; }
     .datepick-input {
@@ -684,63 +686,68 @@
       -webkit-appearance: none; appearance: none; border: 0; padding: 0; background: transparent;
     }
     .datepick-input::-webkit-calendar-picker-indicator { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-    .datepick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .datepick:focus-within { outline: 1.5px solid var(--accent); outline-offset: 2px; }
 
-    .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+    /* Wochentage als Kapseln: der gewählte Tag ist vollflächig, heute trägt die Akzentfarbe */
+    .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
     .day {
-      display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 8px; border-radius: var(--r-md);
-      min-height: 72px; color: var(--ink);
-      transition: background-color var(--t-fast) ease;
+      display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 0 8px; border-radius: 22px;
+      min-height: 70px; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+      transition: background-color var(--t-med) ease, border-color var(--t-med) ease, transform var(--t-fast) var(--ease-out);
     }
-    .day:active { background: var(--surface-2); }
-    .day-wd { color: var(--ink-2); font-size: 0.75rem; font-weight: 600; line-height: 1.2; }
-    .day-num {
-      display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
-      font-size: 1.0625rem; font-weight: 650; line-height: 1;
-      transition: background-color var(--t-med) ease, color var(--t-med) ease, transform var(--t-fast) ease;
-    }
-    .day:active .day-num { transform: scale(0.94); }
-    .day.is-today .day-wd { color: var(--accent); }
-    .day.is-today .day-num { color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent-line); }
-    .day.is-selected .day-num { background: var(--accent) var(--accent-fill); color: var(--on-accent); box-shadow: var(--accent-sheen); font-weight: 750; }
-    .day-mark { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+    .day:active { transform: scale(0.94); }
+    .day-wd { color: var(--ink-3); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.03em; line-height: 1.2; }
+    .day-num { font-family: var(--font-num); font-size: 1.1875rem; font-weight: 700; line-height: 1.25; }
+    .day.is-today .day-wd, .day.is-today .day-num { color: var(--accent); }
+    .day.is-today { border-color: var(--accent-line); }
+    .day.is-selected { background: var(--accent) var(--accent-fill); border-color: transparent; box-shadow: var(--accent-sheen), var(--accent-glow); }
+    .day.is-selected .day-wd, .day.is-selected .day-num { color: var(--on-accent); }
+    .day.is-selected .day-num { font-weight: 800; }
+    .day-mark { width: 5px; height: 5px; margin-top: 1px; border-radius: 50%; background: transparent; }
     .day-mark.is-workout { background: var(--accent); }
     .day-mark.is-rest { background: var(--ink-3); }
     .day-mark.is-draft { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+    .day.is-selected .day-mark.is-workout, .day.is-selected .day-mark.is-rest, .day.is-selected .day-mark.is-skip, .day.is-selected .day-mark.is-sick { background: var(--on-accent); opacity: 0.7; }
+    .day.is-selected .day-mark.is-draft { background: transparent; box-shadow: inset 0 0 0 1.5px var(--on-accent); }
 
     /* ---------- Training: Kopf der Einheit ----------------------------------------- */
-    .session-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 4px 4px 0; }
+    .session-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 4px 2px; }
     .session-titles { min-width: 0; }
     .session-title {
-      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px;
-      font-size: 1.75rem; font-weight: 750; letter-spacing: -0.025em; line-height: 1.12;
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px;
+      font-size: 2.125rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1.08;
     }
     .session-title > span:first-child { overflow-wrap: break-word; overflow-wrap: anywhere; }
-    .session-title .badge { letter-spacing: 0.01em; }
+    .session-title .badge { letter-spacing: 0.02em; }
     .session-title .badge .icon { width: 12px; height: 12px; stroke-width: 3; }
-    .session-figure { flex: none; display: flex; align-items: baseline; gap: 4px; text-align: right; white-space: nowrap; }
-    .session-figure b { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.025em; line-height: 1.12; color: var(--accent); }
-    .session-figure span { color: var(--ink-2); font-size: 1rem; font-weight: 600; }
-    .session-figure small { margin-left: 2px; color: var(--ink-2); font-size: 0.75rem; font-weight: 600; }
+    .session-meta { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+    .session-figure { position: relative; flex: none; display: grid; place-items: center; width: 72px; height: 72px; }
+    .session-figure .ring { position: absolute; top: 0; left: 0; }
+    .session-figure-text { position: relative; display: flex; flex-direction: column; align-items: center; line-height: 1; }
+    .session-figure-text b { font-family: var(--font-num); font-size: 1.375rem; font-weight: 800; letter-spacing: -0.02em; }
+    .session-figure-text span { margin-top: 3px; color: var(--ink-3); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.02em; }
+
+    /* Fortschritts-Ringe */
+    .ring { display: block; flex: none; }
+    .ring-track { stroke: var(--surface-3); }
+    .ring-fill { stroke: var(--accent); transition: stroke-dashoffset 520ms var(--ease-out), stroke var(--t-med) ease; }
+    .ring.is-zero .ring-fill { opacity: 0; }
 
     /* ---------- Training: Übungskarte ---------------------------------------------- */
     .ex-list { display: flex; flex-direction: column; gap: 12px; }
     .ex-card { scroll-margin-top: calc(var(--sat) + 76px); transition: border-color var(--t-med) ease, background-color var(--t-med) ease; }
     .ex-card[data-enter] { animation: card-in var(--t-slow) var(--ease-out) both; }
     @keyframes card-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
-    .ex-card.is-done { border-color: var(--accent-line); }
+    .ex-card.is-done { border-color: var(--accent-line); background: linear-gradient(180deg, rgba(61, 220, 151, 0.07), rgba(61, 220, 151, 0) 110px), var(--surface); }
 
     .ex-head { display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 0; }
-    .ex-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 4px 10px 16px; border-radius: var(--r-md); }
+    .ex-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 12px 4px 10px 16px; border-radius: var(--r-md); }
     .ex-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
     .ex-meta { display: flex; align-items: center; gap: 8px; }
-    .ex-name { font-size: 1.0625rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: break-word; overflow-wrap: anywhere; }
-    .ex-sub { display: none; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ex-name { font-size: 1.1875rem; font-weight: 750; line-height: 1.22; letter-spacing: -0.02em; overflow-wrap: break-word; overflow-wrap: anywhere; }
+    .ex-sub { display: none; color: var(--ink-3); font-size: 0.8125rem; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ex-card.is-collapsed .ex-sub { display: block; }
-    .ex-count {
-      flex: none; display: inline-flex; align-items: center; gap: 3px; min-height: 20px; padding: 0 7px; border-radius: var(--r-full);
-      background: var(--surface-3); color: var(--ink-2); font-size: 0.75rem; font-weight: 700;
-    }
+    .ex-count { flex: none; display: inline-flex; align-items: center; gap: 3px; min-height: 19px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--ink-2); font-size: 0.6875rem; font-weight: 750; }
     .ex-count .icon { width: 11px; height: 11px; stroke-width: 3.2; }
     .ex-count.is-done { background: var(--accent-tint-2); color: var(--accent); }
     .ex-chevron { width: 18px; height: 18px; color: var(--ink-3); transition: transform var(--t-med) var(--ease-out); }
@@ -760,26 +767,18 @@
     .machine { display: flex; flex-direction: column; gap: 6px; }
     .machine-row { display: flex; align-items: stretch; gap: 8px; }
     .machine-select { flex: 1; min-width: 0; }
-    .machine-select .input { min-height: 48px; padding-left: 42px; padding-right: 38px; font-size: 1rem; font-weight: 600; background: var(--surface-2); border-color: transparent; }
+    .machine-select .input { min-height: 46px; padding-left: 42px; padding-right: 38px; font-size: 0.9375rem; font-weight: 650; background: var(--surface-2); border-color: transparent; }
     /* Einheit des Geräts: ein Tipp wechselt kg ↔ Pin */
-    .unit-toggle {
-      flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      min-width: 68px; min-height: 48px; padding: 0 12px; border-radius: 12px;
-      background: var(--surface-2); color: var(--ink); font-size: 0.9375rem; font-weight: 700; line-height: 1;
-      transition: background-color var(--t-fast) ease, transform var(--t-fast) ease;
-    }
+    .unit-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 68px; min-height: 46px; padding: 0 12px; border-radius: 14px; background: var(--surface-2); color: var(--ink); font-size: 0.9375rem; font-weight: 750; line-height: 1; transition: background-color var(--t-fast) ease, transform var(--t-fast) var(--ease-out); }
     .unit-toggle .icon { width: 16px; height: 16px; color: var(--ink-3); }
     button.unit-toggle:active { background: var(--surface-3); transform: scale(0.96); }
     .unit-toggle.is-static { color: var(--ink-2); }
-    .machine-icon { position: absolute; left: 13px; width: 18px; height: 18px; color: var(--ink-2); pointer-events: none; }
-    .machine-note {
-      display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 6px; border-radius: 10px;
-      color: var(--ink-2); font-size: 0.875rem; line-height: 1.35; text-align: left; position: relative;
-    }
+    .machine-icon { position: absolute; left: 14px; width: 17px; height: 17px; color: var(--ink-3); pointer-events: none; }
+    .machine-note { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 6px; border-radius: 10px; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.35; text-align: left; position: relative; }
     .machine-note::after { content: ""; position: absolute; top: -4px; right: 0; bottom: -4px; left: 0; }
     .machine-note:active { background: var(--surface-2); }
     .machine-note .icon { width: 16px; height: 16px; color: var(--warn); }
-    .machine-note span { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; color: var(--ink); }
+    .machine-note span { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; color: var(--ink-2); }
     .machine-note.is-empty span { color: var(--ink-3); }
     .machine-note.is-empty .icon { color: var(--ink-3); }
     .machine-last {
@@ -791,13 +790,10 @@
     /* Satz-Tabelle: Marke · Last · Wdh. · Partials · Haken (der Haken ist das größte Ziel) */
     .set-table { --chip-w: 44px; --set-cols: var(--chip-w) minmax(0, 1.25fr) minmax(0, 1fr) 48px 54px; --set-gap: 8px; }
     @media (max-width: 350px) { .set-table { --chip-w: 38px; --set-cols: var(--chip-w) minmax(0, 1.25fr) minmax(0, 1fr) 44px 50px; --set-gap: 6px; } }
-    .set-head {
-      display: grid; grid-template-columns: var(--set-cols); gap: var(--set-gap); padding: 0 4px 4px;
-      color: var(--ink-2); font-size: 0.75rem; font-weight: 600; text-align: center;
-    }
-    .set-head .icon { width: 14px; height: 14px; margin: 0 auto; stroke-width: 2.5; }
-    .set-rows { display: flex; flex-direction: column; gap: 4px; }
-    .set { padding: 4px; border-radius: 14px; transition: background-color var(--t-med) ease; }
+    .set-head { display: grid; grid-template-columns: var(--set-cols); gap: var(--set-gap); padding: 0 3px 5px; color: var(--ink-3); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; text-align: center; }
+    .set-head .icon { width: 13px; height: 13px; margin: 0 auto; stroke-width: 2.6; }
+    .set-rows { display: flex; flex-direction: column; gap: 3px; }
+    .set { padding: 3px; border-radius: 17px; transition: background-color var(--t-med) ease; }
     .set[data-enter] { animation: set-in var(--t-med) var(--ease-out) both; }
     @keyframes set-in { from { opacity: 0; transform: translate3d(0, -6px, 0); } to { opacity: 1; transform: none; } }
     .set.is-done { background: var(--accent-tint); }
@@ -805,128 +801,110 @@
     @keyframes shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } 100% { transform: none; } }
     .set-row, .drop-row { display: grid; grid-template-columns: var(--set-cols); gap: var(--set-gap); align-items: center; }
 
-    .set-chip {
-      display: grid; place-items: center; height: 48px; border-radius: 12px; background: var(--surface-3); color: var(--ink);
-      font-size: 0.9375rem; font-weight: 700; font-variant-numeric: tabular-nums;
-      transition: transform var(--t-fast) ease, background-color var(--t-fast) ease;
-    }
-    .set-chip:active { transform: scale(0.94); background: var(--surface-4); }
+    .set-chip { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto; border-radius: 50%; background: var(--surface-3); color: var(--ink-2); font-family: var(--font-num); font-size: 0.9375rem; font-weight: 750; font-variant-numeric: tabular-nums; transition: transform var(--t-fast) var(--ease-out), background-color var(--t-fast) ease; }
+    .set-chip:active { transform: scale(0.9); background: var(--surface-4); }
     .set--warmup .set-chip { background: var(--warn-tint); color: var(--warn); }
     .set--dropset .set-chip { background: var(--drop-tint); color: var(--drop); }
 
-    .set-input {
-      width: 100%; height: 48px; padding: 0 4px; border-radius: 12px; border: 1px solid var(--field-line); background: var(--surface-2);
-      color: var(--ink); text-align: center; font-size: 1.125rem; font-weight: 650; line-height: 1;
-      -webkit-appearance: none; appearance: none;
-      transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease, background-color var(--t-med) ease;
-    }
-    .set-input::placeholder { color: var(--ink-ghost); font-weight: 500; }
-    .set-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint-2); background: var(--surface-2); }
+    .set-input { width: 100%; height: 48px; padding: 0 4px; border-radius: 14px; border: 1px solid transparent; background: var(--surface-2); color: var(--ink); text-align: center; font-family: var(--font-num); font-size: 1.25rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; -webkit-appearance: none; appearance: none; transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease, background-color var(--t-med) ease; }
+    .set-input::placeholder { color: var(--ink-ghost); font-weight: 600; }
+    .set-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 0.5px var(--accent); background: var(--surface-2); }
     .set.is-done .set-input:not(:focus) { background: transparent; border-color: transparent; }
 
-    .set-partial {
-      height: 48px; border-radius: 12px; border: 1px solid transparent; background: var(--surface-2); color: var(--ink-3);
-      font-size: 0.9375rem; font-weight: 650; text-align: center;
-      transition: transform var(--t-fast) ease, background-color var(--t-fast) ease, color var(--t-fast) ease;
-    }
+    .set-partial { height: 48px; border-radius: 14px; border: 1px solid transparent; background: var(--surface-2); color: var(--ink-3); font-family: var(--font-num); font-size: 0.9375rem; font-weight: 700; text-align: center; transition: transform var(--t-fast) var(--ease-out), background-color var(--t-fast) ease, color var(--t-fast) ease; }
     .set-partial:active { transform: scale(0.94); }
     .set-partial.is-on { background: var(--surface-4); color: var(--ink); }
-    .set-partial.is-ghost { background: transparent; border: 1px dashed var(--ink-3); color: var(--ink-ghost); }
+    .set-partial.is-ghost { background: transparent; border: 1px dashed var(--field-line); color: var(--ink-ghost); }
     .set.is-done .set-partial.is-zero { background: transparent; }
 
-    .set-check {
-      display: grid; place-items: center; height: 48px; border-radius: 14px; background: var(--surface-3); color: var(--ink-3);
-      transition: background-color var(--t-med) ease, color var(--t-med) ease, transform var(--t-fast) ease;
-    }
-    .set-check .icon { width: 24px; height: 24px; stroke-width: 2.6; }
-    .set-check:active { transform: scale(0.92); }
-    .set.is-done .set-check { background: var(--accent) var(--accent-fill); box-shadow: var(--accent-sheen); color: var(--on-accent); animation: check-pop 300ms var(--ease-pop); }
-    @keyframes check-pop { 0% { transform: scale(0.82); } 100% { transform: scale(1); } }
+    .set-check { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto; border-radius: 50%; background: var(--surface-3); color: var(--ink-3); transition: background-color var(--t-med) ease, color var(--t-med) ease, transform var(--t-fast) var(--ease-out); }
+    .set-check .icon { width: 22px; height: 22px; stroke-width: 2.8; }
+    .set-check:active { transform: scale(0.88); }
+    .set.is-done .set-check { background: var(--accent) var(--accent-fill); box-shadow: var(--accent-sheen), var(--accent-glow); color: var(--on-accent); animation: check-pop 340ms var(--ease-pop); }
+    @keyframes check-pop { 0% { transform: scale(0.72); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
 
     .drops { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
     .drop-label { display: grid; place-items: center; color: var(--drop); }
     .drop-label .icon { width: 18px; height: 18px; }
     .drop-row .set-input { height: 44px; font-size: 1rem; }
     .drop-remove { width: 100%; height: 44px; }
-    .drop-add, .add-set {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 12px;
-      font-size: 0.875rem; font-weight: 650; transition: background-color var(--t-fast) ease;
-    }
+    .drop-add, .add-set { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: var(--r-full); font-size: 0.875rem; font-weight: 700; transition: background-color var(--t-fast) ease, transform var(--t-fast) var(--ease-out); }
     .drop-add { align-self: flex-start; margin-left: calc(var(--chip-w) + var(--set-gap)); padding: 0 12px; color: var(--drop); }
     .drop-add:active { background: var(--drop-tint); }
-    .add-set { width: calc(100% - 24px); color: var(--ink-2); background: transparent; border: 1px dashed var(--line-2); }
-    .add-set:active { background: var(--surface-2); }
+    .add-set { width: calc(100% - 24px); color: var(--ink-2); background: var(--surface-2); border: 0; }
+    .add-set:active { background: var(--surface-3); transform: scale(0.98); }
     .drop-add .icon, .add-set .icon { width: 16px; height: 16px; }
 
     /* Pausentag */
-    .rest-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 36px 24px; }
-    .rest-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 22px; background: var(--surface-2); color: var(--ink-2); margin-bottom: 4px; }
+    .rest-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 40px 24px; }
+    .rest-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); margin-bottom: 6px; }
     .rest-icon .icon { width: 30px; height: 30px; }
     .rest-card.is-done { border-color: var(--accent-line); }
     .rest-card.is-done .rest-icon { background: var(--accent-tint-2); color: var(--accent); }
-    .rest-title { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.015em; }
-    .rest-text { max-width: 34ch; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.5; margin-bottom: 8px; }
+    .rest-title { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.025em; }
+    .rest-text { max-width: 32ch; color: var(--ink-3); font-size: 0.9375rem; line-height: 1.5; margin-bottom: 8px; }
 
     .workout-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
     .workout-more { align-self: center; }
 
     /* ---------- Statistik: Wochenvolumen ------------------------------------------- */
-    .week-total { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; }
-    .week-total b { color: var(--accent); font-size: 2rem; font-weight: 750; letter-spacing: -0.03em; line-height: 1; }
-    .week-total span { color: var(--ink-2); font-size: 0.9375rem; }
-    .meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .week-hero { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+    .week-ring { position: relative; flex: none; display: grid; place-items: center; width: 80px; height: 80px; }
+    .week-ring .ring { position: absolute; top: 0; left: 0; }
+    .week-ring-text { position: relative; font-family: var(--font-num); font-size: 1.125rem; font-weight: 800; letter-spacing: -0.02em; }
+    .week-ring-text small { margin-left: 1px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 700; }
+    .week-total { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .week-total b { font-family: var(--font-num); font-size: 2.75rem; font-weight: 800; letter-spacing: -0.045em; line-height: 0.95; }
+    .week-total span { color: var(--ink-3); font-size: 0.875rem; font-weight: 550; }
+    /* Muskelgruppen: Name, Stand und ein schlanker Balken – ohne eigene Kästen */
+    .meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 22px; }
     @media (max-width: 350px) { .meters { grid-template-columns: minmax(0, 1fr); } }
     .meter {
-      display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); text-align: left;
-      transition: background-color var(--t-fast) ease, transform var(--t-fast) ease;
+      position: relative; display: flex; flex-direction: column; gap: 7px; text-align: left;
+      transition: opacity var(--t-fast) ease, transform var(--t-fast) var(--ease-out);
     }
-    .meter:active { background: var(--surface-3); transform: scale(0.985); }
+    .meter::after { content: ""; position: absolute; top: -9px; right: -8px; bottom: -9px; left: -8px; border-radius: 12px; }
+    .meter:active { opacity: 0.55; transform: scale(0.98); }
     .meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-    .meter-name { font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .meter-val { flex: none; display: inline-flex; align-items: center; font-size: 0.9375rem; font-weight: 700; }
-    .meter-val i { font-style: normal; color: var(--ink-2); font-weight: 600; }
-    .meter-val .icon { width: 14px; height: 14px; margin-right: 4px; color: var(--accent); stroke-width: 3; }
-    .meter-track { display: block; height: 6px; border-radius: 3px; background: var(--accent-tint-2); overflow: hidden; }
-    .meter-track i { display: block; height: 100%; border-radius: 3px; background: var(--accent-bar); transform-origin: 0 50%; transition: transform var(--t-slow) var(--ease-out); }
-    .meter.is-empty .meter-track { background: var(--surface-4); }
+    .meter-name { color: var(--ink-2); font-size: 0.875rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meter-val { flex: none; display: inline-flex; align-items: center; font-family: var(--font-num); font-size: 0.9375rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+    .meter-val i { font-style: normal; color: var(--ink-3); font-weight: 650; }
+    .meter-val .icon { width: 13px; height: 13px; margin-right: 4px; color: var(--accent); stroke-width: 3.2; }
+    .meter-track { display: block; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .meter-track i { display: block; height: 100%; border-radius: 999px; background: var(--accent-bar); transform-origin: 0 50%; transition: transform 520ms var(--ease-out); }
+    .meter.is-empty .meter-name { color: var(--ink-3); }
 
     /* ---------- Statistik: Kalender ------------------------------------------------- */
-    .cal-head { align-items: center; padding: 8px 8px 0; }
+    .cal-head { align-items: center; padding: 10px 8px 0; }
     .cal-title { flex: 1; text-align: center; }
-    .cal-wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 16px; color: var(--ink-2); font-size: 0.75rem; font-weight: 600; text-align: center; }
+    .cal-wd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 18px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em; text-align: center; }
     .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
-    .cal-day {
-      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-      aspect-ratio: 1 / 1.08; min-height: 44px; border-radius: 12px; color: var(--ink);
-      font-size: 0.9375rem; font-weight: 600;
-      transition: transform var(--t-fast) ease, background-color var(--t-fast) ease;
-    }
-    .cal-day:active { transform: scale(0.94); }
+    .cal-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; aspect-ratio: 1 / 1.08; min-height: 44px; border-radius: 14px; color: var(--ink); font-family: var(--font-num); font-size: 0.9375rem; font-weight: 650; font-variant-numeric: tabular-nums; transition: transform var(--t-fast) var(--ease-out), background-color var(--t-fast) ease; }
+    .cal-day:active { transform: scale(0.9); }
     .cal-mark { display: grid; place-items: center; height: 12px; }
     .cal-mark .icon { width: 12px; height: 12px; stroke-width: 2.4; }
     .cal-mark i { display: block; width: 5px; height: 5px; border-radius: 50%; }
     /* Kürzel des Trainingstags unter der Zahl („Push“, „Beine“ …) – zu lange Kürzel werden am Zellenrand abgeschnitten */
-    .cal-label {
-      display: block; min-width: 0; max-width: 100%; padding: 0 1px; overflow: hidden; white-space: nowrap;
-      font-size: 0.625rem; font-weight: 700; line-height: 12px; letter-spacing: -0.01em; text-align: center;
-    }
-    .cal-day.is-workout { background: var(--accent-tint-2); color: var(--accent); font-weight: 750; }
+    .cal-label { display: block; min-width: 0; max-width: 100%; padding: 0 1px; overflow: hidden; white-space: nowrap; font-family: var(--font); font-size: 0.5625rem; font-weight: 750; line-height: 12px; letter-spacing: 0; text-align: center; }
+    .cal-day.is-workout { background: var(--accent-tint-2); color: var(--accent); font-weight: 800; }
     .cal-day.is-rest { background: var(--surface-2); color: var(--ink-2); }
     .cal-day.is-missed { color: var(--ink-2); }
     .cal-day.is-missed .cal-mark i { background: var(--danger); }
     .cal-day.is-future, .cal-day.is-none { color: var(--ink-3); }
-    .cal-day.is-today { box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
+    .cal-day.is-today { box-shadow: inset 0 0 0 1.5px var(--ink-2); color: var(--ink); }
     .cal-day.is-today.is-workout { color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
-    .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 14px; color: var(--ink-2); font-size: 0.8125rem; }
+    .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 0.75rem; font-weight: 550; }
     .cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
-    .lg { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 5px; }
+    .lg { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 5px; }
     .lg--workout { background: var(--accent-tint-2); box-shadow: inset 0 0 0 1.5px var(--accent-line); }
     .lg--rest { background: var(--surface-3); color: var(--ink-2); }
     .lg--rest .icon { width: 10px; height: 10px; stroke-width: 2.6; }
     .lg--missed::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
+    .cal-kpis { padding-bottom: 2px; }
+    .cal-info, .chart-info { margin-top: 10px; }
 
     .day-sheet-logs { display: grid; gap: 8px; margin-bottom: 20px; }
-    .day-log { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); }
+    .day-log { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); }
     .day-log-main { flex: 1; min-width: 0; }
     .day-log-main b { display: block; font-size: 0.9375rem; font-weight: 650; }
     .day-log-main span { color: var(--ink-2); font-size: 0.8125rem; }
@@ -948,16 +926,12 @@
     .chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
     .chart-grid { stroke: var(--viz-grid); stroke-width: 1; shape-rendering: crispEdges; }
     .chart-axis { stroke: var(--viz-axis); stroke-width: 1; shape-rendering: crispEdges; }
-    .chart-tick { fill: var(--viz-muted); font-size: 11px; font-variant-numeric: tabular-nums; font-family: var(--font); }
-    .chart-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .chart-tick { fill: var(--viz-muted); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; font-family: var(--font); }
+    .chart-line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
     .chart-dot { stroke: var(--surface); stroke-width: 2; }
     .chart-cross { stroke: var(--viz-axis); stroke-width: 1; }
-    .chart-endlabel { fill: var(--ink); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; font-family: var(--font); }
-    .chart-tip {
-      position: absolute; top: 0; left: 0; z-index: 2; min-width: 132px; max-width: 220px; padding: 8px 10px; border-radius: 12px;
-      background: var(--raised); border: 1px solid var(--line-2); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
-      font-size: 0.8125rem; line-height: 1.35; pointer-events: none; opacity: 0; transition: opacity var(--t-fast) ease;
-    }
+    .chart-endlabel { fill: var(--ink); font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; font-family: var(--font-num); }
+    .chart-tip { position: absolute; top: 0; left: 0; z-index: 2; min-width: 132px; max-width: 220px; padding: 9px 12px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line-2); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55); font-size: 0.8125rem; line-height: 1.35; pointer-events: none; opacity: 0; transition: opacity var(--t-fast) ease; }
     .chart-tip.is-on { opacity: 1; }
     .chart-tip-date { color: var(--ink-2); font-weight: 600; margin-bottom: 4px; }
     .chart-tip-row { display: flex; align-items: center; gap: 8px; }
@@ -979,17 +953,14 @@
 
     .hist-rows { display: grid; }
     .hist-rows-more { margin-top: 12px; }
-    .hist-row { padding: 12px 0; }
+    .hist-row { padding: 13px 0; }
     .hist-row + .hist-row { border-top: 1px solid var(--line); }
     .hist-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-    .hist-row-date { font-size: 0.9375rem; font-weight: 650; }
-    .hist-row-meta { color: var(--ink-2); font-size: 0.8125rem; font-variant-numeric: tabular-nums; text-align: right; }
+    .hist-row-date { font-size: 0.9375rem; font-weight: 700; letter-spacing: -0.005em; }
+    .hist-row-meta { color: var(--ink-3); font-size: 0.8125rem; font-variant-numeric: tabular-nums; text-align: right; }
 
     .pills { display: flex; flex-wrap: wrap; gap: 6px; }
-    .pill {
-      display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 9px;
-      background: var(--surface-2); color: var(--ink); font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
-    }
+    .pill { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 9px; background: var(--surface-2); color: var(--ink); font-family: var(--font-num); font-size: 0.8125rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .card .pill { background: var(--surface-3); }
     .pill i { font-style: normal; font-weight: 700; font-size: 0.75rem; color: var(--ink-2); }
     .pill--warmup i { color: var(--warn); }
@@ -997,26 +968,22 @@
     .pill small { color: var(--ink-2); font-size: inherit; font-weight: 500; }
 
     /* ---------- Verlauf --------------------------------------------------------------- */
-    .month-head {
-      position: sticky; top: calc(var(--sat) + 56px); z-index: 5; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-      margin: 0 calc(-1 * var(--gutter)); padding: 10px calc(var(--gutter) + 4px) 8px; background: rgba(0, 0, 0, 0.92);
-      font-size: 0.9375rem; font-weight: 700;
-    }
-    .month-head span:last-child { color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; }
+    .month-head { position: sticky; top: calc(var(--sat) + 56px); z-index: 5; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 calc(-1 * var(--gutter)); padding: 12px calc(var(--gutter) + 6px) 8px; background: rgba(0, 0, 0, 0.92); font-size: 1rem; font-weight: 750; letter-spacing: -0.015em; }
+    .month-head span:last-child { color: var(--ink-3); font-size: 0.75rem; font-weight: 600; letter-spacing: 0; }
     .hist-month { display: flex; flex-direction: column; }
     .log + .log { border-top: 1px solid var(--line); }
-    .log-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px 10px 12px; text-align: left; transition: background-color var(--t-fast) ease; }
+    .log-head { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 66px; padding: 11px 14px 11px 12px; text-align: left; transition: background-color var(--t-fast) ease; }
     .log-head:active { background: var(--surface-2); }
-    .log-date { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); }
-    .log-date b { font-size: 1.0625rem; font-weight: 750; line-height: 1.1; }
-    .log-date i { font-style: normal; color: var(--ink-2); font-size: 0.75rem; font-weight: 600; line-height: 1.2; }
+    .log-date { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 46px; border-radius: 14px; background: var(--surface-2); }
+    .log-date b { font-family: var(--font-num); font-size: 1.0625rem; font-weight: 800; line-height: 1.1; }
+    .log-date i { font-style: normal; color: var(--ink-3); font-size: 0.6875rem; font-weight: 700; line-height: 1.2; }
     .log.is-workout .log-date { background: var(--accent-tint); }
     .log.is-workout .log-date b { color: var(--accent); }
     .log-main { flex: 1; min-width: 0; }
-    .log-title { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 650; line-height: 1.3; }
+    .log-title { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 700; line-height: 1.3; letter-spacing: -0.005em; }
     .log-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .log-title .icon { width: 15px; height: 15px; color: var(--ink-2); flex: none; }
-    .log-sub { display: block; margin-top: 2px; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.35; }
+    .log-sub { display: block; margin-top: 2px; color: var(--ink-3); font-size: 0.8125rem; line-height: 1.4; }
     .log-chevron { flex: none; width: 18px; height: 18px; color: var(--ink-3); transition: transform var(--t-med) var(--ease-out); }
     .log.is-open .log-chevron { transform: rotate(180deg); }
     .log-body-wrap { grid-template-rows: 0fr; }
@@ -1101,7 +1068,12 @@
     /* ==========================================================================
        Ernährung
        ========================================================================== */
-    .chip.is-selected { background: var(--accent-tint); border-color: var(--accent-line); color: var(--accent); }
+    .chip.is-selected { background: var(--ink); color: #0b0d10; border-color: transparent; font-weight: 750; }
+    .chip.is-selected .icon { color: #0b0d10; }
+    .nmetric .chip[data-v]::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .nmetric .chip[data-v="carbs"]::before { background: var(--c-carbs); }
+    .nmetric .chip[data-v="fat"]::before { background: var(--c-fat); }
+    .nmetric .chip[data-v="fiber"]::before { background: var(--c-fiber); }
     .chip b { font-weight: 750; }
     .chip small { color: var(--ink-2); font-size: 0.75rem; font-weight: 600; }
     .chip.is-selected small { color: inherit; opacity: 0.8; }
@@ -1114,61 +1086,66 @@
     /* Tagesleiste */
     .nutri-daybar .weekbar-label b { font-size: 1.125rem; }
 
-    /* Tagesstand: zwei große, antippbare Füllstände + drei kompakte Werte */
-    .nsum { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    /* Tagesstand: zwei gleich hohe Ring-Kacheln (antippbar für Details) + drei schlanke Makro-Balken */
+    .nsum { padding: 12px; display: flex; flex-direction: column; gap: 14px; }
     .nmeters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
     .nmeter {
-      display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px; border-radius: var(--r-md);
+      display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 12px 12px 14px; border-radius: 18px;
       background: var(--surface-2); text-align: left;
-      transition: background-color var(--t-fast) ease, transform var(--t-fast) ease;
+      transition: background-color var(--t-fast) ease, transform var(--t-fast) var(--ease-out);
     }
-    .nmeter:active { transform: scale(0.985); background: var(--surface-3); }
-    .nmeter-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .nmeter:active { transform: scale(0.975); background: var(--surface-3); }
+    .nmeter-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .nmeter-head { display: flex; flex-direction: column; min-width: 0; }
     .nmeter-name { color: var(--ink-2); font-size: 0.8125rem; font-weight: 650; }
-    .nmeter-pct { color: var(--accent); font-size: 0.75rem; font-weight: 750; }
-    .nmeter-val { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 2px; line-height: 1.1; }
-    .nmeter-val b { font-size: 1.625rem; font-weight: 800; letter-spacing: -0.02em; }
-    .nmeter-val i { font-style: normal; color: var(--ink-2); font-size: 0.9375rem; font-weight: 650; }
-    .nmeter-val small { color: var(--ink-3); font-size: 0.75rem; font-weight: 650; margin-left: 2px; }
-    .nmeter-track { display: block; height: 8px; border-radius: 4px; background: var(--accent-tint); overflow: hidden; }
-    .nmeter-track i { display: block; height: 100%; border-radius: 4px; background: var(--accent-bar); transform-origin: 0 50%; transition: transform var(--t-slow) var(--ease-out); }
-    .nmeter.no-goal .nmeter-track { background: var(--surface-3); }
-    .nmeter.no-goal .nmeter-track i { background: var(--surface-4); }
+    .nmeter-val { margin-top: 2px; line-height: 1.05; white-space: nowrap; }
+    .nmeter-val b { font-family: var(--font-num); font-size: clamp(1.375rem, 6.6vw, 1.75rem); font-weight: 800; letter-spacing: -0.03em; }
+    .nmeter-goal { margin-top: 3px; color: var(--ink-3); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+    .nmeter-ring { position: relative; flex: none; display: grid; place-items: center; width: 54px; height: 54px; }
+    .nmeter-ring .ring { position: absolute; top: 0; left: 0; }
+    .nmeter-pct { position: relative; font-family: var(--font-num); font-size: 0.8125rem; font-weight: 800; letter-spacing: -0.02em; }
+    .nmeter-pct small { margin-left: 0.5px; color: var(--ink-3); font-size: 0.5625rem; font-weight: 700; }
+    .nmeter .ring-track { stroke: var(--surface-4); }
+    .nmeter.is-over .ring-fill { stroke: var(--warn); }
     .nmeter.is-over .nmeter-pct { color: var(--warn); }
-    .nmeter.is-over .nmeter-track i { background: linear-gradient(90deg, #34d399, #f6b93b); }
     .nmeter.is-over-good .nmeter-pct { color: var(--accent); }
-    .nmeter .nmeter-val { flex-wrap: nowrap; white-space: nowrap; }
-    .nmeter .nmeter-val b { font-size: clamp(1.25rem, 6.2vw, 1.625rem); }
-    .nmeter .nmeter-val i { font-size: 0.875rem; }
-    .nmeter .nmeter-track { margin-top: auto; }
-    .nmeter .nmeter-perkg { font-size: 0.8125rem; }
-    .nmeter-rest.is-over { color: var(--warn); }
+    .nmeter.no-goal .nmeter-pct { color: var(--ink-3); }
+    .nmeter-foot { margin-top: auto; color: var(--ink-2); font-size: 0.8125rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nmeter-foot.is-over { color: var(--warn); }
+    .nmeter-foot.is-good { color: var(--accent); }
     .nmeter.is-open { background: var(--surface-3); }
-    .nmeter-detail { display: grid; grid-template-columns: 1fr; gap: 3px; padding-top: 6px; border-top: 1px solid var(--line-2); font-size: 0.8125rem; }
+    .nmeter-detail { display: grid; grid-template-columns: 1fr; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line-2); font-size: 0.8125rem; }
     .nmeter-detail[hidden] { display: none; }
     .nmeter-detail > span { display: flex; justify-content: space-between; gap: 8px; }
     .nmeter-detail em { font-style: normal; color: var(--ink-2); }
     .nmeter-detail b { font-weight: 700; }
-    .nmeter-detail .nmeter-gap { padding-top: 3px; margin-top: 2px; border-top: 1px dashed var(--line-2); }
+    .nmeter-detail .nmeter-gap { padding-top: 4px; margin-top: 2px; border-top: 1px dashed var(--line-2); }
     .nmeter-detail .nmeter-gap b { color: var(--accent); }
     .nmeter-detail .nmeter-gap.is-over b { color: var(--warn); }
     .nmeter-detail .nmeter-gap.is-exact b { color: var(--ink); }
     .nmeter-detail .nmeter-nogoal { display: block; color: var(--ink-2); line-height: 1.35; }
-
-    .nminis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    .nmini { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); }
-    .nmini-label { color: var(--ink-2); font-size: 0.6875rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .nmini-val { font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .nmini-val b { font-weight: 750; }
-    .nmini-val i { font-style: normal; color: var(--ink-2); }
-    .nmini-val small { color: var(--ink-3); }
-    .nmini-track { display: block; height: 4px; border-radius: 2px; background: var(--accent-tint); overflow: hidden; }
-    .nmini-track[hidden] { display: none; }
-    .nmini-track i { display: block; height: 100%; background: var(--accent); opacity: 0.8; transform-origin: 0 50%; transition: transform var(--t-slow) var(--ease-out); }
-    .nsum-hint {
-      display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: var(--r-sm);
-      background: var(--accent-tint); color: var(--accent); font-size: 0.875rem; font-weight: 650; text-align: left;
+    @media (max-width: 360px) {
+      .nmeter { padding: 10px 10px 10px 12px; }
+      .nmeter-ring { width: 46px; height: 46px; }
+      .nmeter-ring .ring { width: 46px; height: 46px; }
+      .nmeter-pct { font-size: 0.75rem; }
     }
+
+    .nminis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 0 4px 2px; }
+    .nmini { display: flex; flex-direction: column; gap: 5px; min-width: 0; --c: var(--accent); }
+    .nmini[data-k="carbs"], .navg-row[data-k="carbs"], .nchart[data-k="carbs"] { --c: var(--c-carbs); }
+    .nmini[data-k="fat"], .navg-row[data-k="fat"], .nchart[data-k="fat"] { --c: var(--c-fat); }
+    .nmini[data-k="fiber"], .navg-row[data-k="fiber"], .nchart[data-k="fiber"] { --c: var(--c-fiber); }
+    .nmini-label { display: flex; align-items: center; gap: 5px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nmini-label::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+    .nmini-val { font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nmini-val b { font-family: var(--font-num); font-weight: 750; }
+    .nmini-val i { font-style: normal; color: var(--ink-3); }
+    .nmini-val small { color: var(--ink-3); }
+    .nmini-track { display: block; height: 4px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .nmini-track[hidden] { display: none; }
+    .nmini-track i { display: block; height: 100%; border-radius: 999px; background: var(--c); transform-origin: 0 50%; transition: transform 520ms var(--ease-out); }
+    .nsum-hint { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: var(--r-full); background: var(--accent-tint); color: var(--accent); font-size: 0.875rem; font-weight: 700; text-align: left; }
     .nsum-hint span { flex: 1; }
     .nsum-hint .icon { width: 18px; height: 18px; }
 
@@ -1177,8 +1154,8 @@
 
     /* Tagesliste */
     .nlist { overflow: hidden; }
-    .nrow { display: flex; align-items: stretch; min-height: 60px; }
-    .nrow + .nrow { border-top: 1px solid var(--line); }
+    .nrow { display: flex; align-items: stretch; min-height: 62px; }
+    .nrow + .nrow { box-shadow: inset 0 1px 0 var(--line); }
     .ntime { position: relative; flex: none; display: flex; align-items: center; padding-left: 10px; }
     /* Sichtbar ist immer HH:MM; darüber liegt unsichtbar das native Zeitfeld (öffnet beim Antippen den Picker) */
     .ntime-text {
@@ -1194,13 +1171,13 @@
     .nrow-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 10px; text-align: left; }
     .nrow-main:active { background: var(--surface-2); }
     .nrow-text { flex: 1; min-width: 0; }
-    .nrow-title { display: block; font-size: 0.9375rem; font-weight: 650; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nrow-title { display: block; font-size: 0.9375rem; font-weight: 700; line-height: 1.3; letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nrow-title .badge { vertical-align: 1px; }
-    .nrow-sub { display: block; margin-top: 1px; color: var(--ink-2); font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nrow-sub { display: block; margin-top: 1px; color: var(--ink-3); font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nrow-end { flex: none; display: grid; grid-template-columns: auto auto; align-items: baseline; justify-items: end; column-gap: 3px; text-align: right; }
-    .nrow-end b { font-size: 1rem; font-weight: 750; }
+    .nrow-end b { font-family: var(--font-num); font-size: 1.0625rem; font-weight: 800; }
     .nrow-end small { color: var(--ink-3); font-size: 0.6875rem; font-weight: 650; }
-    .nrow-end i { grid-column: 1 / -1; font-style: normal; color: var(--ink-2); font-size: 0.75rem; }
+    .nrow-end i { grid-column: 1 / -1; font-style: normal; color: var(--ink-3); font-size: 0.75rem; }
 
     /* Auswahl / Suche */
     .layer--tall .panel { min-height: min(86vh, calc(var(--vvh, 100vh) - 40px)); }
@@ -1231,13 +1208,13 @@
     .namount { gap: 14px; }
     .namount-chips { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); }
     .namount-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; }
-    .namount-grams .input { font-size: 1.375rem; font-weight: 750; min-height: 56px; }
-    .namount-time .input { min-height: 56px; text-align: center; }
+    .namount-grams .input { font-family: var(--font-num); font-size: 1.5rem; font-weight: 800; min-height: 58px; }
+    .namount-time .input { min-height: 58px; text-align: center; }
     .namount-hint { margin-top: -6px; }
-    .namount-preview { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); font-size: 0.8125rem; }
+    .namount-preview { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 2px; color: var(--ink-2); font-size: 0.8125rem; }
     .namount-preview b { color: var(--ink); font-weight: 700; }
     .namount-preview .is-main { flex: 1 1 100%; font-size: 0.9375rem; }
-    .namount-preview .is-main b { font-size: 1.25rem; font-weight: 800; }
+    .namount-preview .is-main b { font-family: var(--font-num); font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
 
     /* Vortag */
     .ncopy { display: flex; flex-direction: column; gap: 12px; }
@@ -1300,12 +1277,31 @@
     /* Übersicht */
     .nrange-custom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
     .nsec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin-bottom: 12px; }
-    .navg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .navg { display: flex; flex-direction: column; gap: 14px; }
+    .navg-row { display: flex; flex-direction: column; gap: 6px; --c: var(--accent); }
+    .navg-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .navg-name { display: flex; align-items: center; gap: 7px; color: var(--ink-2); font-size: 0.875rem; font-weight: 650; }
+    .navg-name::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+    .navg-val { white-space: nowrap; font-size: 0.875rem; }
+    .navg-val b { font-family: var(--font-num); font-size: 1.0625rem; font-weight: 800; }
+    .navg-val i { font-style: normal; color: var(--ink-3); font-weight: 600; }
+    .navg-val small { color: var(--ink-3); font-size: 0.75rem; font-weight: 650; }
+    .navg-bar { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 10px; }
+    .navg-track { display: block; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .navg-track i { display: block; height: 100%; border-radius: 999px; background: var(--c); transform-origin: 0 50%; transition: transform 520ms var(--ease-out); }
+    .navg-pct { color: var(--ink-3); font-size: 0.75rem; font-weight: 700; text-align: right; }
+    .navg-note { margin: -2px 0 0; color: var(--ink-3); font-size: 0.75rem; }
+    .navg-row--main { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+    .navg-row--main .navg-top { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .navg-row--main .navg-name::before { display: none; }
+    .navg-row--main .navg-val { font-size: 1rem; }
+    .navg-row--main .navg-val b { font-size: 2.25rem; letter-spacing: -0.04em; line-height: 1.05; }
+    .navg-row--main .navg-track { height: 8px; }
     .navg .tile--wide { grid-column: 1 / -1; }
     .navg .tile--wide .tile-value { font-size: 1.75rem; }
     .nmetric { margin: -2px calc(-1 * 16px) 8px; padding: 0 16px; }
     .nchart svg { display: block; width: 100%; height: auto; overflow: visible; }
-    .nbar { fill: var(--accent); opacity: 0.85; transition: opacity var(--t-fast) ease; }
+    .nbar { fill: var(--c, var(--accent)); opacity: 0.9; transition: opacity var(--t-fast) ease; }
     .nbar.is-over { fill: var(--warn); }
     .nbar.is-sel { opacity: 1; stroke: var(--ink); stroke-width: 1.5; }
     .nbar-hit { fill: transparent; cursor: pointer; }
@@ -1333,7 +1329,6 @@
     .ngoal-name { font-weight: 650; }
 
     @media (max-width: 360px) {
-      .nmeter-val b { font-size: 1.375rem; }
       .ngoal-row { grid-template-columns: minmax(0, 1fr) 128px; }
       .nnet-result-vals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
@@ -1379,7 +1374,8 @@
     .bk-showtext { display: block; margin: 14px auto 0; }
     /* Statistik › Körper */
     .bbody { display: flex; flex-direction: column; gap: 4px; }
-    .bkpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bkpi { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 4px; }
+    .bkpi .tile-value { font-size: 1.875rem; font-weight: 800; letter-spacing: -0.03em; }
     .bkpi .tile--wide { grid-column: 1 / -1; }
     .bkpi .tile-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .btdee.is-ok { background: var(--accent-tint); }
@@ -1390,18 +1386,18 @@
     .bprofile .input { min-height: 42px; font-size: 0.875rem; }
     .bprofile-h > .input { text-align: left; padding-right: 40px; }
     .bdelta { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-style: normal; font-size: 0.6875rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .bdelta.is-up { color: #f6b93b; background: rgba(246, 185, 59, 0.12); }
+    .bdelta.is-up { color: var(--warn); background: var(--warn-tint); }
     .bdelta.is-down, .bdelta.is-good { color: var(--accent); background: var(--accent-tint); }
     .bdelta.is-muted { color: var(--ink-3); background: var(--surface-2); }
     .bm-table { display: flex; flex-direction: column; margin: 0 2px; }
     .bm-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; min-height: 38px; border-bottom: 1px solid var(--line); font-size: 0.875rem; }
     .bm-row:last-child { border-bottom: 0; }
     .bm-row--single { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr); }
-    .bm-head { min-height: 24px; color: var(--ink-2); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 0; }
+    .bm-head { min-height: 24px; color: var(--ink-3); font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; border-bottom: 0; }
     .bm-name { font-weight: 650; line-height: 1.2; padding: 4px 0; overflow-wrap: anywhere; }
     .bm-name small { display: block; font-size: 0.75rem; font-weight: 600; color: var(--ink-3); }
     .bm-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
-    .bm-cell b { font-weight: 700; }
+    .bm-cell b { font-family: var(--font-num); font-weight: 750; }
     .bm-cell.is-empty { color: var(--ink-3); }
     .nlog .log-body .bm-table { margin: 0 14px; }
     .nlog .log-title { gap: 8px; align-items: center; }
@@ -1414,7 +1410,7 @@
     .bm-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .bm-f > span:first-child { display: flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; min-height: 18px; }
     .bm-f .bc-d { font-style: normal; }
-    .bm-colhead { color: var(--ink-2); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+    .bm-colhead { color: var(--ink-3); font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; }
     .bm-pname { font-weight: 650; font-size: 0.8125rem; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
     .bm-in > .input { padding-right: 40px; min-height: 46px; }
     .bm-in > span { right: 10px; font-size: 0.75rem; }
@@ -1424,7 +1420,7 @@
     .bfig .nsec-head { align-items: center; }
     .bfig-head-actions { display: flex; align-items: center; gap: 4px; }
     .bfig-head-actions .btn--sm .icon { width: 16px; height: 16px; }
-    .info-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; min-height: 36px; border-radius: 10px; color: var(--ink-3); }
+    .info-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; min-height: 36px; border-radius: var(--r-full); color: var(--ink-3); }
     .info-btn .icon { width: 18px; height: 18px; }
     .info-btn.is-open { color: var(--accent); }
     .info-btn:active { background: var(--surface-3); }
@@ -1435,10 +1431,11 @@
     .bh-chevron { width: 20px; height: 20px; color: var(--ink-3); transition: transform .2s ease; flex: none; }
     .bh-toggle[aria-expanded="true"] .bh-chevron { transform: rotate(180deg); }
     .bfig .btn--sm .icon { width: 16px; height: 16px; }
-    .bfig-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
-    .bfig-stats > div { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); min-width: 0; }
-    .bfig-stats span { font-size: 0.6875rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
-    .bfig-stats b { font-size: 1.0625rem; font-weight: 750; white-space: nowrap; }
+    .bfig-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 8px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .bfig-stats > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .bfig-stats > div + div { padding-left: 14px; border-left: 1px solid var(--line); }
+    .bfig-stats span { font-size: 0.6875rem; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; }
+    .bfig-stats b { font-family: var(--font-num); font-size: 1.1875rem; font-weight: 800; white-space: nowrap; }
     .bfig-stats .bfig-sub { font-style: normal; font-size: 0.75rem; font-weight: 600; color: var(--ink-3); line-height: 1.25; margin-top: 2px; overflow-wrap: anywhere; }
     .bfig-stats .bdelta { align-self: flex-start; max-width: 100%; font-style: normal; font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bfig-wrap { margin: 6px -6px 0; }
@@ -1476,7 +1473,20 @@
     .bfig-d.is-muted { fill: var(--ink-3); }
     .bfig-note { font-size: 0.75rem; margin-top: 2px; }
     .bfig .nw-tdee { display: block; margin-top: 6px; font-size: 0.8125rem; }
-    .bteaser { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; }
+    .bteaser { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 16px; text-align: left; transition: transform var(--t-fast) var(--ease-out), background-color var(--t-fast) ease; }
+    .bteaser:active { transform: scale(0.985); background: var(--surface-2); }
+    .bteaser-head { display: flex; align-items: center; justify-content: space-between; color: var(--ink-3); }
+    .bteaser-head .icon { width: 18px; height: 18px; }
+    .bteaser-main { display: flex; align-items: baseline; gap: 10px; }
+    .bteaser-main b { font-family: var(--font-num); font-size: 2rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
+    .bteaser-main i { font-style: normal; color: var(--ink-2); font-size: 0.875rem; font-weight: 650; }
+    .bteaser-empty { color: var(--ink-2); font-size: 0.9375rem; }
+    .bteaser-split { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .bteaser-split > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .bteaser-split > span + span { padding-left: 14px; border-left: 1px solid var(--line); }
+    .bteaser-split small { color: var(--ink-3); font-size: 0.6875rem; font-weight: 700; }
+    .bteaser-split b { font-family: var(--font-num); font-size: 1.0625rem; font-weight: 750; }
+    .bteaser .nw-tdee { display: block; margin: 2px 0 0; padding: 0; background: none; color: var(--ink-3); font-size: 0.75rem; }
     .bteaser .row-title b { font-weight: 750; }
     .bteaser > .icon { color: var(--ink-3); width: 18px; height: 18px; }
     .nweight .nsec-head { margin-bottom: 6px; }
@@ -1504,13 +1514,12 @@
     .nw-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 44px; padding: 0 10px; border-radius: var(--r-sm); text-align: left; font-size: 0.875rem; }
     .nw-row:active { background: var(--surface-2); }
     .nw-row-note { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
-    .nmeter-perkg { color: var(--ink-2); font-size: 0.75rem; font-weight: 650; margin-top: -3px; }
     .nsum-train { display: flex; align-items: center; gap: 8px; padding: 0 4px; color: var(--accent); font-size: 0.8125rem; font-weight: 650; }
     .nsum-train .icon { width: 16px; height: 16px; }
-    .nbalance { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); }
+    .nbalance { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
     .nbalance-label { display: flex; flex-direction: column; font-weight: 650; font-size: 0.875rem; }
     .nbalance-label small { color: var(--ink-2); font-weight: 500; font-size: 0.75rem; }
-    .nbalance b { font-size: 1.25rem; font-weight: 800; }
+    .nbalance b { font-family: var(--font-num); font-size: 1.375rem; font-weight: 800; letter-spacing: -0.02em; }
     .nbalance.is-minus b { color: var(--accent); }
     .nbalance.is-plus b { color: var(--warn); }
     .nscan-torch {
@@ -5347,6 +5356,17 @@
         </div>`;
     }
 
+    /** Fortschritts-Ring als SVG (Anteil 0–1). Die Füllung animiert über stroke-dashoffset. */
+    function ringSvg(frac, size = 56, stroke = 6, extra = '') {
+      const r = (size - stroke) / 2;
+      const c = 2 * Math.PI * r;
+      const f = clamp(Number(frac) || 0, 0, 1);
+      const m = size / 2;
+      return `<svg class="ring${extra ? ' ' + extra : ''}${f <= 0 ? ' is-zero' : ''}${f >= 1 ? ' is-full' : ''}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">`
+        + `<circle class="ring-track" cx="${m}" cy="${m}" r="${r}" fill="none" stroke-width="${stroke}"/>`
+        + `<circle class="ring-fill" cx="${m}" cy="${m}" r="${r}" fill="none" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - f)).toFixed(2)}" transform="rotate(-90 ${m} ${m})"/></svg>`;
+    }
+
     /** ⓘ-Erklärung: dezenter Knopf, Text erst auf Wunsch (Zustand je id, bleibt bis zum Neustart). */
     function infoNote(id, text, label = 'Erklärung') {
       const open = S.ui.info.has(id);
@@ -5728,14 +5748,7 @@
       const hasCompletedSets = d.entries.some((e) => e.sets.some((s) => s.completed));
       const showTimer = !rest && (!saved || hasCompletedSets);
 
-      return html`
-        ${storageNotice}
-        <div class="weeknav">
-          <div class="weekbar">
-            <div class="weekbar-label">
-              <b>KW ${isoWeek(date)}</b>
-              <span class="num">${fmtWeekRange(monday)}</span>
-              ${showTimer ? (saved ? html`
+      const timerBtn = showTimer ? (saved ? html`
                 <button type="button" class="workout-timer is-saved num" data-act="timer-menu"
                         aria-label="${savedDur > 0 ? `Gespeicherte Trainingszeit: ${fmtDurationText(savedDur)}. Tippen zum Anpassen` : 'Trainingszeit nachtragen'}">
                   ${icon('history')}
@@ -5745,7 +5758,15 @@
                         data-act="timer-menu" aria-label="Trainings-Timer: ${fmtTimer(elapsedSec)}. Tippen zum Steuern">
                   <span class="workout-timer-dot" aria-hidden="true"></span>
                   <span data-workout-timer>${fmtTimer(elapsedSec)}</span>
-                </button>`) : ''}
+                </button>`) : '';
+
+      return html`
+        ${storageNotice}
+        <div class="weeknav">
+          <div class="weekbar">
+            <div class="weekbar-label">
+              <b>KW ${isoWeek(date)}</b>
+              <span class="num">${fmtWeekRange(monday)}</span>
             </div>
             <div class="weekbar-nav">
               <button type="button" class="icon-btn" data-act="week-shift" data-dir="-1" aria-label="Vorherige Woche">${icon('chevron-left')}</button>
@@ -5764,10 +5785,12 @@
           <div class="session-titles">
             <p class="overline">${rel ? `${rel} · ` : ''}${fmtDate(date, 'full')}${saved && savedDur > 0 ? ` · ${fmtDurationShort(savedDur)}` : ''}</p>
             <h2 class="session-title"><span>${title}</span>${statusBadge}</h2>
+            ${showTimer ? html`<div class="session-meta">${timerBtn}</div>` : ''}
           </div>
           ${counts.total > 0 ? html`
-            <div class="session-figure" aria-label="${counts.checked} von ${counts.total} Sätzen abgehakt">
-              <b class="num">${counts.checked}</b><span class="num">/ ${counts.total}</span><small>Sätze</small>
+            <div class="session-figure" role="img" aria-label="${counts.checked} von ${counts.total} Sätzen abgehakt">
+              ${raw(ringSvg(counts.checked / counts.total, 72, 7))}
+              <span class="session-figure-text"><b class="num">${counts.checked}</b><span class="num">von ${counts.total}</span></span>
             </div>` : ''}
         </div>
 
@@ -6790,7 +6813,10 @@
             <button type="button" class="pill-btn" data-act="volume-targets">${icon('target')}Ziele</button>
           </div>
           <div class="card-body">
-            <p class="week-total"><b class="num">${vol.total}</b><span>von ${vol.totalTarget} Arbeitssätzen</span></p>
+            <div class="week-hero">
+              <div class="week-ring">${raw(ringSvg(vol.totalTarget > 0 ? vol.total / vol.totalTarget : 0, 80, 9))}<span class="week-ring-text num">${vol.totalTarget > 0 ? Math.min(999, Math.round((vol.total / vol.totalTarget) * 100)) : 0}<small>%</small></span></div>
+              <p class="week-total"><b class="num">${vol.total}</b><span>von ${vol.totalTarget} Arbeitssätzen</span></p>
+            </div>
             <div class="meters">${meters}</div>
             ${vol.other > 0 ? html`<p class="hint" style="margin-top:12px">Dazu ${plural(vol.other, 'Satz', 'Sätze')} in „Sonstiges“ (ohne Wochenziel).</p>` : ''}
           </div>
@@ -6803,7 +6829,7 @@
             <button type="button" class="icon-btn" data-act="cal-shift" data-dir="1" aria-label="Nächster Monat">${icon('chevron-right')}</button>
           </div>
           <div class="card-body">
-            <div class="tiles">
+            <div class="tiles tiles--rule cal-kpis">
               <div class="tile"><p class="tile-label">Erledigt</p><p class="tile-value">${cal.done}<small>${cal.done === 1 ? 'Tag' : 'Tage'}</small></p></div>
               <div class="tile"><p class="tile-label">Offen</p><p class="tile-value">${cal.missed}<small>${cal.missed === 1 ? 'Tag' : 'Tage'}</small></p></div>
               <div class="tile"><p class="tile-label">Quote</p><p class="tile-value">${cal.rate === null ? '–' : html`${cal.rate}<small>%</small>`}</p></div>
@@ -6818,7 +6844,7 @@
               <span><i class="lg lg--missed"></i>Offen</span>
             </div>
             ${cal.skipped || cal.sick ? html`<p class="hint cal-skipinfo num">${[cal.skipped ? plural(cal.skipped, 'Tag geskippt', 'Tage geskippt') : '', cal.sick ? `${plural(cal.sick, 'Tag', 'Tage')} krank (zählt nicht zur Quote)` : ''].filter(Boolean).join(' · ')}</p>` : ''}
-            <p class="hint" style="margin-top:12px">Tippe auf einen Tag, um ihn zu öffnen oder nachzutragen.</p>
+            <div class="cal-info">${infoNote('cal', 'Tippe auf einen Tag, um ihn zu öffnen oder nachzutragen. Kranktage zählen nicht zur Quote.', 'So funktioniert der Kalender')}</div>
             ${isCurrentMonth ? '' : html`<button type="button" class="text-btn" data-act="cal-today">${icon('undo')}Zum aktuellen Monat</button>`}
           </div>
         </section>`;
@@ -7136,7 +7162,7 @@
           const last = pts[pts.length - 1].y;
           const dl = pts.length > 1 ? deltaParts(first, last, metric) : null;
           tiles = html`
-            <div class="tiles">
+            <div class="tiles tiles--rule">
               <div class="tile"><p class="tile-label">Start</p><p class="tile-value">${fmtMetric(metric, first, unit)}</p><p class="tile-note num">${fmtDate(pts[0].date, 'short')}</p></div>
               <div class="tile"><p class="tile-label">Aktuell</p><p class="tile-value">${fmtMetric(metric, last, unit)}</p><p class="tile-note num">${fmtDate(pts[pts.length - 1].date, 'short')}</p></div>
               <div class="tile"><p class="tile-label">Veränderung</p><p class="${cls('tile-value', dl && dl.klass)}">${dl ? dl.abs : '–'}</p><p class="tile-note num">${dl ? dl.pct : ''}</p></div>
@@ -7208,8 +7234,8 @@
           <div class="card-body">
             <div class="chart" id="prog-chart" data-morph-skip></div>
             ${legend}
-            ${metric === 'e1rm' ? html`<p class="hint" style="margin-top:12px">Das geschätzte 1RM wird aus Last und Wiederholungen berechnet (Partials zählen halb). Es ist ein Vergleichswert, kein getestetes Maximum.</p>` : ''}
-            ${metric === 'volume' ? html`<p class="hint" style="margin-top:12px">Volumen = Last × Wiederholungen aller Arbeitssätze einer Einheit, inklusive Drop-Stufen.</p>` : ''}
+            ${metric === 'e1rm' ? html`<div class="chart-info">${infoNote('e1rm', 'Das geschätzte 1RM wird aus Last und Wiederholungen berechnet (Partials zählen halb). Es ist ein Vergleichswert, kein getestetes Maximum.', 'Wie wird das berechnet?')}</div>` : ''}
+            ${metric === 'volume' ? html`<div class="chart-info">${infoNote('volume', 'Volumen = Last × Wiederholungen aller Arbeitssätze einer Einheit, inklusive Drop-Stufen.', 'Wie wird das berechnet?')}</div>` : ''}
           </div>
         </section>
 
@@ -10295,22 +10321,36 @@
       const m = NUTRI_META[key];
       const open = S.ui.nutri.detail === key;
       const pct = goal ? eaten / goal : 0;
-      const fill = goal ? clamp(pct, 0, 1) : (eaten > 0 ? 1 : 0);
       const over = goal && pct > 1.0001;
       const pctText = goal ? `${fmtNum(Math.round(pct * 100), 0)} %` : '';
-      const gap = key === 'kcal' ? goalGap(key, eaten, goal) : null;
+      const gap = goalGap(key, eaten, goal);
+      // Fußzeile: Kalorien → Rest bzw. Überschuss; Eiweiß → g/kg (mit Gewicht), sonst ebenfalls der Rest
+      let foot = '';
+      let footCls = '';
+      if (key === 'protein' && kg) {
+        foot = `${fmtNum(Math.round(proteinPerKg(eaten, kg) * 100) / 100, 2)}${goal ? ` / ${fmtNum(Math.round(proteinPerKg(goal, kg) * 100) / 100, 2)}` : ''} g/kg`;
+      } else if (gap.state === 'open') {
+        foot = `noch ${fmtN(key, gap.value)} ${m.unit}`;
+      } else if (gap.state === 'over') {
+        foot = key === 'kcal' ? `drüber +${fmtN(key, gap.value)} ${m.unit}` : `+${fmtN(key, gap.value)} ${m.unit} über Ziel`;
+        footCls = key === 'kcal' ? 'is-over' : 'is-good';
+      } else if (gap.state === 'exact') {
+        foot = 'Ziel genau erreicht';
+        footCls = 'is-good';
+      }
       return html`
         <button type="button" class="${cls('nmeter', open && 'is-open', over && key !== 'protein' && 'is-over', over && key === 'protein' && 'is-over-good', !goal && 'no-goal')}" data-act="nutri-meter" data-key="${key}"
                 aria-expanded="${open ? 'true' : 'false'}"
                 aria-label="${m.label}: ${fmtN(key, eaten)} ${m.unit} gegessen${goal ? `, Ziel ${fmtN(key, goal)} ${m.unit}, ${pctText}` : ', kein Ziel festgelegt'}">
           <span class="nmeter-top">
-            <span class="nmeter-name">${m.label}</span>
-            <span class="nmeter-pct num">${goal ? pctText : ''}</span>
+            <span class="nmeter-head">
+              <span class="nmeter-name">${m.label}</span>
+              <span class="nmeter-val num"><b>${fmtN(key, eaten)}</b></span>
+              <span class="nmeter-goal num">${goal ? `/ ${fmtN(key, goal)} ${m.unit}` : m.unit}</span>
+            </span>
+            <span class="nmeter-ring">${raw(ringSvg(goal ? pct : 0, 54, 6))}<span class="nmeter-pct num">${goal ? html`${fmtNum(Math.round(pct * 100), 0)}<small>%</small>` : '–'}</span></span>
           </span>
-          <span class="nmeter-val num"><b>${fmtN(key, eaten)}</b>${goal ? html`<i> / ${fmtN(key, goal)}</i>` : ''} <small>${m.unit}</small></span>
-          ${gap && gap.state !== 'nogoal' ? html`<span class="${cls('nmeter-perkg nmeter-rest num', gap.state === 'over' && 'is-over')}">${gap.state === 'open' ? `noch ${fmtN('kcal', gap.value)} kcal` : gap.state === 'over' ? `drüber +${fmtN('kcal', gap.value)} kcal` : 'Ziel genau erreicht'}</span>` : ''}
-          ${key === 'protein' && kg ? html`<span class="nmeter-perkg num">${fmtNum(Math.round(proteinPerKg(eaten, kg) * 100) / 100, 2)}${goal ? ` / ${fmtNum(Math.round(proteinPerKg(goal, kg) * 100) / 100, 2)}` : ''} g/kg</span>` : ''}
-          <span class="nmeter-track"><i style="transform:scaleX(${fill.toFixed(3)})"></i></span>
+          <span class="${cls('nmeter-foot num', footCls)}">${foot || raw('&nbsp;')}</span>
           <span class="nmeter-detail" ${open ? '' : raw('hidden')}>
             ${goal
               ? html`<span><em>Gegessen</em><b class="num">${fmtN(key, eaten)} ${m.unit}</b></span>
@@ -10336,7 +10376,7 @@
       const m = NUTRI_META[key];
       const pct = goal ? clamp(eaten / goal, 0, 1) : 0;
       return html`
-        <div class="nmini">
+        <div class="nmini" data-k="${key}">
           <span class="nmini-label">${m.short}</span>
           <span class="nmini-val num"><b>${fmtN(key, eaten)}</b>${goal ? html`<i>/${fmtN(key, goal)}</i>` : ''}<small> g</small></span>
           <span class="nmini-track" ${goal ? '' : raw('hidden')}><i style="transform:scaleX(${pct.toFixed(3)})"></i></span>
@@ -11991,13 +12031,19 @@
       for (const d of tracked) {
         if (d.goal && d.goal.kcal) { balance.sum += d.totals.kcal - d.goal.kcal; balance.days += 1; }
       }
-      const tiles = NUTRI_KEYS.map((k) => html`
-        <div class="${cls('tile', k === 'kcal' && 'tile--wide')}">
-          <p class="tile-label">Ø ${NUTRI_META[k].label}</p>
-          <p class="tile-value num">${tracked.length ? fmtN(k, avg[k]) : '–'}<small>${NUTRI_META[k].unit}</small></p>
-          ${goalAvg[k] ? html`<p class="tile-note num">Ziel ${fmtN(k, goalAvg[k])} · ${fmtNum(Math.round((avg[k] / goalAvg[k]) * 100), 0)} %</p>` : ''}
-          ${k === 'protein' && tracked.length && perKgAvg !== null ? html`<p class="tile-note num">Ø ${fmtNum(Math.round(perKgAvg * 100) / 100, 2)} g/kg${goalAvg.protein && kgEnd ? ` · Ziel ${fmtNum(Math.round((goalAvg.protein / kgEnd) * 100) / 100, 2)}` : ''}</p>` : ''}
-        </div>`);
+      const tiles = NUTRI_KEYS.map((k) => {
+        const share = goalAvg[k] && tracked.length ? avg[k] / goalAvg[k] : null;
+        return html`
+          <div class="${cls('navg-row', k === 'kcal' && 'navg-row--main')}" data-k="${k}">
+            <div class="navg-top">
+              <span class="navg-name">Ø ${NUTRI_META[k].label}</span>
+              <span class="navg-val num"><b>${tracked.length ? fmtN(k, avg[k]) : '–'}</b>${goalAvg[k] ? html`<i> / ${fmtN(k, goalAvg[k])}</i>` : ''}<small> ${NUTRI_META[k].unit}</small></span>
+            </div>
+            ${share !== null ? html`
+              <div class="navg-bar"><span class="navg-track"><i style="transform:scaleX(${clamp(share, 0, 1).toFixed(3)})"></i></span><span class="navg-pct num">${fmtNum(Math.round(share * 100), 0)} %</span></div>` : ''}
+            ${k === 'protein' && tracked.length && perKgAvg !== null ? html`<p class="navg-note num">Ø ${fmtNum(Math.round(perKgAvg * 100) / 100, 2)} g/kg${goalAvg.protein && kgEnd ? ` · Ziel ${fmtNum(Math.round((goalAvg.protein / kgEnd) * 100) / 100, 2)}` : ''}</p>` : ''}
+          </div>`;
+      });
 
       return html`
         ${bodyTeaserMarkup()}
@@ -12007,7 +12053,7 @@
             <h2 class="card-title" id="navg-title">Durchschnitt</h2>
             <span class="card-sub num">${fmtDate(from, 'short')}–${fmtDate(to, 'short')} · ${plural(tracked.length, 'erfasster Tag', 'erfasste Tage')}${days.length > tracked.length ? ` von ${days.length}` : ''}</span>
           </div>
-          <div class="tiles navg">${tiles}</div>
+          <div class="navg">${tiles}</div>
           ${balance.days ? html`
             <div class="${cls('nbalance', balance.sum > 0.5 ? 'is-plus' : balance.sum < -0.5 ? 'is-minus' : '')}">
               <span class="nbalance-label">Kalorienbilanz zum Ziel<small>${plural(balance.days, 'erfasster Tag', 'erfasste Tage')} mit Ziel</small></span>
@@ -12119,7 +12165,7 @@
             ${NUTRI_KEYS.map((k) => html`<button type="button" class="${cls('chip', k === metric && 'is-selected')}" data-act="nutri-metric" data-v="${k}" aria-pressed="${k === metric ? 'true' : 'false'}"><span>${NUTRI_META[k].short === 'Ballaststoffe' ? 'Ballaststoffe' : NUTRI_META[k].short}</span></button>`)}
           </div>
           ${anyVal ? html`
-            <div class="nchart" role="img" aria-label="${m.label} ${weekly ? 'je Woche' : 'je Tag'} im gewählten Zeitraum">
+            <div class="nchart" data-k="${metric}" role="img" aria-label="${m.label} ${weekly ? 'je Woche' : 'je Tag'} im gewählten Zeitraum">
               <svg viewBox="0 0 ${W} ${H}">
                 ${ticks.map((t) => raw(`<line class="chart-grid" x1="${padL}" x2="${W - padR}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text class="chart-tick" x="${padL - 6}" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${esc(fmtNum(Math.round(t), 0))}</text>`))}
                 ${bars}
@@ -12290,13 +12336,13 @@
             <p class="tile-note num">${tdee.ok && tdee.slopePerWeek !== null ? `Trend ${fmtSignedKg(tdee.slopePerWeek)}/Woche`
               : st && st.trendPerWeek !== null ? `Trend ${fmtSignedKg(st.trendPerWeek)}/Woche` : 'Trend ab 3 Messungen'}</p>
           </div>
-          ${energyTileMarkup(tdee, 'btdee')}
         </div>`;
 
       return html`
         <section class="card card-pad bbody" aria-label="Körper">
           ${kpis}
           ${weightSparkMarkup(list, today)}
+          ${energyTileMarkup(tdee, 'btdee')}
           <div class="bprofile">
             <label class="input-unit bprofile-h"><input class="input num" type="number" inputmode="numeric" min="120" max="230" step="1" placeholder="Größe" aria-label="Körpergröße in cm" data-change="body-height" data-key="bp-h" value="${Nutri.profile.heightCm !== null ? String(Nutri.profile.heightCm) : ''}"><span>cm</span></label>
             <select class="input bprofile-s" aria-label="Geschlecht" data-change="body-sex" data-key="bp-s">
@@ -12691,15 +12737,18 @@
       const st = weightStats(Nutri.weights, todayIso());
       const tdee = estimateTdee(Nutri.weights, nutriKcalByDate(), todayIso(), S.sessions, Nutri.profile);
       return html`
-        <button type="button" class="card bteaser" data-act="goto-body">
-          <span class="row-icon">${icon('target')}</span>
-          <span class="row-text">
-            <span class="row-title">${st ? html`Gewicht <b class="num">${fmtKg(st.latest.kg)}</b>${st.trendPerWeek !== null ? html` · <span class="num">${fmtSignedKg(st.trendPerWeek)}/Wo.</span>` : ''}` : 'Körpergewicht & Maße'}</span>
-            <span class="row-sub num nw-tdee">${tdee.ok
-              ? html`Verbrauch gesamt ≈ ${fmtNum(tdee.tdee, 0)} kcal<br>Training ${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'} kcal / Ruhe ${fmtNum(tdee.rest, 0)} kcal<br>${energyBasisText(tdee)}`
-              : (st ? 'Statistik › Körper' : 'Check-ins unter Statistik › Körper')}</span>
-          </span>
-          ${icon('chevron-right')}
+        <button type="button" class="card bteaser" data-act="goto-body" aria-label="Körperdaten öffnen">
+          <span class="bteaser-head"><span class="overline">Körper & Verbrauch</span>${icon('chevron-right')}</span>
+          ${st ? html`
+            <span class="bteaser-main num"><b>${fmtKg(st.latest.kg)}</b>${st.trendPerWeek !== null ? html`<i>${fmtSignedKg(st.trendPerWeek)} / Woche</i>` : ''}</span>` : html`
+            <span class="bteaser-main"><span class="bteaser-empty">Gewicht & Maße unter Statistik › Körper</span></span>`}
+          ${tdee.ok ? html`
+            <span class="bteaser-split num">
+              <span><small>Verbrauch</small><b>≈ ${fmtNum(tdee.tdee, 0)}</b></span>
+              <span><small>Training</small><b>${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'}</b></span>
+              <span><small>Ruhe</small><b>${fmtNum(tdee.rest, 0)}</b></span>
+            </span>
+            <span class="row-sub num nw-tdee">${energyBasisText(tdee)}</span>` : (st && tdee.reason ? html`<span class="row-sub nw-tdee">${tdee.reason}</span>` : '')}
         </button>`;
     }
 
