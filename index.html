@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.8.0-ernaehrung">
+  <meta name="ironlog-build" content="2.8.1-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1911,8 +1911,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.8.0';
-    const APP_BUILD = '2.8.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.8.1';
+    const APP_BUILD = '2.8.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -9209,6 +9209,25 @@
       return Number.isFinite(bf) && bf >= 3 && bf <= 60 ? Math.round(bf * 10) / 10 : null;
     }
 
+    /** Relative Fat Mass (Woolcott & Bergman): 64 (m) bzw. 76 (w) − 20 × Größe / Taille. */
+    function rfmBodyFat({ sex, heightCm, waist }) {
+      if (!heightCm || !waist || !sex) return null;
+      const bf = (sex === 'm' ? 64 : 76) - 20 * (heightCm / waist);
+      return Number.isFinite(bf) && bf >= 3 && bf <= 60 ? Math.round(bf * 10) / 10 : null;
+    }
+
+    /**
+     * Körperfettanteil als Mischung: 40 % US-Navy + 60 % RFM – bildet Trainierte mit schmaler Taille und
+     * kräftigem Hals realistischer ab als Navy allein. Fehlt Navy (z. B. Hals/Hüfte nicht gemessen), zählt RFM allein.
+     */
+    function hybridBodyFat(input) {
+      const navy = navyBodyFat(input);
+      const rfm = rfmBodyFat(input);
+      if (rfm === null) return null;
+      const bf = navy === null ? rfm : 0.4 * navy + 0.6 * rfm;
+      return Math.round(bf * 10) / 10;
+    }
+
     /**
      * Grundumsatz: Katch-McArdle (370 + 21,6 × fettfreie Masse) mit KFA aus den Maßen, sonst Mifflin-St Jeor
      * aus Größe, Gewicht, Geschlecht (Alter 30 angenommen). null ohne Größe/Geschlecht.
@@ -9216,7 +9235,7 @@
     function bodyAnchor(profile, kg, measures = {}) {
       const p = normBodyProfile(profile);
       if (!(kg > 0)) return null;
-      const bf = navyBodyFat({ sex: p.sex, heightCm: p.heightCm, neck: measures.neck, waist: measures.waist, hip: measures.hip });
+      const bf = hybridBodyFat({ sex: p.sex, heightCm: p.heightCm, neck: measures.neck, waist: measures.waist, hip: measures.hip });
       if (bf !== null) {
         const lbm = kg * (1 - bf / 100);
         return { method: 'katch', bodyFat: bf, lbm: Math.round(lbm * 10) / 10, bmr: Math.round(370 + 21.6 * lbm) };
@@ -11773,7 +11792,7 @@
               <option value="w" ${Nutri.profile.sex === 'w' ? raw('selected') : ''}>weiblich</option>
             </select>
           </div>
-          ${tdee.ok && tdee.anchor ? html`<p class="hint bnote num">Grundumsatz ≈ ${fmtNum(tdee.anchor.bmr, 0)} kcal ${tdee.anchor.method === 'katch' ? `(Katch-McArdle · KFA ${fmtNum(tdee.anchor.bodyFat, 1)} %)` : '(Mifflin-St Jeor)'}</p>` : ''}
+          ${tdee.ok && tdee.anchor ? html`<p class="hint bnote num">Grundumsatz ≈ ${fmtNum(tdee.anchor.bmr, 0)} kcal ${tdee.anchor.method === 'katch' ? `(Katch-McArdle · KFA ${fmtNum(tdee.anchor.bodyFat, 1)} %, Navy/RFM)` : '(Mifflin-St Jeor)'}</p>` : ''}
           <p class="hint bnote">Verbrauch nur zur Orientierung (7.700 kcal ≈ 1 kg Körpermasse) – deine Ernährungsziele bleiben unverändert.</p>
         </section>
 
@@ -12583,7 +12602,7 @@
         maxAmountForKcal, netAnalysisCalc,
         normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope,
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
-        weightTrendSeries, sessionEnergy, eatByDate, ENERGY, normBodyProfile, navyBodyFat, bodyAnchor, waistSteady,
+        weightTrendSeries, sessionEnergy, eatByDate, ENERGY, normBodyProfile, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
         parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
         finishDraft, calendarMonth, upsertSession,
         html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion

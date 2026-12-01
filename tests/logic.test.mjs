@@ -360,7 +360,14 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     near(bfW, 27, 2);
     assert.equal(app.navyBodyFat({ sex: 'w', heightCm: 168, neck: 33, waist: 72 }), null);   // Hüfte fehlt
     assert.equal(app.navyBodyFat({ sex: 'm', heightCm: 180, neck: 40, waist: 38 }), null);   // unplausibel
+    // RFM und Mischung 40 % Navy / 60 % RFM
+    near(app.rfmBodyFat({ sex: 'm', heightCm: 180, waist: 85 }), 21.6, 0.05);          // 64 − 20 × 180/85
+    near(app.rfmBodyFat({ sex: 'w', heightCm: 168, waist: 72 }), 29.3, 0.05);          // 76 − 20 × 168/72
+    near(app.hybridBodyFat({ sex: 'm', heightCm: 180, neck: 38, waist: 85 }), 0.4 * 16.1 + 0.6 * 21.6, 0.1);
+    near(app.hybridBodyFat({ sex: 'w', heightCm: 168, neck: 33, waist: 72 }), 29.3, 0.05); // ohne Hüfte: nur RFM
+    assert.equal(app.hybridBodyFat({ sex: 'm', heightCm: 180, neck: 38 }), null);          // ohne Taille nichts
     const k = app.bodyAnchor({ heightCm: 180, sex: 'm' }, 80, { neck: 38, waist: 85 });
+    near(k.bodyFat, 19.4, 0.1);
     assert.equal(k.method, 'katch');
     near(k.bmr, 370 + 21.6 * 80 * (1 - k.bodyFat / 100), 1);
     const w = app.bodyAnchor({ heightCm: 168, sex: 'w' }, 62);
@@ -378,7 +385,7 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     const w = app.normWeightList([{ date: TODAY, kg: 80, m: { neck: 38, waist_r: 85, waist_t: 80 } }]);
     const r = app.estimateTdee(w, new Map(), TODAY, [], { heightCm: 180, sex: 'm' });
     assert.equal(r.anchor.method, 'katch');
-    near(r.anchor.bodyFat, 16.1, 0.05);
+    near(r.anchor.bodyFat, 0.4 * 16.1 + 0.6 * (64 - 20 * 180 / 85), 0.1);   // Mischung aus entspannten Werten
   });
   test('Taillen-Check dämpft Gewichtsanstieg', () => {
     const mk = (waistNow) => app.normWeightList([
