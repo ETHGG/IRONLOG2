@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.12.1-ernaehrung">
+  <meta name="ironlog-build" content="3.1.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -615,10 +615,7 @@
     .pick-item.is-current .pick-end { color: var(--accent); }
 
     /* ---------- Toast ------------------------------------------------------------ */
-    .toast-root {
-      position: fixed; left: 0; right: 0; z-index: 90; display: flex; justify-content: center; pointer-events: none;
-      bottom: calc(var(--tabbar-h) + var(--sab) + 12px); padding: 0 16px;
-    }
+    .toast-root { position: fixed; left: 0; right: 0; z-index: 90; display: flex; justify-content: center; pointer-events: none; bottom: calc(var(--tabbar-h) + max(10px, var(--sab) - 14px) + 14px); padding: 0 16px; }
     html.kb-open .toast-root { bottom: calc(var(--kb) + 12px); }
     /* Ist ein Sheet offen, erscheint der Toast oben – unten lägen die Buttons des Sheets */
     html.is-locked .toast-root { bottom: auto; top: calc(var(--sat) + 12px); }
@@ -801,7 +798,7 @@
     @keyframes shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } 100% { transform: none; } }
     .set-row, .drop-row { display: grid; grid-template-columns: var(--set-cols); gap: var(--set-gap); align-items: center; }
 
-    .set-chip { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto; border-radius: 50%; background: var(--surface-3); color: var(--ink-2); font-family: var(--font-num); font-size: 0.9375rem; font-weight: 750; font-variant-numeric: tabular-nums; transition: transform var(--t-fast) var(--ease-out), background-color var(--t-fast) ease; }
+    .set-chip { display: grid; place-items: center; width: 100%; max-width: 44px; aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: var(--surface-3); color: var(--ink-2); font-family: var(--font-num); font-size: 0.9375rem; font-weight: 750; font-variant-numeric: tabular-nums; transition: transform var(--t-fast) var(--ease-out), background-color var(--t-fast) ease; }
     .set-chip:active { transform: scale(0.9); background: var(--surface-4); }
     .set--warmup .set-chip { background: var(--warn-tint); color: var(--warn); }
     .set--dropset .set-chip { background: var(--drop-tint); color: var(--drop); }
@@ -817,7 +814,7 @@
     .set-partial.is-ghost { background: transparent; border: 1px dashed var(--field-line); color: var(--ink-ghost); }
     .set.is-done .set-partial.is-zero { background: transparent; }
 
-    .set-check { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto; border-radius: 50%; background: var(--surface-3); color: var(--ink-3); transition: background-color var(--t-med) ease, color var(--t-med) ease, transform var(--t-fast) var(--ease-out); }
+    .set-check { display: grid; place-items: center; width: 100%; max-width: 48px; aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: var(--surface-3); color: var(--ink-3); transition: background-color var(--t-med) ease, color var(--t-med) ease, transform var(--t-fast) var(--ease-out); }
     .set-check .icon { width: 22px; height: 22px; stroke-width: 2.8; }
     .set-check:active { transform: scale(0.88); }
     .set.is-done .set-check { background: var(--accent) var(--accent-fill); box-shadow: var(--accent-sheen), var(--accent-glow); color: var(--on-accent); animation: check-pop 340ms var(--ease-pop); }
@@ -997,9 +994,19 @@
     .log-entry-mach { color: var(--ink-2); font-size: 0.8125rem; }
 
     /* ---------- Plan ------------------------------------------------------------------ */
-    .plan-days, .lib { display: flex; flex-direction: column; gap: 12px; }
+    .plan-days, .lib { display: flex; flex-direction: column; gap: 10px; }
     .plan-day-head { display: flex; align-items: center; gap: 2px; padding-right: 6px; }
-    .plan-day-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 12px 4px 12px 14px; border-radius: var(--r-lg); text-align: left; }
+    .plan-day-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; min-height: 72px; padding: 12px 4px 12px 14px; border-radius: var(--r-lg); text-align: left; }
+    .plan-day .row-title { font-size: 1.0625rem; font-weight: 750; letter-spacing: -0.015em; }
+    /* Wochentags-Marke im Plan */
+    .wd-badge {
+      flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 15px;
+      background: var(--accent-tint); color: var(--accent); font-family: var(--font-num); font-size: 0.9375rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.01em;
+    }
+    .wd-badge i { font-style: normal; }
+    .wd-badge.is-two { font-size: 0.75rem; line-height: 1.2; }
+    .wd-badge.is-rest { background: var(--surface-3); color: var(--ink-2); }
+    .wd-badge.is-today { background: var(--accent) var(--accent-fill); color: var(--on-accent); box-shadow: var(--accent-sheen); }
     .plan-body-wrap, .lib-body-wrap { grid-template-rows: 0fr; }
     .plan-day.is-open .plan-body-wrap, .lib-ex.is-open .lib-body-wrap { grid-template-rows: 1fr; }
     .plan-day.is-open .log-chevron, .lib-ex.is-open .log-chevron { transform: rotate(180deg); }
@@ -1008,29 +1015,26 @@
     .plan-body > .add-set { margin: 0 12px 14px; }
     .plan-body > .hint { margin: 0 16px; }
     .plan-items { list-style: none; margin: 0; padding: 0 8px; display: flex; flex-direction: column; gap: 4px; position: relative; }
-    .plan-item {
-      display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 4px 0 4px 0; border-radius: 12px; background: var(--surface-2);
-      position: relative; touch-action: pan-y;
-    }
+    .plan-item { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 4px 0 4px 0; border-radius: 14px; background: var(--surface-2); position: relative; touch-action: pan-y; }
     .plan-item.is-shifting { transition: transform var(--t-med) var(--ease-out); }
     .plan-item.is-dragging { z-index: 3; background: var(--surface-3); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55); transition: box-shadow var(--t-fast) ease; }
     .drag-handle { display: grid; place-items: center; flex: none; width: 44px; height: 48px; color: var(--ink-3); touch-action: none; cursor: grab; border-radius: 10px; }
     .drag-handle .icon { width: 18px; height: 18px; }
     .plan-item-main { flex: 1; min-width: 0; }
-    .plan-item-name { display: block; font-size: 0.9375rem; font-weight: 650; line-height: 1.3; overflow-wrap: break-word; overflow-wrap: anywhere; }
-    .plan-item-sub { display: block; color: var(--ink-2); font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .plan-item-name { display: block; font-size: 0.9375rem; font-weight: 700; line-height: 1.3; overflow-wrap: break-word; overflow-wrap: anywhere; }
+    .plan-item-sub { display: block; color: var(--ink-3); font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .lib-cat { display: flex; flex-direction: column; gap: 8px; }
     .lib-ex + .lib-ex { border-top: 1px solid var(--line); }
     .lib-body { display: flex; flex-direction: column; gap: 6px; }
     .lib-body > * { margin-left: 12px; margin-right: 12px; }
     .lib-body > :last-child { margin-bottom: 14px; }
-    .mach-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); text-align: left; transition: background-color var(--t-fast) ease; }
+    .mach-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border-radius: 14px; background: var(--surface-2); text-align: left; transition: background-color var(--t-fast) ease; }
     .mach-row:active { background: var(--surface-3); }
     .mach-row > .icon { width: 18px; height: 18px; color: var(--ink-2); }
     .mach-main { flex: 1; min-width: 0; }
     .mach-name { display: block; font-size: 0.9375rem; font-weight: 600; line-height: 1.3; overflow-wrap: break-word; overflow-wrap: anywhere; }
-    .mach-note { display: block; color: var(--ink-2); font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mach-note { display: block; color: var(--ink-3); font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lib-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 
     /* ---------- Daten ------------------------------------------------------------------ */
@@ -1038,12 +1042,9 @@
     .data-section > .hint { padding: 0 4px; }
     .file-row { position: relative; cursor: pointer; }
     .file-row input[type="file"] { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 1rem; }
-    .app-foot { padding: 8px 4px 0; color: var(--ink-3); font-size: 0.8125rem; text-align: center; line-height: 1.6; }
+    .app-foot { padding: 10px 4px 0; color: var(--ink-3); font-size: 0.75rem; text-align: center; line-height: 1.7; }
     .app-foot b { color: var(--ink-2); font-weight: 700; letter-spacing: 0.18em; }
-    .backup-area {
-      width: 100%; min-height: 150px; padding: 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink-2);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; line-height: 1.4; resize: none; /* 16 px: kein iOS-Zoom beim Antippen */
-    }
+    .backup-area { width: 100%; min-height: 150px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--field-line); background: var(--surface-2); color: var(--ink-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; line-height: 1.4; resize: none; }
     .steps { margin: 0; padding: 0 0 0 20px; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.6; }
     .steps b { color: var(--ink); font-weight: 650; }
 
@@ -1056,7 +1057,7 @@
 
     /* Wochenziele-Sheet */
     .target-list { display: grid; }
-    .target-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 6px 8px; margin: 0 -8px; border-radius: 12px; }
+    .target-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 6px 10px; margin: 0 -10px; border-radius: 16px; }
     .target-row + .target-row { border-top: 1px solid var(--line); }
     .target-row.is-focus { background: var(--accent-tint); border-top-color: transparent; }
     .target-row.is-focus + .target-row { border-top-color: transparent; }
@@ -1110,7 +1111,7 @@
     .nmeter.is-over .nmeter-pct { color: var(--warn); }
     .nmeter.is-over-good .nmeter-pct { color: var(--accent); }
     .nmeter.no-goal .nmeter-pct { color: var(--ink-3); }
-    .nmeter-foot { margin-top: auto; color: var(--ink-2); font-size: 0.8125rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nmeter-foot { color: var(--ink-2); font-size: 0.8125rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nmeter-foot.is-over { color: var(--warn); }
     .nmeter-foot.is-good { color: var(--accent); }
     .nmeter.is-open { background: var(--surface-3); }
@@ -1244,19 +1245,21 @@
     /* Netto-Analyse */
     .nnet { gap: 16px; }
     .nnet-items { display: flex; flex-direction: column; gap: 8px; }
-    .nnet-item { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; padding: 6px 0 6px 12px; border-radius: var(--r-md); background: var(--surface-2); }
+    .nnet-item { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; padding: 6px 0 6px 14px; border-radius: var(--r-md); background: var(--surface-2); }
     .nnet-item-text { min-width: 0; text-align: left; padding: 4px 0; border-radius: var(--r-sm); }
-    .nnet-edit { width: 13px; height: 13px; color: var(--ink-3); vertical-align: -1px; }
+    .nnet-edit { display: inline-block; width: 13px; height: 13px; color: var(--ink-3); vertical-align: -1px; }
     .nnet-item-name { display: block; font-weight: 650; font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nnet-item-sub { display: block; color: var(--ink-2); font-size: 0.75rem; }
     .nnet-weights { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
     .nnet-weights .tile { min-height: 74px; }
     .nnet-net .input { font-weight: 750; }
-    .nnet-result { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: var(--r-md); background: var(--accent-tint); }
+    .nnet-result { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--r-md); background: var(--accent-tint); }
+    .nnet-result .nimpact { padding: 10px 0 0; border-radius: 0; background: transparent; border-top: 1px solid var(--line-2); }
+    .nnet-result .nmax { padding: 0; }
     .nnet-result .overline { color: var(--accent); }
     .nnet-result-vals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
     .nnet-result-vals span { display: flex; flex-direction: column; min-width: 0; }
-    .nnet-result-vals b { font-size: 1.0625rem; font-weight: 800; }
+    .nnet-result-vals b { font-family: var(--font-num); font-size: 1.125rem; font-weight: 800; }
     .nnet-result-vals small { color: var(--ink-2); font-size: 0.6875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* Scanner */
@@ -1326,7 +1329,8 @@
     /* Ziele */
     .ngoal-rows { display: flex; flex-direction: column; gap: 8px; }
     .ngoal-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; align-items: center; min-height: 52px; }
-    .ngoal-name { font-weight: 650; }
+    .ngoal-name { font-weight: 700; }
+    .ngoal-valid { display: flex; flex-direction: column; gap: 2px; padding: 0 6px; }
 
     @media (max-width: 360px) {
       .ngoal-row { grid-template-columns: minmax(0, 1fr) 128px; }
@@ -1588,6 +1592,23 @@
     .ngoal-hist-list li:last-child { border-bottom: 0; padding-bottom: 0; }
     .ngoal-hist-list span { color: var(--ink-2); }
     .ngoal-hist-list em { font-style: normal; color: var(--accent); }
+    /* Zeiger-Geräte (Desktop): dezentes Hover – auf Touch-Geräten ohne Wirkung */
+    @media (hover: hover) and (pointer: fine) {
+      .btn:hover:not(:disabled) { filter: brightness(1.07); }
+      .chip:hover, .pill-btn:hover, .pick-tool:hover { filter: brightness(1.14); }
+      button.row:hover, .log-head:hover, .pick-food:hover, .nrow-main:hover, .menu-item:hover:not(:disabled), .plan-day-toggle:hover { background: rgba(255, 255, 255, 0.03); }
+      .icon-btn:hover:not(:disabled) { color: var(--ink); background: var(--surface-2); }
+      .tab:hover { color: var(--ink-2); }
+      .tab.is-active:hover { color: var(--accent); }
+      .info-note-btn:hover, .info-btn:hover { color: var(--ink); }
+    }
+    /* Schmale Geräte */
+    @media (max-width: 360px) {
+      .seg-btn { padding: 0 3px; font-size: 0.8125rem; letter-spacing: -0.01em; }
+      .tab { font-size: 0.625rem; }
+      .session-title { font-size: 1.875rem; }
+      .week-total b { font-size: 2.25rem; }
+    }
   </style>
 </head>
 <body>
@@ -2002,8 +2023,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.12.1';
-    const APP_BUILD = '2.12.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '3.1.0';
+    const APP_BUILD = '3.1.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -7789,7 +7810,7 @@
     function planMarkup() {
       const todaySplit = splitForDate(todayIso());
       return html`
-        <p class="hint" style="padding:0 4px">Steht ein Wochentag im Namen (z. B. „Montag – Push“ oder „Sa &amp; So – Pause“), wird der Tag an diesem Wochentag automatisch vorgeschlagen.</p>
+        <div style="padding:0 4px">${infoNote('plan-weekday', html`Steht ein Wochentag im Namen (z. B. „Montag – Push“ oder „Sa &amp; So – Pause“), wird der Tag an diesem Wochentag automatisch vorgeschlagen.`, 'Automatische Tageswahl')}</div>
         <div class="plan-days">${S.splits.map((sp) => planDay(sp, todaySplit))}</div>
         <button type="button" class="btn btn--tonal btn--lg btn--block" data-act="plan-add-day">${icon('plus')}Trainingstag hinzufügen</button>`;
     }
@@ -7800,13 +7821,20 @@
       const sub = sp.isRest
         ? 'Pausentag'
         : (sp.items.length ? `${plural(sp.items.length, 'Übung', 'Übungen')} · ${plural(sets, 'Satz', 'Sätze')}` : 'Noch keine Übungen');
+      // Wochentag(e) aus dem Namen als Marke links; der Titel zeigt dann nur noch den eigentlichen Tag („Push“)
+      const wds = [...splitWeekdays(sp)].sort((a, b) => a - b);
+      const isToday = Boolean(todaySplit && todaySplit.id === sp.id);
+      const useBadge = wds.length >= 1 && wds.length <= 2;
+      const shortName = useBadge ? shortSplitName(sp.name) : sp.name;
       return html`
         <section class="${cls('card plan-day', open && 'is-open')}" data-key="${sp.id}">
           <header class="plan-day-head">
             <button type="button" class="plan-day-toggle" data-act="plan-toggle" data-id="${sp.id}" aria-expanded="${open ? 'true' : 'false'}">
-              <span class="${cls('row-icon', !sp.isRest && 'row-icon--accent')}">${icon(sp.isRest ? 'moon' : 'dumbbell')}</span>
+              ${useBadge
+                ? html`<span class="${cls('wd-badge', sp.isRest && 'is-rest', isToday && 'is-today', wds.length > 1 && 'is-two')}" aria-hidden="true">${wds.map((w) => html`<i>${WEEKDAYS_SHORT[w - 1]}</i>`)}</span>`
+                : html`<span class="${cls('row-icon', !sp.isRest && 'row-icon--accent')}">${icon(sp.isRest ? 'moon' : 'dumbbell')}</span>`}
               <span class="row-text">
-                <span class="row-title">${sp.name}${todaySplit && todaySplit.id === sp.id ? html` <span class="badge badge--accent" style="vertical-align:2px">Heute</span>` : ''}</span>
+                <span class="row-title">${shortName}${isToday ? html` <span class="badge badge--accent" style="vertical-align:2px">Heute</span>` : ''}</span>
                 <span class="row-sub num">${sub}</span>
               </span>
               ${icon('chevron-down', 'log-chevron')}
@@ -8261,7 +8289,7 @@
                 <span class="row-end">${icon('chevron-right')}</span>
               </button>` : ''}
           </div>
-          <p class="hint">IRONLOG speichert alles nur auf diesem Gerät – ohne Konto, ohne Cloud. Ein Backup schützt bei Handywechsel oder gelöschten Browserdaten und lässt sich auf einem anderen Gerät wieder einspielen.</p>
+          <div style="padding:0 6px">${infoNote('backup', 'IRONLOG speichert alles nur auf diesem Gerät – ohne Konto, ohne Cloud. Ein Backup schützt bei Handywechsel oder gelöschten Browserdaten und lässt sich auf einem anderen Gerät wieder einspielen.', 'Warum ein Backup?')}</div>
         </section>
 
         <section class="data-section" aria-labelledby="sec-app">
@@ -12059,7 +12087,7 @@
               <span class="nbalance-label">Kalorienbilanz zum Ziel<small>${plural(balance.days, 'erfasster Tag', 'erfasste Tage')} mit Ziel</small></span>
               <b class="num">${balance.sum > 0.5 ? '+' : balance.sum < -0.5 ? '−' : '±'}${fmtNum(Math.abs(Math.round(balance.sum)), 0)} kcal</b>
             </div>` : ''}
-          ${days.length > tracked.length && tracked.length ? html`<p class="hint" style="margin-top:10px">Tage ohne Einträge zählen nicht mit.</p>` : ''}
+          ${days.length > tracked.length && tracked.length ? html`<p class="hint" style="margin-top:12px">Tage ohne Einträge zählen nicht mit.</p>` : ''}
         </section>
 
         ${nutriChartMarkup(days)}
@@ -12895,7 +12923,7 @@
       return html`
         <section class="card card-pad ngoals" aria-labelledby="ngoals-title">
           <h2 class="card-title" id="ngoals-title">${trainOn ? 'Ruhetage' : 'Tagesziele'}</h2>
-          <p class="card-sub" style="margin-bottom:14px">Eigene Zielwerte pro Tag. Leer lassen = kein Ziel. Jeder Tag wird mit dem Ziel verglichen, das an diesem Tag galt.</p>
+          <p class="card-sub" style="margin-bottom:12px">Leer lassen = kein Ziel</p>
           <div class="ngoal-rows">${rows('base', rec)}</div>
         </section>
 
@@ -12910,9 +12938,12 @@
             <div class="ngoal-rows">${rows('train', rec && rec.train)}</div>` : ''}
         </section>
 
-        <p class="hint ngoal-valid">${cur
-          ? `Gültig seit ${cur.from === today ? 'heute' : fmtDate(cur.from, 'numeric')}. Änderungen gelten ab heute – frühere Tage behalten ihr damaliges Ziel.`
-          : (Nutri.goals.length ? 'Gilt ab dem ersten festgelegten Tag.' : 'Noch keine Ziele festgelegt.')}</p>
+        <div class="ngoal-valid">
+          <p class="hint num">${cur
+            ? `Gültig seit ${cur.from === today ? 'heute' : fmtDate(cur.from, 'numeric')}`
+            : (Nutri.goals.length ? 'Gilt ab dem ersten festgelegten Tag.' : 'Noch keine Ziele festgelegt.')}</p>
+          ${infoNote('goals', 'Änderungen gelten ab heute – frühere Tage behalten ihr damaliges Ziel. Jeder Tag wird mit dem Ziel verglichen, das an diesem Tag galt.', 'Wie gelten Ziele?')}
+        </div>
 
         ${hist.length ? html`
           <section class="${cls('card log ngoal-hist', open && 'is-open')}">
