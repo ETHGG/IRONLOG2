@@ -292,6 +292,24 @@ await check('Körperprofil: Größe & Geschlecht bleiben gespeichert, Verbrauch 
   await p.waitForTimeout(400); assert.match(await p.locator('.bfig').first().textContent(), /Gewicht[\s\S]*80/);
 });
 
+await check('Design 3: Fortschritts-Ringe, ⓘ-Erklärung auf Wunsch, Plan mit Wochentags-Marken', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.week-ring .ring').count(), 1);
+  const info = p.locator('[data-act="info-note"][data-id="cal"]');
+  assert.equal(await info.getAttribute('aria-expanded'), 'false');
+  assert.equal(await p.locator('.info-note-text').count(), 0);
+  await info.click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-act="info-note"][data-id="cal"]').getAttribute('aria-expanded'), 'true');
+  assert.match(await p.locator('.info-note-text').first().textContent(), /Tippe auf einen Tag/);
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.nmeter .ring').count(), 2);
+  await p.click('.tab[data-tab="plan"]'); await p.waitForTimeout(300);
+  assert.ok(await p.locator('.wd-badge').count() >= 5);
+  assert.match(await p.locator('.plan-day .row-title').first().textContent(), /Push/);
+});
+
 await browser.close();
 server.close();
 
