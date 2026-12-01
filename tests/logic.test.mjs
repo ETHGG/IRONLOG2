@@ -411,6 +411,34 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     assert.ok(app.bodyFigureGeometry(w).bun);              // Frauenfigur mit Dutt
     assert.equal(app.bodyFigureModel([], null).sexKnown, false);
   });
+  test('Körperfigur: links/rechts getrennt und Farbzonen (Muskel/Fett)', () => {
+    const list = app.normWeightList([
+      { id: 'a', date: '2026-10-01', m: { armL_r: 38, armR_r: 38.5, thigh_r: 60 } },
+      { id: 'b', date: '2026-11-25', m: { waist_r: 102, shoulders_r: 123, chest_r: 110, chest_t: 113, armL_r: 38.5, armL_t: 41, armR_r: 39.6, armR_t: 40.2, thighL_r: 61, thighL_t: 63 } }
+    ]);
+    const m = app.bodyFigureModel(list, { heightCm: 182, sex: 'm' });
+    assert.equal(m.sides.arm.sided, true);
+    assert.equal(m.sides.arm.L.value, 38.5);
+    assert.equal(m.sides.arm.R.value, 39.6);
+    near(m.sides.arm.R.delta, 1.1, 1e-9);
+    assert.equal(m.sides.thigh.L.value, 61);
+    assert.equal(m.sides.thigh.R.value, 60);                 // nur gemeinsamer Wert → gilt für rechts
+    const g = app.bodyFigureGeometry(m);
+    assert.ok(g.widths.armR > g.widths.armL);
+    const z = app.bodyFigureZones(m);
+    assert.equal(z.whtr, 0.56);                              // 102 / 182
+    assert.equal(z.waist, 'fat-high');
+    assert.equal(z.hip, 'fat-high');
+    assert.equal(z.armL, 'mus-mid');                         // +2,5 cm
+    assert.equal(z.armR, 'mus-low');                         // +0,6 cm
+    assert.equal(z.chest, 'mus-high');                       // +3 cm
+    assert.equal(z.shoulders, 'mus-low');                    // 123 / 102 = 1,21 < 1,3
+    assert.equal(z.thighL, 'mus-mid');                       // +2 cm
+    assert.equal(z.thighR, 'none');                          // kein angespannter Wert
+    // Ohne Größe keine Fett-Einordnung
+    assert.equal(app.bodyFigureZones(app.bodyFigureModel(list, { sex: 'm' })).waist, 'none');
+    assert.ok(app.FIGURE_CLASSES['fat-vhigh'].color);
+  });
   test('Taillen-Check dämpft Gewichtsanstieg', () => {
     const mk = (waistNow) => app.normWeightList([
       ...series(35, 80, 0.03).map((c) => ({ ...c })),

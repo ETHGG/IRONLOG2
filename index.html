@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.9.3-ernaehrung">
+  <meta name="ironlog-build" content="2.10.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1433,6 +1433,20 @@
     .bfig-mask > * { fill: var(--surface); stroke: none; }
     .bfig-fill { opacity: .32; }
     .bfig-fill > * { fill: url(#bfigGrad); stroke: none; }
+    .bfig-zones { opacity: .62; }
+    .bfig-val--sm { font-size: 11.5px; }
+    .bfig-side { fill: var(--ink-3); font-weight: 700; font-size: 10px; }
+    .bleg { margin-top: 8px; border-top: 1px solid var(--line); }
+    .bleg-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; font-size: 0.875rem; font-weight: 650; color: var(--ink-2); text-align: left; }
+    .bleg-toggle[aria-expanded="true"] .bh-chevron { transform: rotate(180deg); }
+    .bleg-body { padding-bottom: 4px; }
+    .bleg-h { font-size: 0.8125rem; font-weight: 700; margin: 6px 0 4px; }
+    .bleg-h small { display: block; font-weight: 500; color: var(--ink-3); font-size: 0.75rem; }
+    .bleg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+    .bleg-row { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; color: var(--ink); }
+    .bleg-row.is-unused { color: var(--ink-3); }
+    .bleg-sw { flex: none; width: 14px; height: 14px; border-radius: 4px; background: var(--surface-3); border: 1px solid var(--line-2); }
+    .bleg-note { font-size: 0.75rem; margin-top: 8px; }
     .bfig-start > * { fill: none; stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2.5 2.5; opacity: .75; }
     .bfig-lead { stroke: var(--line-2); stroke-width: 1; fill: none; }
     .bfig-dot { fill: var(--accent); }
@@ -1941,8 +1955,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.9.3';
-    const APP_BUILD = '2.9.3-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.10.0';
+    const APP_BUILD = '2.10.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -2451,7 +2465,7 @@
       ui: {
         tab: 'workout',
         statsTab: 'overview',     // overview | progress | body | history
-        body: { open: new Set(), limit: 20, listOpen: false },
+        body: { open: new Set(), limit: 20, listOpen: false, legendOpen: false },
         planTab: 'plan',          // plan | library | goals
         nutri: { tab: 'track', date: null, detail: null, goalHistOpen: false, weightOpen: false, filter: 'all', pickLimit: 40, range: '7', from: null, to: null, metric: 'kcal', bar: null, open: new Set(), listLimit: 30 },
         calYear: new Date().getFullYear(),
@@ -9238,9 +9252,35 @@
       return sides.length ? sides.reduce((a, b) => a + b, 0) / sides.length : null;
     }
 
+    /** Erster und jüngster Wert eines Feldes über alle Check-ins (null, wenn nie gemessen). */
+    function firstLastValue(all, key) {
+      let first = null;
+      let last = null;
+      for (const c of all) {
+        const v = c.m ? c.m[key] : undefined;
+        if (v === undefined) continue;
+        if (!first) first = { value: v, date: c.date };
+        last = { value: v, date: c.date };
+      }
+      return { first, last };
+    }
+
     /**
-     * Modell für die Figur: jüngster Wert je Körperteil (entspannt) und Veränderung seit dem ersten Check-in
-     * mit diesem Teil. Gewicht ebenso. Fehlende Teile werden mit Referenzmaßen gezeichnet (measured: false).
+     * Seitenwert (L/R) für Arm/Bein: getrennter Wert, sonst der gemeinsame. Gilt der gemeinsame Wert jünger als
+     * der getrennte, gewinnt er (jemand misst wieder beidseitig zusammen).
+     */
+    function sideValue(all, base, side, suf = 'r') {
+      const own = firstLastValue(all, `${base}${side}_${suf}`);
+      const both = firstLastValue(all, `${base}_${suf}`);
+      const pick = (x, y) => (x && (!y || x.date >= y.date) ? x : y);
+      const last = pick(own.last, both.last);
+      const first = own.first && (!both.first || own.first.date <= both.first.date) ? own.first : both.first;
+      return { last, first, sided: !!own.last };
+    }
+
+    /**
+     * Modell für die Figur: jüngster Wert je Körperteil (entspannt), Veränderung seit dem ersten Check-in mit
+     * diesem Teil, Arme/Beine links und rechts getrennt. Fehlende Teile werden mit Referenzmaßen gezeichnet.
      */
     function bodyFigureModel(all, profile) {
       const p = normBodyProfile(profile);
@@ -9260,14 +9300,86 @@
           ? { label, value: Math.round(last.value * 10) / 10, date: last.date, delta: first.date < last.date ? Math.round((last.value - first.value) * 10) / 10 : null, measured: true, draw: last.value, start: first.value }
           : { label, value: null, date: null, delta: null, measured: false, draw: ref[id], start: ref[id] };
       }
+      // Arme/Beine je Seite (L = linke Körperseite)
+      const sides = {};
+      for (const base of ['arm', 'thigh']) {
+        sides[base] = { sided: false };
+        for (const side of ['L', 'R']) {
+          const v = sideValue(all, base, side);
+          const t = sideValue(all, base, side, 't');
+          if (v.sided) sides[base].sided = true;
+          sides[base][side] = {
+            value: v.last ? Math.round(v.last.value * 10) / 10 : null,
+            tensed: t.last ? t.last.value : null,
+            delta: v.last && v.first && v.first.date < v.last.date ? Math.round((v.last.value - v.first.value) * 10) / 10 : null,
+            draw: v.last ? v.last.value : parts[base].draw,
+            start: v.first ? v.first.value : parts[base].start
+          };
+        }
+      }
+      const tensed = {};
+      for (const k of ['shoulders', 'chest']) { const t = firstLastValue(all, `${k}_t`); tensed[k] = t.last ? t.last.value : null; }
       const kgs = kgList(all);
       const kg = kgs.length ? {
         value: kgs[kgs.length - 1].kg,
         delta: kgs.length > 1 && kgs[0].date < kgs[kgs.length - 1].date ? Math.round((kgs[kgs.length - 1].kg - kgs[0].kg) * 10) / 10 : null,
         since: kgs[0].date
       } : null;
-      const changed = Object.values(parts).some((x) => x.delta !== null && Math.abs(x.delta) >= 0.5);
-      return { sex, sexKnown: !!p.sex, heightCm: p.heightCm || ref.heightCm, parts, kg, changed, measuredCount: Object.values(parts).filter((x) => x.measured).length };
+      const changed = Object.values(parts).some((x) => x.delta !== null && Math.abs(x.delta) >= 0.5)
+        || ['arm', 'thigh'].some((b) => ['L', 'R'].some((sd) => sides[b][sd].delta !== null && Math.abs(sides[b][sd].delta) >= 0.5));
+      return { sex, sexKnown: !!p.sex, heightKnown: !!p.heightCm, heightCm: p.heightCm || ref.heightCm, parts, sides, tensed, kg, changed, measuredCount: Object.values(parts).filter((x) => x.measured).length };
+    }
+
+    /**
+     * Farb-Einordnung der Zonen – grobe Einschätzung aus Maßband-Werten, keine Messung:
+     *   Fett (Bauch & Hüfte): Taille ÷ Größe (Waist-to-Height-Ratio) – unter 0,5 schlank, ab 0,6 hoch.
+     *   Muskel (Arme, Brust, Beine): Unterschied angespannt − entspannt; Schultern: Schulter- zu Taillenumfang.
+     */
+    const FIGURE_CLASSES = {
+      'mus-high': { color: '#16a34a', label: 'Überdurchschnittlich Muskel', group: 'mus' },
+      'mus-mid': { color: '#4ade80', label: 'Durchschnittlich Muskel', group: 'mus' },
+      'mus-low': { color: '#d9f99d', label: 'Wenig Muskel erkennbar', group: 'mus' },
+      'fat-low': { color: '#2dd4bf', label: 'Schlank', group: 'fat' },
+      'fat-mid': { color: '#facc15', label: 'Leicht erhöhter Fettanteil', group: 'fat' },
+      'fat-high': { color: '#f97316', label: 'Erhöhter Fettanteil', group: 'fat' },
+      'fat-vhigh': { color: '#ef4444', label: 'Hoher Fettanteil', group: 'fat' },
+      none: { color: null, label: 'Keine Einschätzung (Wert fehlt)', group: 'none' }
+    };
+    const FIGURE_PUMP = {                                    // cm Unterschied angespannt − entspannt: [viel, durchschnittlich]
+      m: { arm: [3, 1.5], thigh: [2.5, 1.2], chest: [3, 1.5] },
+      w: { arm: [2, 1], thigh: [2, 1], chest: [2, 1] }
+    };
+
+    function classifyPump(relaxed, tensed, [hi, mid]) {
+      if (relaxed === null || relaxed === undefined || tensed === null || tensed === undefined) return 'none';
+      const d = tensed - relaxed;
+      return d >= hi ? 'mus-high' : d >= mid ? 'mus-mid' : 'mus-low';
+    }
+
+    function bodyFigureZones(model) {
+      const P = model.parts;
+      const pump = FIGURE_PUMP[model.sex];
+      const z = {};
+      // Fett: nur mit echter Größe und Taille
+      const whtr = model.heightKnown && P.waist.measured ? P.waist.value / model.heightCm : null;
+      const fat = whtr === null ? 'none' : whtr < 0.5 ? 'fat-low' : whtr < 0.55 ? 'fat-mid' : whtr < 0.6 ? 'fat-high' : 'fat-vhigh';
+      z.waist = fat;
+      z.hip = fat;
+      z.whtr = whtr === null ? null : Math.round(whtr * 100) / 100;
+      // Schultern: Verhältnis Schulter- zu Taillenumfang
+      if (P.shoulders.measured && P.waist.measured) {
+        const r = P.shoulders.value / P.waist.value;
+        const [hi, mid] = model.sex === 'w' ? [1.4, 1.25] : [1.45, 1.3];
+        z.shoulders = r >= hi ? 'mus-high' : r >= mid ? 'mus-mid' : 'mus-low';
+      } else z.shoulders = 'none';
+      z.chest = classifyPump(P.chest.measured ? P.chest.value : null, model.tensed.chest, pump.chest);
+      for (const base of ['arm', 'thigh']) {
+        for (const side of ['L', 'R']) {
+          const sv = model.sides[base][side];
+          z[`${base}${side}`] = classifyPump(sv.value, sv.tensed, pump[base]);
+        }
+      }
+      return z;
     }
 
     /** Catmull-Rom → kubische Bézier, glatte Kurve durch alle Punkte. */
@@ -9287,88 +9399,104 @@
     }
 
     /**
-     * Geometrie der Silhouette (Vorderansicht) in Pixeln. Breiten folgen den Umfängen (Umfang → sichtbare Breite
-     * über anatomische Faktoren), Höhen den Körperproportionen. cx = Mittelachse, top/size = Lage & Gesamthöhe.
+     * Geometrie der Silhouette (Vorderansicht) in Pixeln. Breiten folgen den Umfängen, Höhen den Proportionen.
+     * Vorderansicht: die linke Körperseite (L) liegt im Bild rechts. use = 'draw' (aktuell) | 'start' (erster Check-in).
      */
     function bodyFigureGeometry(model, { cx = 170, top = 14, size = 270, use = 'draw' } = {}) {
       const H = model.heightCm;
       const k = size / H;                                    // px pro cm
       const P = {};
-      for (const [id, part] of Object.entries(model.parts)) P[id] = { draw: part[use] };
+      for (const [id, part] of Object.entries(model.parts)) P[id] = part[use];
       const fem = model.sex === 'w';
       const w = {                                            // halbe sichtbare Breiten in cm
-        neck: P.neck.draw / Math.PI / 2,
-        shoulders: P.shoulders.draw * 0.4 / 2,
-        chest: P.chest.draw * 0.32 / 2,
-        waist: P.waist.draw * 0.335 / 2,
-        hip: P.hip.draw * 0.36 / 2,
-        thigh: P.thigh.draw / Math.PI / 2,
-        arm: P.arm.draw / Math.PI / 2
+        neck: P.neck / Math.PI / 2,
+        shoulders: P.shoulders * 0.4 / 2,
+        chest: P.chest * 0.32 / 2,
+        waist: P.waist * 0.335 / 2,
+        hip: P.hip * 0.36 / 2
       };
-      const X = (cm) => cx + cm * k;
-      const Xm = (cm) => cx - cm * k;
+      const side = (base, sd) => model.sides[base][sd][use] / Math.PI / 2;
+      const arm = { L: side('arm', 'L'), R: side('arm', 'R') };
+      const thigh = { L: side('thigh', 'L'), R: side('thigh', 'R') };
       const Y = (frac) => top + frac * size;
-      // Rumpf + Beine, rechte Hälfte von oben (Hals) nach unten und innen wieder hoch
-      const legC = Math.max(w.hip - w.thigh, w.thigh * 0.55);          // Beinmitte
-      const knee = w.thigh * 0.62;
-      const calf = w.thigh * 0.66;
-      const ankle = w.thigh * 0.36;
-      const inner = (half) => Math.max(0.6, legC - half);
-      const right = [
-        [w.neck, 0.142], [w.neck * 1.02, 0.163],
-        [w.shoulders * 0.72, 0.178], [w.shoulders, 0.198],
-        [Math.max(w.chest, w.waist) * 1.0, 0.245],
-        [w.chest * (fem ? 1.04 : 1.02), fem ? 0.29 : 0.28],
-        [w.waist, fem ? 0.39 : 0.4],
-        [w.hip, fem ? 0.495 : 0.5],
-        [legC + w.thigh, 0.555],
-        [legC + knee, 0.725],
-        [legC + calf, 0.81],
-        [legC + ankle, 0.94],
-        [legC + ankle * 1.7, 0.985],
-        [legC + ankle * 0.1, 0.99],
-        [inner(ankle * 0.9), 0.94],
-        [inner(calf * 0.95), 0.81],
-        [inner(knee), 0.725],
-        [inner(w.thigh), 0.575],
-        [0, 0.525]
-      ];
-      const pts = [
-        ...right.map(([x, y]) => [X(x), Y(y)]),
-        ...right.slice(0, -1).reverse().map(([x, y]) => [Xm(x), Y(y)])
-      ];
+      const yWaist = fem ? 0.39 : 0.4;
+      const yHip = fem ? 0.495 : 0.5;
+      // eine Körperhälfte (sgn +1 = Bild rechts = linke Körperseite)
+      const half = (sgn, th) => {
+        const legC = Math.max(w.hip - th, th * 0.55);
+        const knee = th * 0.62;
+        const calf = th * 0.66;
+        const ankle = th * 0.36;
+        const inner = (hw) => Math.max(0.6, legC - hw);
+        const pts = [
+          [w.neck, 0.142], [w.neck * 1.02, 0.163],
+          [w.shoulders * 0.72, 0.178], [w.shoulders, 0.198],
+          [Math.max(w.chest, w.waist), 0.245],
+          [w.chest * (fem ? 1.04 : 1.02), fem ? 0.29 : 0.28],
+          [w.waist, yWaist],
+          [w.hip, yHip],
+          [legC + th, 0.555],
+          [legC + knee, 0.725],
+          [legC + calf, 0.81],
+          [legC + ankle, 0.94],
+          [legC + ankle * 1.7, 0.985],
+          [legC + ankle * 0.1, 0.99],
+          [inner(ankle * 0.9), 0.94],
+          [inner(calf * 0.95), 0.81],
+          [inner(knee), 0.725],
+          [inner(th), 0.575]
+        ];
+        return { pts: pts.map(([x, y]) => [cx + sgn * x * k, Y(y)]), legC };
+      };
+      const hl = half(1, thigh.L);
+      const hr = half(-1, thigh.R);
+      const pts = [...hl.pts, [cx, Y(0.525)], ...hr.pts.slice().reverse()];
       // Arme: hängen leicht schräg neben dem Rumpf
-      const armX = w.shoulders - w.arm * 0.55;
-      const armOut = Math.max(armX + w.arm * 0.3, w.waist + w.arm * 0.9) - armX;
-      const armPts = (sgn) => {
-        const x0 = armX;
+      const armGeo = (sgn, aw) => {
+        const x0 = w.shoulders - aw * 0.55;
+        const out = Math.max(x0 + aw * 0.3, w.waist + aw * 0.9) - x0;
         const seg = [
-          [x0, 0.19, w.arm * 0.95], [x0 + armOut * 0.35, 0.265, w.arm], [x0 + armOut * 0.6, 0.33, w.arm * 0.78],
-          [x0 + armOut * 0.8, 0.39, w.arm * 0.82], [x0 + armOut, 0.455, w.arm * 0.5], [x0 + armOut * 1.04, 0.51, w.arm * 0.62]
+          [x0, 0.19, aw * 0.95], [x0 + out * 0.35, 0.265, aw], [x0 + out * 0.6, 0.33, aw * 0.78],
+          [x0 + out * 0.8, 0.39, aw * 0.82], [x0 + out, 0.455, aw * 0.5], [x0 + out * 1.04, 0.51, aw * 0.62]
         ];
         const outer = seg.map(([x, y, r]) => [cx + sgn * (x + r) * k, Y(y)]);
         const innerS = seg.slice().reverse().map(([x, y, r]) => [cx + sgn * (x - r) * k, Y(y)]);
-        return smoothPath([...outer, [cx + sgn * (x0 + armOut * 1.04) * k, Y(0.535)], ...innerS], true);
+        return { d: smoothPath([...outer, [cx + sgn * (x0 + out * 1.04) * k, Y(0.535)], ...innerS], true), x: x0 + out * 0.35, w: aw };
       };
+      const aL = armGeo(1, arm.L);
+      const aR = armGeo(-1, arm.R);
       const headRx = (fem ? 7.2 : 7.8) * k;
       const headRy = 11.5 * k;
-      const anchors = {                                     // Andockpunkte der Beschriftungen (rechts/links)
-        neck: [X(w.neck), Y(0.152)],
-        shoulders: [Xm(w.shoulders + w.arm * 0.4), Y(0.198)],
-        chest: [X(w.chest * 0.6), Y(0.275)],
-        arm: [X(armX + armOut * 0.35 + w.arm), Y(0.265)],
-        waist: [Xm(w.waist), Y(fem ? 0.39 : 0.4)],
-        hip: [Xm(w.hip), Y(fem ? 0.495 : 0.5)],
-        thigh: [X(legC + w.thigh), Y(0.6)]
+      const anchors = {                                     // Andockpunkte der Beschriftungen
+        neck: [cx + w.neck * k, Y(0.152)],
+        shoulders: [cx - (w.shoulders + arm.R * 0.4) * k, Y(0.198)],
+        chest: [cx + w.chest * 0.6 * k, Y(0.275)],
+        arm: [cx + (aL.x + aL.w) * k, Y(0.265)],
+        waist: [cx - w.waist * k, Y(yWaist)],
+        hip: [cx - w.hip * k, Y(yHip)],
+        thigh: [cx + (hl.legC + thigh.L) * k, Y(0.6)]
+      };
+      // Farbzonen (Pixel-Rechtecke, werden auf die Silhouette zugeschnitten)
+      const band = (y0, y1, x0 = cx - 80, x1 = cx + 80) => ({ x: x0, y: Y(y0), w: x1 - x0, h: Y(y1) - Y(y0) });
+      const zones = {
+        shoulders: band(0.17, 0.225),
+        chest: band(0.225, 0.325),
+        waist: band(0.325, (yWaist + yHip) / 2),
+        hip: band((yWaist + yHip) / 2, 0.545),
+        thighL: band(0.545, 0.72, cx, cx + 80),
+        thighR: band(0.545, 0.72, cx - 80, cx),
+        armL: band(0.18, 0.35, cx, cx + 120),
+        armR: band(0.18, 0.35, cx - 120, cx)
       };
       return {
         body: smoothPath(pts, true),
-        armR: armPts(1),
-        armL: armPts(-1),
+        armL: aL.d,
+        armR: aR.d,
         head: { cx, cy: Y(0.068), rx: headRx, ry: headRy },
         bun: fem ? { cx, cy: Y(0.068) - headRy * 0.95, r: headRx * 0.55 } : null,
         anchors,
-        widths: w
+        zones,
+        widths: { ...w, armL: arm.L, armR: arm.R, thighL: thigh.L, thighR: thigh.R }
       };
     }
 
@@ -12246,44 +12374,76 @@
     function bodyFigureMarkup({ inStats = false } = {}) {
       const model = bodyFigureModel(Nutri.weights, Nutri.profile);
       const g = bodyFigureGeometry(model);
+      const zones = bodyFigureZones(model);
       const g0 = model.changed ? bodyFigureGeometry(model, { use: 'start' }) : null;
+      const tdee = estimateTdee(Nutri.weights, nutriKcalByDate(), todayIso(), S.sessions, Nutri.profile);
       const shapes = (geo) => `<path d="${geo.armL}"/><path d="${geo.armR}"/><path d="${geo.body}"/>`
         + `<ellipse cx="${geo.head.cx}" cy="${geo.head.cy.toFixed(1)}" rx="${geo.head.rx.toFixed(1)}" ry="${geo.head.ry.toFixed(1)}"/>`
         + (geo.bun ? `<circle cx="${geo.bun.cx}" cy="${geo.bun.cy.toFixed(1)}" r="${geo.bun.r.toFixed(1)}"/>` : '');
-      const tdee = estimateTdee(Nutri.weights, nutriKcalByDate(), todayIso(), S.sessions, Nutri.profile);
+      const zoneRect = (id) => {
+        const c = FIGURE_CLASSES[zones[id]];
+        if (!c || !c.color) return '';
+        const r = g.zones[id];
+        return `<rect x="${r.x.toFixed(1)}" y="${r.y.toFixed(1)}" width="${r.w.toFixed(1)}" height="${r.h.toFixed(1)}" fill="${c.color}"/>`;
+      };
       const VW = 340;
-      const labelSide = { neck: 'r', chest: 'r', arm: 'r', thigh: 'r', shoulders: 'l', waist: 'l', hip: 'l' };
       const order = { r: ['neck', 'chest', 'arm', 'thigh'], l: ['shoulders', 'waist', 'hip'] };
-      const sgn = (v) => (v > 0.04 ? '+' : v < -0.04 ? '−' : '±');
+      const dotZone = { neck: null, shoulders: 'shoulders', chest: 'chest', waist: 'waist', hip: 'hip' };
+      const sgnTxt = (v) => (v > 0.04 ? '+' : v < -0.04 ? '−' : '±');
+      const dSpan = (d) => (d === null ? '' : `<tspan class="bfig-d${d < -0.04 ? ' is-down' : d > 0.04 ? ' is-up' : ''}" dx="4">${esc(`${sgnTxt(d)}${fmtNum(Math.abs(d), 1)}`)}</tspan>`);
+      const dotColor = (zid) => { const c = zid && FIGURE_CLASSES[zones[zid]]; return c && c.color ? c.color : null; };
       const labels = [];
       for (const side of ['r', 'l']) {
         let lastY = -99;
         for (const id of order[side]) {
           const part = model.parts[id];
+          const sided = (id === 'arm' || id === 'thigh') && model.sides[id].sided;
           const [ax, ay] = g.anchors[id];
-          const y = Math.max(ay, lastY + 30);
+          const y = Math.max(ay, lastY + (sided ? 40 : 30));
           lastY = y;
           const tx = side === 'r' ? VW - 6 : 6;
           const anchor = side === 'r' ? 'end' : 'start';
-          const lineEnd = side === 'r' ? VW - 72 : 72;
-          const valTxt = part.measured ? `${fmtNum(part.value, 1)} cm` : '–';
-          const dTxt = part.delta !== null ? `${sgn(part.delta)}${fmtNum(Math.abs(part.delta), 1)}` : '';
+          const lineEnd = side === 'r' ? VW - 76 : 76;
+          let valueLines;
+          if (sided) {
+            const sv = model.sides[id];
+            const line = (sd, dy) => `<text class="bfig-val bfig-val--sm" x="${tx}" y="${(y + dy).toFixed(1)}" text-anchor="${anchor}"><tspan class="bfig-side">${sd}</tspan> ${esc(sv[sd].value !== null ? `${fmtNum(sv[sd].value, 1)} cm` : '–')}${dSpan(sv[sd].delta)}</text>`;
+            valueLines = line('L', 9) + line('R', 21);
+          } else {
+            valueLines = `<text class="bfig-val${part.measured ? '' : ' is-empty'}" x="${tx}" y="${(y + 9).toFixed(1)}" text-anchor="${anchor}">${esc(part.measured ? `${fmtNum(part.value, 1)} cm` : '–')}${dSpan(part.delta)}</text>`;
+          }
+          const col = id === 'arm' || id === 'thigh' ? dotColor(`${id}L`) : dotColor(dotZone[id]);
           labels.push(`
             <path class="bfig-lead" d="M${ax.toFixed(1)} ${ay.toFixed(1)} L${lineEnd} ${y.toFixed(1)}"/>
-            <circle class="bfig-dot${part.measured ? '' : ' is-ref'}" cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.2"/>
+            <circle class="bfig-dot${part.measured ? '' : ' is-ref'}" cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.4"${col ? ` style="fill:${col}"` : ''}/>
             <text class="bfig-name" x="${tx}" y="${(y - 4).toFixed(1)}" text-anchor="${anchor}">${esc(part.label)}</text>
-            <text class="bfig-val${part.measured ? '' : ' is-empty'}" x="${tx}" y="${(y + 9).toFixed(1)}" text-anchor="${anchor}">${esc(valTxt)}${dTxt ? `<tspan class="bfig-d${part.delta < -0.04 ? ' is-down' : part.delta > 0.04 ? ' is-up' : ''}" dx="4">${esc(dTxt)}</tspan>` : ''}</text>`);
+            ${valueLines}`);
         }
       }
+      const zoneIds = ['shoulders', 'chest', 'waist', 'hip', 'thighL', 'thighR'];
+      const anyZone = [...zoneIds, 'armL', 'armR'].some((id) => FIGURE_CLASSES[zones[id]].color);
       const svg = `
         <svg class="bfig-svg" viewBox="0 0 ${VW} 300" role="img" aria-label="Körperfigur nach deinen Maßen">
-          <defs><linearGradient id="bfigGrad" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="290"><stop offset="0" stop-color="var(--accent)" stop-opacity="1"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".25"/></linearGradient></defs>
+          <defs>
+            <linearGradient id="bfigGrad" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="290"><stop offset="0" stop-color="var(--accent)" stop-opacity="1"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".25"/></linearGradient>
+            <clipPath id="bfigClipBody"><path d="${g.body}"/></clipPath>
+            <clipPath id="bfigClipArms"><path d="${g.armL}"/><path d="${g.armR}"/></clipPath>
+            <filter id="bfigSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.5"/></filter>
+          </defs>
           <g class="bfig-stroke">${shapes(g)}</g><g class="bfig-mask">${shapes(g)}</g><g class="bfig-fill">${shapes(g)}</g>
+          ${anyZone ? `<g class="bfig-zones" clip-path="url(#bfigClipBody)"><g filter="url(#bfigSoft)">${zoneIds.map(zoneRect).join('')}</g></g>
+          <g class="bfig-zones" clip-path="url(#bfigClipArms)"><g filter="url(#bfigSoft)">${zoneRect('armL')}${zoneRect('armR')}</g></g>` : ''}
           ${g0 ? `<g class="bfig-start"><path d="${g0.body}"/></g>` : ''}
           ${labels.join('')}
         </svg>`;
       const kg = model.kg;
       const bf = tdee.anchor && tdee.anchor.bodyFat !== null ? tdee.anchor.bodyFat : null;
+      const legendOpen = S.ui.body.legendOpen;
+      const used = new Set(Object.values(zones));
+      const legendRow = (id) => {
+        const c = FIGURE_CLASSES[id];
+        return html`<li class="${cls('bleg-row', !used.has(id) && 'is-unused')}"><i class="bleg-sw" style="${c.color ? `background:${c.color}` : ''}"></i>${c.label}</li>`;
+      };
       return html`
         <section class="card card-pad bfig" aria-labelledby="bfig-title">
           <div class="nsec-head">
@@ -12297,13 +12457,28 @@
           </div>
           <div class="bfig-wrap">${raw(svg)}</div>
           <p class="hint bfig-note num">${model.measuredCount
-            ? `Veränderung seit dem ersten Check-in${kg && kg.since ? ` (${fmtDate(kg.since, 'short')})` : ''}${model.changed ? ' · gestrichelt: Start' : ''} · Umfänge entspannt`
+            ? `Veränderung seit dem ersten Check-in${kg && kg.since ? ` (${fmtDate(kg.since, 'short')})` : ''}${model.changed ? ' · gestrichelt: Start' : ''} · Umfänge entspannt · L/R = deine linke/rechte Seite`
             : 'Trag Umfänge im Check-in ein – die Figur passt sich deinen Maßen an.'}${model.sexKnown ? '' : ' · Geschlecht unter Statistik › Körper wählen'}</p>
-          <p class="row-sub num nw-tdee">${tdee.ok
+          <div class="bleg">
+            <button type="button" class="bleg-toggle" data-act="body-legend-toggle" aria-expanded="${legendOpen ? 'true' : 'false'}">
+              <span>Was die Farben bedeuten</span>${icon('chevron-down', 'bh-chevron')}
+            </button>
+            ${legendOpen ? html`
+              <div class="bleg-body">
+                <p class="bleg-h">Muskel <small>Arme, Brust, Beine: angespannt − entspannt · Schultern: Schulter ÷ Taille</small></p>
+                <ul class="bleg-list">${['mus-high', 'mus-mid', 'mus-low'].map(legendRow)}</ul>
+                <p class="bleg-h">Fett <small>Bauch & Hüfte: Taille ÷ Größe${zones.whtr !== null ? ` = ${fmtNum(zones.whtr, 2)}` : ''} · unter 0,50 schlank</small></p>
+                <ul class="bleg-list">${['fat-low', 'fat-mid', 'fat-high', 'fat-vhigh'].map(legendRow)}</ul>
+                <ul class="bleg-list">${legendRow('none')}</ul>
+                <p class="hint bleg-note">Grobe Einschätzung aus Maßband-Werten – keine Messung von Muskel oder Fett. Für Muskelzonen braucht es den angespannten Wert, für Bauch & Hüfte Größe und Taille.</p>
+              </div>` : ''}
+          </div>
+          ${inStats ? '' : html`<p class="row-sub num nw-tdee">${tdee.ok
             ? html`Verbrauch gesamt ≈ ${fmtNum(tdee.tdee, 0)} kcal<br>Training ${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'} kcal / Ruhe ${fmtNum(tdee.rest, 0)} kcal<br>${energyBasisText(tdee)}`
-            : (tdee.reason || '')}</p>
+            : (tdee.reason || '')}</p>`}
         </section>`;
     }
+    Actions['body-legend-toggle'] = () => { S.ui.body.legendOpen = !S.ui.body.legendOpen; renderView('stats'); };
 
     function bodyTeaserMarkup() {
       const st = weightStats(Nutri.weights, todayIso());
@@ -12860,7 +13035,7 @@
         maxAmountForKcal, netAnalysisCalc,
         normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope,
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
-        weightTrendSeries, sessionEnergy, eatByDate, ENERGY, normBodyProfile, bodyFigureModel, bodyFigureGeometry, smoothPath, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
+        weightTrendSeries, sessionEnergy, eatByDate, ENERGY, normBodyProfile, bodyFigureModel, bodyFigureGeometry, bodyFigureZones, FIGURE_CLASSES, smoothPath, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
         parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
         finishDraft, calendarMonth, upsertSession,
         html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion
