@@ -851,6 +851,141 @@ describe('Regressionen aus der unabhängigen Prüfung (2.7.1)', () => {
   });
 });
 
+describe('Unabhängige Prüfung 3.2 – behobene Funde', () => {
+  const kcalDays = (n, v, today = TODAY) => { const m = new Map(); for (let i = 1; i < n; i++) m.set(app.addDays(today, -i), v); return m; };
+
+  test('Zahlen: bei Punkt UND Komma ist das letzte Zeichen das Dezimalzeichen', () => {
+    assert.equal(app.parseNum('1.234,5'), 1234.5);
+    assert.equal(app.parseNum('1,234.5'), 1234.5);
+    assert.equal(app.parseNum('82,5'), 82.5);
+    assert.equal(app.parseNum('82.5'), 82.5);
+  });
+  test('Kalorien: „2.500“ ist zweitausendfünfhundert, „2,5“ bleibt zweieinhalb', () => {
+    assert.equal(app.parseKcal('2.500'), 2500);
+    assert.equal(app.parseKcal('1.234.567'), 1234567);
+    assert.equal(app.parseKcal('2500'), 2500);
+    assert.equal(app.parseKcal('2,5'), 2.5);
+    assert.equal(app.parseKcal('12.34'), 12.34);          // kein Tausenderpunkt (keine 3 Stellen dahinter)
+  });
+  test('Samsung Health: nur Ernährung und Gewicht werden angenommen – Sport/Schlaf/Schritte nicht', () => {
+    for (const name of ['com.samsung.shealth.exercise', 'com.samsung.shealth.sleep', 'com.samsung.shealth.calories_burned.details', 'com.samsung.shealth.step_daily_trend']) {
+      const r = app.parseNutritionImport(`${name},6313007,3\nstart_time,calorie,duration\n2026-11-30 06:30:00.000,520,60\n`);
+      assert.equal(r.ok, false, name);
+      assert.equal(r.entries.length, 0, name);
+      assert.match(r.error, /keine Mahlzeiten oder Gewichte/);
+    }
+  });
+  test('Samsung Health: Kennungszeile mit angehängten Trennzeichen wird erkannt', () => {
+    const csv = 'com.samsung.health.weight,6313001,6,,,\nstart_time,time_offset,weight,body_fat,x,y\n2026-11-28 06:00:00.000,UTC+0100,81.9,,,\n';
+    const r = app.parseNutritionImport(csv);
+    assert.equal(r.ok, true);
+    same(r.checkins.map((c) => [c.date, c.kg]), [['2026-11-28', 81.9]]);
+  });
+  test('Samsung Health: mehrere Wiegungen am selben Tag → die früheste zählt, egal in welcher Reihenfolge', () => {
+    const head = 'com.samsung.health.weight,6313001,6\nstart_time,time_offset,weight\n';
+    const a = app.parseNutritionImport(`${head}2026-11-30 19:00:00.000,UTC+0100,82.6\n2026-11-30 06:05:00.000,UTC+0100,81.4\n`);
+    const b = app.parseNutritionImport(`${head}2026-11-30 06:05:00.000,UTC+0100,81.4\n2026-11-30 19:00:00.000,UTC+0100,82.6\n`);
+    same(a.checkins.map((c) => c.kg), [81.4]);
+    same(b.checkins.map((c) => c.kg), [81.4]);
+  });
+  test('CSV: Anführungszeichen mitten im Feld bleiben Text; deutsche Tabellen mit Tausenderpunkt', () => {
+    same(app.parseCsv('a;b\n1;"x;y"\n2;5" Zoll\n'), [['a', 'b'], ['1', 'x;y'], ['2', '5" Zoll']]);
+    const r = app.parseNutritionImport('Datum;Uhrzeit;Name;Kalorien;Eiweiß\n30.11.2026;08:00;Pizza 30" groß;1.250;45,5\n');
+    assert.equal(r.entries.length, 1);
+    assert.equal(r.entries[0].name, 'Pizza 30" groß');
+    near(app.entryValues(r.entries[0]).kcal, 1250);
+    near(app.entryValues(r.entries[0]).protein, 45.5);
+  });
+  test('Teil-Import aus IRONLOG-Backup: Ziele und Körperprofil kommen mit, gleiche Check-in-ID kollidiert nicht', () => {
+    const bk = JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION, data: { exercises: [], machines: [], splits: [], sessions: [],
+      nutrition: { foods: [], entries: [], goals: [{ from: '2026-11-01', kcal: 2600, protein: 180 }], weights: [{ id: 'bw1', date: '2026-11-20', kg: 82 }], profile: { heightCm: 181, sex: 'm' } } } });
+    const r = app.parseNutritionImport(bk);
+    assert.equal(r.ok, true);
+    assert.equal(r.kind, 'ironlog');
+    assert.equal(r.goals.length, 1);
+    assert.equal(r.goals[0].kcal, 2600);
+    same(r.profile, { heightCm: 181, sex: 'm' });
+    // Auf dem Gerät gibt es schon einen ANDEREN Check-in mit derselben ID (anderer Tag)
+    const merged = app.mergeNutritionImport({ log: [], foods: [], weights: app.normWeightList([{ id: 'bw1', date: '2026-11-10', kg: 83 }]) }, r);
+    assert.equal(merged.counts.newCheckins, 1);
+    assert.equal(merged.weights.length, 2);
+    assert.equal(new Set(merged.weights.map((w) => w.id)).size, 2, 'IDs bleiben eindeutig');
+    same(merged.weights.map((w) => [w.date, w.kg]).sort(), [['2026-11-10', 83], ['2026-11-20', 82]]);
+  });
+  test('Backup: kaputter Ernährungsteil löscht beim Wiederherstellen nichts', () => {
+    const mk = (nutrition) => JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION, data: {
+      exercises: [{ id: 'e', name: 'x' }], machines: [], splits: [{ id: 'sp1', order: 1, name: 'Push', items: [] }], sessions: [], nutrition } });
+    assert.equal(app.parseBackup(mk([])).data.nutrition, null);            // Liste statt Objekt
+    assert.equal(app.parseBackup(mk({ foo: 1 })).data.nutrition, null);    // Objekt ohne Listen
+    assert.ok(app.parseBackup(mk({ foods: [] })).data.nutrition);          // leer, aber gültig
+  });
+  test('Größte Menge bis zum Kalorienziel: Gleitkomma kostet kein Gramm', () => {
+    same(app.maxAmountForKcal(2000, 1971, 100), { state: 'ok', max: 29 });  // 0,29 × 100 = 28,999… → 29
+    same(app.maxAmountForKcal(2000, 1942, 200), { state: 'ok', max: 29 });
+    same(app.maxAmountForKcal(2000, 1971, 290, true), { state: 'ok', max: 0.1 });
+  });
+  test('Verbrauch springt bei seltenem Wiegen nicht zwischen Startwert und Daten', () => {
+    for (const step of [10, 14]) {
+      const all = [];
+      for (let d = 0; d <= 120; d += step) all.push({ id: `w${d}`, date: app.addDays(TODAY, -d), kg: 82 - (120 - d) * 0.03, createdAt: d });
+      const weights = app.normWeightList(all);
+      const values = [];
+      for (let back = 20; back >= 0; back--) {
+        const today = app.addDays(TODAY, -back);
+        const r = app.estimateTdee(weights.filter((w) => w.date <= today), kcalDays(130, 2300, today), today, [], { heightCm: 180, sex: 'm' });
+        assert.equal(r.ok, true);
+        assert.equal(r.source, 'data', `alle ${step} Tage gewogen, Tag −${back}`);
+        values.push(r.tdee);
+      }
+      assert.ok(Math.max(...values) - Math.min(...values) <= 60, `alle ${step} Tage: ${Math.min(...values)}–${Math.max(...values)} kcal`);
+      near(values[values.length - 1], 2300 + 0.03 * 7700, 80);
+    }
+  });
+  test('Verbrauch: mit Körperprofil fließen schon wenige Tage ein; Hinweistext passt zur Lücke', () => {
+    const weights = app.normWeightList(Array.from({ length: 12 }, (_, i) => ({ id: `w${i}`, date: app.addDays(TODAY, -i), kg: 80, createdAt: i })));
+    const prior = app.estimateTdee(weights, new Map(), TODAY, [], { heightCm: 180, sex: 'm' });
+    assert.equal(prior.source, 'prior');
+    const few = app.estimateTdee(weights, kcalDays(5, 3200), TODAY, [], { heightCm: 180, sex: 'm' });   // 4 Tage, gewichtsstabil bei 3.200 kcal
+    assert.equal(few.source, 'data');
+    assert.ok(few.tdee > prior.tdee && few.tdee < 3200, `gedämpft zwischen Startwert und Daten: ${few.tdee}`);
+    // Ohne Profil: genug Kalorien, aber Wiegungen zu alt → Text nennt die Wiegungen, nicht die Kalorien
+    const old = app.normWeightList(Array.from({ length: 10 }, (_, i) => ({ id: `o${i}`, date: app.addDays(TODAY, -(70 + i)), kg: 80, createdAt: i })));
+    const r = app.estimateTdee(old, kcalDays(30, 2300), TODAY);
+    assert.equal(r.ok, false);
+    assert.match(r.reason, /Wiegungen/);
+  });
+  test('Verbrauch: greift die Untergrenze, heißt die Stufe auch so', () => {
+    const weights = app.normWeightList(Array.from({ length: 35 }, (_, i) => ({ id: `w${i}`, date: app.addDays(TODAY, -i), kg: 80, createdAt: i })));
+    const r = app.estimateTdee(weights, kcalDays(36, 1000), TODAY, [], { heightCm: 180, sex: 'm' });
+    assert.equal(r.floored, true);
+    assert.equal(r.confidence.level, 'Untergrenze aus Körperdaten');
+    const ok = app.estimateTdee(weights, kcalDays(36, 2500), TODAY, [], { heightCm: 180, sex: 'm' });
+    assert.equal(ok.floored, false);
+    assert.notEqual(ok.confidence.level, 'Untergrenze aus Körperdaten');
+  });
+  test('Plan: Wochentag wird nur aus dem Titel genommen, wenn er vorne allein steht', () => {
+    const d = (name) => JSON.parse(JSON.stringify(app.planDayDisplay({ id: 'x', name, items: [] })));
+    same(d('Montag – Push'), { wds: [1], badge: true, title: 'Push' });
+    same(d('Push – Montag'), { wds: [1], badge: true, title: 'Push – Montag' });           // Name bleibt vollständig
+    same(d('Mo & Do – Oberkörper'), { wds: [1, 4], badge: true, title: 'Oberkörper' });
+    same(d('Beine'), { wds: [], badge: false, title: 'Beine' });
+    assert.equal(d('Montag').title, 'Montag');                                               // nie ein leerer Titel
+  });
+  test('Körperfigur: angespannt/entspannt nur aus demselben Check-in, vertauschte Werte werden nicht bewertet', () => {
+    const list = app.normWeightList([
+      { id: 'a', date: '2026-10-01', m: { armL_r: 38, armL_t: 44, chest_t: 120 } },
+      { id: 'b', date: '2026-11-25', m: { waist_r: 91, armL_r: 40, armR_r: 40, armR_t: 39, chest_r: 110 } }
+    ]);
+    const m = app.bodyFigureModel(list, { heightCm: 182, sex: 'm' });
+    assert.equal(m.sides.arm.L.tensed, null);                // 44 cm stammt vom 1.10., entspannt vom 25.11.
+    const z = app.bodyFigureZones(m);
+    assert.equal(z.armL, 'none');
+    assert.equal(z.armR, 'none');                            // angespannt < entspannt → keine Einordnung
+    assert.equal(z.chest, 'none');
+    assert.equal(z.whtr, 0.5);                               // 91 / 182 – Einordnung folgt dem angezeigten Wert
+  });
+});
+
 describe('Backup in Teilen (Android-App ohne Datei-Speicherung)', () => {
   test('in Teilen kopiertes und mit Zeilenumbrüchen zusammengesetztes Backup lässt sich laden', () => {
     const b = JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION, data: {
