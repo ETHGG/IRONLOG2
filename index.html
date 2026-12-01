@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.12.0-ernaehrung">
+  <meta name="ironlog-build" content="3.0.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1495,9 +1495,21 @@
     .bfig-d.is-muted { fill: var(--ink-3); }
     .bfig-note { font-size: 0.75rem; margin-top: 2px; }
     .bfig .nw-tdee { display: block; margin-top: 6px; font-size: 0.8125rem; }
-    .bteaser { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; }
-    .bteaser .row-title b { font-weight: 750; }
-    .bteaser > .icon { color: var(--ink-3); width: 18px; height: 18px; }
+    .bteaser { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 16px 14px; text-align: left; transition: transform var(--t-fast) ease, background-color var(--t-fast) ease; }
+    .bteaser:active { transform: scale(0.99); background: var(--surface-2); }
+    .bteaser-head { display: flex; align-items: center; justify-content: space-between; color: var(--ink-3); }
+    .bteaser-head .icon { width: 18px; height: 18px; }
+    .bteaser-kicker { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+    .bteaser-main { display: flex; align-items: baseline; gap: 10px; }
+    .bteaser-main b { font-size: 1.625rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+    .bteaser-main i { font-style: normal; color: var(--ink-2); font-size: 0.875rem; font-weight: 600; }
+    .bteaser-empty { color: var(--ink-2); font-size: 0.9375rem; }
+    .bteaser-split { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .bteaser-split > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .bteaser-split > span + span { padding-left: 12px; border-left: 1px solid var(--line); }
+    .bteaser-split small { color: var(--ink-3); font-size: 0.6875rem; font-weight: 650; }
+    .bteaser-split b { font-size: 1rem; font-weight: 750; }
+    .bteaser .nw-tdee { display: block; margin: 0; padding: 0; background: none; font-size: 0.75rem; }
     .nweight .nsec-head { margin-bottom: 6px; }
     .nw-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .nw-now { display: flex; align-items: baseline; gap: 4px; }
@@ -1598,6 +1610,136 @@
     .ngoal-hist-list li:last-child { border-bottom: 0; padding-bottom: 0; }
     .ngoal-hist-list span { color: var(--ink-2); }
     .ngoal-hist-list em { font-style: normal; color: var(--accent); }
+
+    /* ==========================================================================
+       IRONLOG 3 – Designschicht (überschreibt die Grundstile oben, ändert kein Verhalten)
+       Leitlinien: eine Fläche pro Ebene (keine Kästen in Kästen), ruhige Linien, klare Zahlen,
+       Erklärungen nur auf Wunsch (ⓘ), dezente Fokus-Zustände, kurze, weiche Bewegungen.
+       ========================================================================== */
+    :root {
+      --surface: #0c1016;
+      --surface-2: #151a23;
+      --surface-3: #1f2430;
+      --surface-4: #2e3442;
+      --sheet: #11161e;
+      --line: rgba(205, 220, 255, 0.07);
+      --line-2: rgba(205, 220, 255, 0.13);
+      --ink-2: #a3adbf;
+      --ink-3: #7a8599;
+      --r-lg: 22px;
+      --r-md: 14px;
+      --t-med: 200ms;
+      --gutter: 16px;
+      --space: 12px;
+    }
+
+    /* Typografie: großer, ruhiger Seitentitel, klare Kartenköpfe, Zahlen immer tabellarisch */
+    .appbar-title { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.03em; }
+    .appbar-sub { color: var(--ink-3); font-weight: 500; }
+    .card-title { font-size: 1.0625rem; font-weight: 750; letter-spacing: -0.015em; }
+    .card-sub { color: var(--ink-3); font-weight: 500; }
+    .hint, .field-hint { color: var(--ink-3); }
+    .tile-value, .meter-val, .week-total b, .nmeter-val, .nrow-end, .bm-cell, .cal-grid { font-variant-numeric: tabular-nums; }
+    .tile-label, .meter-name, .field-label { letter-spacing: 0.005em; }
+    .tile-label { color: var(--ink-3); font-weight: 600; }
+    .tile-value { font-weight: 750; letter-spacing: -0.025em; }
+    .section-title { color: var(--ink-3); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 0 6px; }
+
+    /* Karten: eine Fläche, ohne harte Kontur */
+    .card, .group { background: var(--surface); border-color: var(--line); }
+    .card-pad, .card-body { padding: 16px; }
+    .view { gap: 14px; }
+
+    /* Keine Kästen in Kästen: Kennzahlen in Karten stehen frei, getrennt durch feine Linien */
+    .card .tiles { gap: 14px 16px; }
+    .card .tiles > .tile:not(.tile--wide) { background: transparent; border-radius: 0; padding: 0; }
+    .card .tiles > .tile--wide:not(.is-ok) { background: var(--surface-2); }
+    .nmini { background: transparent; padding: 0 2px; }
+    .nminis { gap: 14px; padding: 2px 2px 0; }
+    .tiles--rule { padding-bottom: 14px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+    .meters { gap: 14px 18px; }
+    .meter { background: transparent !important; padding: 0 !important; border-radius: 0 !important; }
+    .bfig-stats > div { background: transparent; padding: 4px 2px; border-radius: 0; }
+    .bfig-stats > div + div { border-left: 1px solid var(--line); padding-left: 12px; }
+    .bfig-stats { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 0; gap: 0; }
+
+    /* Buttons: gleiche Höhen, weiches Drücken, primär klar, sekundär leise */
+    .btn { border-radius: 14px; font-weight: 700; }
+    .btn--lg { border-radius: 16px; min-height: 52px; }
+    .btn--primary { box-shadow: var(--accent-sheen), 0 6px 18px -8px rgba(52, 211, 153, 0.55); }
+    .btn--soft, .btn--tonal { box-shadow: none; }
+    .btn:active:not(:disabled), .pill-btn:active, .chip:active, .pick-tool:active, .row:active { transition-duration: 60ms; }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .pill-btn { background: var(--surface-2); }
+
+    /* Eingaben: dezenter Fokus (1,5 px statt breitem Leuchten) */
+    .input { background: var(--surface-2); border-color: rgba(150, 165, 195, 0.32); border-radius: 13px; }
+    .input:focus, .input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 0.5px var(--accent); background: var(--surface-2); }
+    :focus-visible { outline-width: 1.5px; }
+
+    /* Listen: ruhige Symbole, feine Trenner */
+    .row-icon { background: var(--surface-2); color: var(--ink-2); border-radius: 11px; }
+    .row-icon--accent { background: var(--accent-tint); color: var(--accent); }
+    .row-icon--danger { background: var(--danger-tint); color: var(--danger); }
+    .row-icon--warn { background: var(--warn-tint); color: var(--warn); }
+    .row-sub { color: var(--ink-3); }
+
+    /* Sheets: weicher, klarer Kopf */
+    .panel { border-color: var(--line); border-radius: 26px 26px 0 0; box-shadow: 0 -24px 60px rgba(0, 0, 0, 0.6); }
+    .panel-grab i { width: 36px; height: 4px; background: var(--surface-4); }
+    .panel-title { font-size: 1.1875rem; font-weight: 750; letter-spacing: -0.02em; }
+    .layer-backdrop { background: rgba(0, 0, 0, 0.66); }
+
+    /* Segmente & Chips */
+    .seg { background: var(--surface-2); }
+    .seg::before { background: var(--surface-4); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+    .seg-btn.is-active { font-weight: 700; }
+
+    /* Tab-Leiste: dichter, ruhiger Aktiv-Zustand */
+    .tabbar { border-top-color: var(--line); }
+    .tab { font-size: 0.6875rem; font-weight: 650; color: var(--ink-3); }
+    .tab.is-active { color: var(--ink); }
+
+    /* Leere Zustände */
+    .empty { padding: 32px 20px; }
+    .empty-icon { background: var(--surface-2); color: var(--ink-3); border-radius: 18px; }
+    .empty-text { color: var(--ink-3); }
+
+    /* ⓘ – Erklärungen auf Wunsch */
+    .info-note { display: flex; flex-direction: column; gap: 4px; }
+    .info-note-btn { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 32px; padding: 0 8px 0 4px; margin-left: -4px; border-radius: 10px; color: var(--ink-3); font-size: 0.8125rem; font-weight: 600; position: relative; }
+    .info-note-btn::after { content: ""; position: absolute; top: -6px; right: 0; bottom: -6px; left: 0; }
+    .info-note-btn .icon { width: 16px; height: 16px; }
+    .info-note-btn[aria-expanded="true"] { color: var(--accent); }
+    .info-note-btn:active { background: var(--surface-2); }
+    .info-note-text { margin: 0 0 2px; color: var(--ink-3); font-size: 0.8125rem; line-height: 1.5; animation: info-in var(--t-med) var(--ease-out) both; }
+    @keyframes info-in { from { opacity: 0; transform: translate3d(0, -3px, 0); } to { opacity: 1; transform: none; } }
+
+    /* Training: Geräte-Zeile flach, Satzfelder mit dezentem Fokus */
+    .machine-select .input { border-color: transparent; background: var(--surface-2); }
+    .machine-select .input:focus { border-color: var(--accent); }
+    .unit-toggle { background: var(--surface-2); border-color: transparent; }
+    .set-input:focus { box-shadow: 0 0 0 0.5px var(--accent); }
+    .set-check:not(.is-done) { background: var(--surface-2); }
+    .add-set { border-color: var(--line-2); border-radius: 14px; }
+    .ex-card.is-done { border-color: var(--accent-line); }
+    .ngoal-valid { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
+
+    /* Mengen-Sheet: Nährwerte als freie Zeile, nur der Tagesstand danach bekommt eine Fläche */
+    .namount-preview { background: transparent; padding: 2px 2px 0; border: 0; }
+
+    /* Druck- und Hover-Feedback einheitlich */
+    .log-head, .nrow-main, .pick-food, .meter, .nmeter, .cal-day { -webkit-tap-highlight-color: transparent; }
+    .log-head:active, .pick-food:active, .nrow-main:active { background: var(--surface-2); }
+    @media (hover: hover) and (pointer: fine) {
+      .btn:hover:not(:disabled) { filter: brightness(1.06); }
+      button.row:hover, .log-head:hover, .pick-food:hover, .nrow-main:hover, .bteaser:hover { background: rgba(255, 255, 255, 0.025); }
+      .icon-btn:hover:not(:disabled), .info-note-btn:hover { color: var(--ink); }
+    }
+
+    /* Fortschrittsbalken: einheitlich rund und weich */
+    .meter-track, .nmeter-track, .nmini-track, .nimpact-bar { border-radius: 999px; }
+    .meter-track i, .nmeter-track i, .nmini-track i { border-radius: 999px; }
   </style>
 </head>
 <body>
@@ -2012,8 +2154,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.12.0';
-    const APP_BUILD = '2.12.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '3.0.0';
+    const APP_BUILD = '3.0.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -2524,6 +2666,7 @@
         statsTab: 'overview',     // overview | progress | body | history
         body: { open: new Set(), limit: 20, listOpen: false, legendOpen: false, figInfo: false, info: false },
         planTab: 'plan',          // plan | library | goals
+        info: new Set(),          // geöffnete ⓘ-Erklärungen
         nutri: { tab: 'track', date: null, detail: null, goalHistOpen: false, weightOpen: false, filter: 'all', pickLimit: 40, range: '7', from: null, to: null, metric: 'kcal', bar: null, open: new Set(), listLimit: 30 },
         calYear: new Date().getFullYear(),
         calMonth: new Date().getMonth(),
@@ -5365,6 +5508,16 @@
         </div>`;
     }
 
+    /** ⓘ-Erklärung: dezenter Knopf, Text erst auf Wunsch (Zustand je id, bleibt bis zum Neustart). */
+    function infoNote(id, text, label = 'Erklärung') {
+      const open = S.ui.info.has(id);
+      return html`
+        <div class="info-note" data-key="info-${id}">
+          <button type="button" class="info-note-btn" data-act="info-note" data-id="${id}" aria-expanded="${open ? 'true' : 'false'}">${icon('info')}<span>${label}</span></button>
+          ${open ? html`<p class="info-note-text">${text}</p>` : ''}
+        </div>`;
+    }
+
     function emptyState({ iconName = 'info', title, text = '', action = null }) {
       return html`
         <div class="empty">
@@ -6811,7 +6964,7 @@
             <button type="button" class="icon-btn" data-act="cal-shift" data-dir="1" aria-label="Nächster Monat">${icon('chevron-right')}</button>
           </div>
           <div class="card-body">
-            <div class="tiles">
+            <div class="tiles tiles--rule">
               <div class="tile"><p class="tile-label">Erledigt</p><p class="tile-value">${cal.done}<small>${cal.done === 1 ? 'Tag' : 'Tage'}</small></p></div>
               <div class="tile"><p class="tile-label">Offen</p><p class="tile-value">${cal.missed}<small>${cal.missed === 1 ? 'Tag' : 'Tage'}</small></p></div>
               <div class="tile"><p class="tile-label">Quote</p><p class="tile-value">${cal.rate === null ? '–' : html`${cal.rate}<small>%</small>`}</p></div>
@@ -6826,11 +6979,18 @@
               <span><i class="lg lg--missed"></i>Offen</span>
             </div>
             ${cal.skipped || cal.sick ? html`<p class="hint cal-skipinfo num">${[cal.skipped ? plural(cal.skipped, 'Tag geskippt', 'Tage geskippt') : '', cal.sick ? `${plural(cal.sick, 'Tag', 'Tage')} krank (zählt nicht zur Quote)` : ''].filter(Boolean).join(' · ')}</p>` : ''}
-            <p class="hint" style="margin-top:12px">Tippe auf einen Tag, um ihn zu öffnen oder nachzutragen.</p>
+            ${infoNote('cal', 'Tippe auf einen Tag, um ihn zu öffnen oder nachzutragen. Kranktage zählen nicht zur Quote.', 'So funktioniert der Kalender')}
             ${isCurrentMonth ? '' : html`<button type="button" class="text-btn" data-act="cal-today">${icon('undo')}Zum aktuellen Monat</button>`}
           </div>
         </section>`;
     }
+
+    Actions['info-note'] = (el) => {
+      const id = el.dataset.id;
+      if (S.ui.info.has(id)) S.ui.info.delete(id); else S.ui.info.add(id);
+      haptic();
+      renderView();
+    };
 
     Actions['cal-shift'] = (el) => {
       let m = S.ui.calMonth + Number(el.dataset.dir);
@@ -7209,8 +7369,8 @@
           <div class="card-body">
             <div class="chart" id="prog-chart" data-morph-skip></div>
             ${legend}
-            ${metric === 'e1rm' ? html`<p class="hint" style="margin-top:12px">Das geschätzte 1RM wird aus Last und Wiederholungen berechnet (Partials zählen halb). Es ist ein Vergleichswert, kein getestetes Maximum.</p>` : ''}
-            ${metric === 'volume' ? html`<p class="hint" style="margin-top:12px">Volumen = Last × Wiederholungen aller Arbeitssätze einer Einheit, inklusive Drop-Stufen.</p>` : ''}
+            ${metric === 'e1rm' ? infoNote('e1rm', 'Das geschätzte 1RM wird aus Last und Wiederholungen berechnet (Partials zählen halb). Es ist ein Vergleichswert, kein getestetes Maximum.', 'Wie wird das berechnet?') : ''}
+            ${metric === 'volume' ? infoNote('volume', 'Volumen = Last × Wiederholungen aller Arbeitssätze einer Einheit, inklusive Drop-Stufen.', 'Wie wird das berechnet?') : ''}
           </div>
         </section>
 
@@ -7764,7 +7924,7 @@
     function planMarkup() {
       const todaySplit = splitForDate(todayIso());
       return html`
-        <p class="hint" style="padding:0 4px">Steht ein Wochentag im Namen (z. B. „Montag – Push“ oder „Sa &amp; So – Pause“), wird der Tag an diesem Wochentag automatisch vorgeschlagen.</p>
+        <div style="padding:0 4px">${infoNote('plan-weekday', html`Steht ein Wochentag im Namen (z. B. „Montag – Push“ oder „Sa &amp; So – Pause“), wird der Tag an diesem Wochentag automatisch vorgeschlagen.`, 'Automatische Tageswahl')}</div>
         <div class="plan-days">${S.splits.map((sp) => planDay(sp, todaySplit))}</div>
         <button type="button" class="btn btn--tonal btn--lg btn--block" data-act="plan-add-day">${icon('plus')}Trainingstag hinzufügen</button>`;
     }
@@ -8236,7 +8396,7 @@
                 <span class="row-end">${icon('chevron-right')}</span>
               </button>` : ''}
           </div>
-          <p class="hint">IRONLOG speichert alles nur auf diesem Gerät – ohne Konto, ohne Cloud. Ein Backup schützt bei Handywechsel oder gelöschten Browserdaten und lässt sich auf einem anderen Gerät wieder einspielen.</p>
+          ${infoNote('backup', 'IRONLOG speichert alles nur auf diesem Gerät – ohne Konto, ohne Cloud. Ein Backup schützt bei Handywechsel oder gelöschten Browserdaten und lässt sich auf einem anderen Gerät wieder einspielen.', 'Warum ein Backup?')}
         </section>
 
         <section class="data-section" aria-labelledby="sec-app">
@@ -12692,15 +12852,18 @@
       const st = weightStats(Nutri.weights, todayIso());
       const tdee = estimateTdee(Nutri.weights, nutriKcalByDate(), todayIso(), S.sessions, Nutri.profile);
       return html`
-        <button type="button" class="card bteaser" data-act="goto-body">
-          <span class="row-icon">${icon('target')}</span>
-          <span class="row-text">
-            <span class="row-title">${st ? html`Gewicht <b class="num">${fmtKg(st.latest.kg)}</b>${st.trendPerWeek !== null ? html` · <span class="num">${fmtSignedKg(st.trendPerWeek)}/Wo.</span>` : ''}` : 'Körpergewicht & Maße'}</span>
-            <span class="row-sub num nw-tdee">${tdee.ok
-              ? html`Verbrauch gesamt ≈ ${fmtNum(tdee.tdee, 0)} kcal<br>Training ${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'} kcal / Ruhe ${fmtNum(tdee.rest, 0)} kcal<br>${energyBasisText(tdee)}`
-              : (st ? 'Statistik › Körper' : 'Check-ins unter Statistik › Körper')}</span>
-          </span>
-          ${icon('chevron-right')}
+        <button type="button" class="card bteaser" data-act="goto-body" aria-label="Körperdaten öffnen">
+          <span class="bteaser-head"><span class="bteaser-kicker">Körper & Verbrauch</span>${icon('chevron-right')}</span>
+          ${st ? html`
+            <span class="bteaser-main num"><b>${fmtKg(st.latest.kg)}</b>${st.trendPerWeek !== null ? html`<i>${fmtSignedKg(st.trendPerWeek)} / Woche</i>` : ''}</span>` : html`
+            <span class="bteaser-main"><span class="bteaser-empty">Gewicht & Maße unter Statistik › Körper</span></span>`}
+          ${tdee.ok ? html`
+            <span class="bteaser-split num">
+              <span><small>Verbrauch</small><b>≈ ${fmtNum(tdee.tdee, 0)}</b></span>
+              <span><small>Training</small><b>${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'}</b></span>
+              <span><small>Ruhe</small><b>${fmtNum(tdee.rest, 0)}</b></span>
+            </span>
+            <span class="row-sub num nw-tdee">${energyBasisText(tdee)}</span>` : (st && tdee.reason ? html`<span class="row-sub nw-tdee">${tdee.reason}</span>` : '')}
         </button>`;
     }
 
@@ -12847,7 +13010,7 @@
       return html`
         <section class="card card-pad ngoals" aria-labelledby="ngoals-title">
           <h2 class="card-title" id="ngoals-title">${trainOn ? 'Ruhetage' : 'Tagesziele'}</h2>
-          <p class="card-sub" style="margin-bottom:14px">Eigene Zielwerte pro Tag. Leer lassen = kein Ziel. Jeder Tag wird mit dem Ziel verglichen, das an diesem Tag galt.</p>
+          <p class="card-sub" style="margin-bottom:12px">Leer lassen = kein Ziel</p>
           <div class="ngoal-rows">${rows('base', rec)}</div>
         </section>
 
@@ -12862,9 +13025,12 @@
             <div class="ngoal-rows">${rows('train', rec && rec.train)}</div>` : ''}
         </section>
 
-        <p class="hint ngoal-valid">${cur
-          ? `Gültig seit ${cur.from === today ? 'heute' : fmtDate(cur.from, 'numeric')}. Änderungen gelten ab heute – frühere Tage behalten ihr damaliges Ziel.`
-          : (Nutri.goals.length ? 'Gilt ab dem ersten festgelegten Tag.' : 'Noch keine Ziele festgelegt.')}</p>
+        <div class="ngoal-valid">
+          <p class="hint num">${cur
+            ? `Gültig seit ${cur.from === today ? 'heute' : fmtDate(cur.from, 'numeric')}`
+            : (Nutri.goals.length ? 'Gilt ab dem ersten festgelegten Tag.' : 'Noch keine Ziele festgelegt.')}</p>
+          ${infoNote('goals', 'Änderungen gelten ab heute – frühere Tage behalten ihr damaliges Ziel. Jeder Tag wird mit dem Ziel verglichen, das an diesem Tag galt.', 'Wie gelten Ziele?')}
+        </div>
 
         ${hist.length ? html`
           <section class="${cls('card log ngoal-hist', open && 'is-open')}">
