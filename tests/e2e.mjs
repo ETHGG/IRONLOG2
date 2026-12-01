@@ -257,6 +257,10 @@ await check('Körperprofil: Größe & Geschlecht bleiben gespeichert, Verbrauch 
   assert.equal(await p.locator('[data-change="body-height"]').inputValue(), '180');
   assert.equal(await p.locator('[data-change="body-sex"]').inputValue(), 'm');
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT, fullPage: false });
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(300);
+  const ov = p.locator('[data-act="nutri-tab"][data-v="overview"]'); if (await ov.count()) await ov.first().click();
+  await p.waitForSelector('.bfig .bfig-svg path');
+  await p.waitForTimeout(400); assert.match(await p.locator('.bfig').first().textContent(), /Gewicht[\s\S]*80/);
 });
 
 await browser.close();

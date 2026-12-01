@@ -387,6 +387,30 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     assert.equal(r.anchor.method, 'katch');
     near(r.anchor.bodyFat, 0.4 * 16.1 + 0.6 * (64 - 20 * 180 / 85), 0.1);   // Mischung aus entspannten Werten
   });
+  test('Körperfigur: jüngste Werte, Veränderung seit Start, Breite folgt dem Umfang', () => {
+    const list = app.normWeightList([
+      { id: 'a', date: '2026-10-01', kg: 84, m: { waist_r: 90, armL_r: 34, armR_r: 35 } },
+      { id: 'b', date: '2026-11-20', kg: 81.5, m: { waist_r: 86.5, arm_r: 36 } }
+    ]);
+    const m = app.bodyFigureModel(list, { heightCm: 180, sex: 'm' });
+    assert.equal(m.sex, 'm');
+    assert.equal(m.parts.waist.value, 86.5);
+    assert.equal(m.parts.waist.delta, -3.5);
+    near(m.parts.arm.delta, 1.5, 1e-9);                     // L/R gemittelt (34,5) → 36
+    assert.equal(m.parts.hip.measured, false);              // fehlt → Referenz zum Zeichnen
+    assert.equal(m.kg.delta, -2.5);
+    assert.equal(m.changed, true);
+    const g = app.bodyFigureGeometry(m);
+    const g0 = app.bodyFigureGeometry(m, { use: 'start' });
+    assert.ok(g.widths.waist < g0.widths.waist);
+    assert.match(g.body, /^M[\d.]+ [\d.]+C/);
+    assert.ok(g.body.endsWith('Z'));
+    const w = app.bodyFigureModel([], { sex: 'w' });
+    assert.equal(w.measuredCount, 0);
+    assert.equal(w.kg, null);
+    assert.ok(app.bodyFigureGeometry(w).bun);              // Frauenfigur mit Dutt
+    assert.equal(app.bodyFigureModel([], null).sexKnown, false);
+  });
   test('Taillen-Check dämpft Gewichtsanstieg', () => {
     const mk = (waistNow) => app.normWeightList([
       ...series(35, 80, 0.03).map((c) => ({ ...c })),

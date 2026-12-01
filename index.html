@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.8.1-ernaehrung">
+  <meta name="ironlog-build" content="2.9.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1415,6 +1415,31 @@
     .bm-switch { margin: 2px 0 0; }
     .bc-photo { display: flex; align-items: flex-start; gap: 6px; font-size: 0.75rem; }
     .bc-photo .icon { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+    .bfig .nsec-head { align-items: center; }
+    .bfig .btn--sm .icon { width: 16px; height: 16px; }
+    .bfig-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+    .bfig-stats > div { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); min-width: 0; }
+    .bfig-stats span { font-size: 0.6875rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
+    .bfig-stats b { font-size: 1.0625rem; font-weight: 750; white-space: nowrap; }
+    .bfig-stats .bdelta { align-self: flex-start; max-width: 100%; font-style: normal; font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bfig-wrap { margin: 6px -6px 0; }
+    .bfig-svg { display: block; width: 100%; height: auto; }
+    .bfig-stroke > * { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
+    .bfig-mask > * { fill: var(--surface); stroke: none; }
+    .bfig-fill { opacity: .32; }
+    .bfig-fill > * { fill: url(#bfigGrad); stroke: none; }
+    .bfig-start > * { fill: none; stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2.5 2.5; opacity: .75; }
+    .bfig-lead { stroke: var(--line-2); stroke-width: 1; fill: none; }
+    .bfig-dot { fill: var(--accent); }
+    .bfig-dot.is-ref { fill: var(--ink-ghost); }
+    .bfig-name { font-size: 10px; fill: var(--ink-3); font-weight: 600; }
+    .bfig-val { font-size: 12.5px; fill: var(--ink); font-weight: 750; font-variant-numeric: tabular-nums; }
+    .bfig-val.is-empty { fill: var(--ink-ghost); }
+    .bfig-d { font-size: 10.5px; font-weight: 650; fill: var(--ink-2); }
+    .bfig-d.is-down { fill: var(--accent); }
+    .bfig-d.is-up { fill: var(--warn); }
+    .bfig-note { font-size: 0.75rem; margin-top: 2px; }
+    .bfig .nw-tdee { display: block; margin-top: 6px; font-size: 0.8125rem; }
     .bteaser { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; }
     .bteaser .row-title b { font-weight: 750; }
     .bteaser > .icon { color: var(--ink-3); width: 18px; height: 18px; }
@@ -1911,8 +1936,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.8.1';
-    const APP_BUILD = '2.8.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.9.0';
+    const APP_BUILD = '2.9.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -9183,6 +9208,165 @@
     }
 
 
+
+    /* ---------- Körper-Figur: Maße → Silhouette (rein rechnerisch, getestet) ----------------- */
+    // Referenzmaße (cm), wenn ein Wert fehlt – mittlere Erwachsene, nur fürs Zeichnen
+    const FIGURE_REF = {
+      m: { heightCm: 178, neck: 39, shoulders: 116, chest: 100, waist: 85, hip: 98, arm: 33, thigh: 56 },
+      w: { heightCm: 166, neck: 33, shoulders: 102, chest: 90, waist: 72, hip: 99, arm: 28, thigh: 56 }
+    };
+    const FIGURE_PARTS = [
+      ['neck', 'Hals', ['neck']],
+      ['shoulders', 'Schultern', ['shoulders_r']],
+      ['chest', 'Brust', ['chest_r']],
+      ['arm', 'Oberarm', ['arm_r', 'armL_r', 'armR_r']],
+      ['waist', 'Taille', ['waist_r']],
+      ['hip', 'Hüfte', ['hip_r']],
+      ['thigh', 'Oberschenkel', ['thigh_r', 'thighL_r', 'thighR_r']]
+    ];
+
+    /** Wert eines Körperteils aus einem Werte-Objekt (L/R gemittelt, sonst der gemeinsame Wert). */
+    function figurePartValue(m, keys) {
+      if (!m) return null;
+      if (m[keys[0]] !== undefined) return m[keys[0]];
+      const sides = keys.slice(1).map((k) => m[k]).filter((v) => v !== undefined);
+      return sides.length ? sides.reduce((a, b) => a + b, 0) / sides.length : null;
+    }
+
+    /**
+     * Modell für die Figur: jüngster Wert je Körperteil (entspannt) und Veränderung seit dem ersten Check-in
+     * mit diesem Teil. Gewicht ebenso. Fehlende Teile werden mit Referenzmaßen gezeichnet (measured: false).
+     */
+    function bodyFigureModel(all, profile) {
+      const p = normBodyProfile(profile);
+      const sex = p.sex || 'm';
+      const ref = FIGURE_REF[sex];
+      const parts = {};
+      for (const [id, label, keys] of FIGURE_PARTS) {
+        let first = null;
+        let last = null;
+        for (const c of all) {
+          const v = figurePartValue(c.m, keys);
+          if (v === null) continue;
+          if (!first) first = { value: v, date: c.date };
+          last = { value: v, date: c.date };
+        }
+        parts[id] = last
+          ? { label, value: Math.round(last.value * 10) / 10, date: last.date, delta: first.date < last.date ? Math.round((last.value - first.value) * 10) / 10 : null, measured: true, draw: last.value, start: first.value }
+          : { label, value: null, date: null, delta: null, measured: false, draw: ref[id], start: ref[id] };
+      }
+      const kgs = kgList(all);
+      const kg = kgs.length ? {
+        value: kgs[kgs.length - 1].kg,
+        delta: kgs.length > 1 && kgs[0].date < kgs[kgs.length - 1].date ? Math.round((kgs[kgs.length - 1].kg - kgs[0].kg) * 10) / 10 : null,
+        since: kgs[0].date
+      } : null;
+      const changed = Object.values(parts).some((x) => x.delta !== null && Math.abs(x.delta) >= 0.5);
+      return { sex, sexKnown: !!p.sex, heightCm: p.heightCm || ref.heightCm, parts, kg, changed, measuredCount: Object.values(parts).filter((x) => x.measured).length };
+    }
+
+    /** Catmull-Rom → kubische Bézier, glatte Kurve durch alle Punkte. */
+    function smoothPath(pts, closed = false) {
+      if (pts.length < 2) return '';
+      const f = (n) => Math.round(n * 10) / 10;
+      const at = (i) => pts[closed ? (i + pts.length) % pts.length : Math.max(0, Math.min(pts.length - 1, i))];
+      let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+      const n = closed ? pts.length : pts.length - 1;
+      for (let i = 0; i < n; i++) {
+        const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+        const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+        const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+        d += `C${f(c1[0])} ${f(c1[1])} ${f(c2[0])} ${f(c2[1])} ${f(p2[0])} ${f(p2[1])}`;
+      }
+      return closed ? `${d}Z` : d;
+    }
+
+    /**
+     * Geometrie der Silhouette (Vorderansicht) in Pixeln. Breiten folgen den Umfängen (Umfang → sichtbare Breite
+     * über anatomische Faktoren), Höhen den Körperproportionen. cx = Mittelachse, top/size = Lage & Gesamthöhe.
+     */
+    function bodyFigureGeometry(model, { cx = 170, top = 14, size = 270, use = 'draw' } = {}) {
+      const H = model.heightCm;
+      const k = size / H;                                    // px pro cm
+      const P = {};
+      for (const [id, part] of Object.entries(model.parts)) P[id] = { draw: part[use] };
+      const fem = model.sex === 'w';
+      const w = {                                            // halbe sichtbare Breiten in cm
+        neck: P.neck.draw / Math.PI / 2,
+        shoulders: P.shoulders.draw * 0.4 / 2,
+        chest: P.chest.draw * 0.32 / 2,
+        waist: P.waist.draw * 0.335 / 2,
+        hip: P.hip.draw * 0.36 / 2,
+        thigh: P.thigh.draw / Math.PI / 2,
+        arm: P.arm.draw / Math.PI / 2
+      };
+      const X = (cm) => cx + cm * k;
+      const Xm = (cm) => cx - cm * k;
+      const Y = (frac) => top + frac * size;
+      // Rumpf + Beine, rechte Hälfte von oben (Hals) nach unten und innen wieder hoch
+      const legC = Math.max(w.hip - w.thigh, w.thigh * 0.55);          // Beinmitte
+      const knee = w.thigh * 0.62;
+      const calf = w.thigh * 0.66;
+      const ankle = w.thigh * 0.36;
+      const inner = (half) => Math.max(0.6, legC - half);
+      const right = [
+        [w.neck, 0.142], [w.neck * 1.02, 0.163],
+        [w.shoulders * 0.72, 0.178], [w.shoulders, 0.198],
+        [Math.max(w.chest, w.waist) * 1.0, 0.245],
+        [w.chest * (fem ? 1.04 : 1.02), fem ? 0.29 : 0.28],
+        [w.waist, fem ? 0.39 : 0.4],
+        [w.hip, fem ? 0.495 : 0.5],
+        [legC + w.thigh, 0.555],
+        [legC + knee, 0.725],
+        [legC + calf, 0.81],
+        [legC + ankle, 0.94],
+        [legC + ankle * 1.7, 0.985],
+        [legC + ankle * 0.1, 0.99],
+        [inner(ankle * 0.9), 0.94],
+        [inner(calf * 0.95), 0.81],
+        [inner(knee), 0.725],
+        [inner(w.thigh), 0.575],
+        [0, 0.525]
+      ];
+      const pts = [
+        ...right.map(([x, y]) => [X(x), Y(y)]),
+        ...right.slice(0, -1).reverse().map(([x, y]) => [Xm(x), Y(y)])
+      ];
+      // Arme: hängen leicht schräg neben dem Rumpf
+      const armX = w.shoulders - w.arm * 0.55;
+      const armOut = Math.max(armX + w.arm * 0.3, w.waist + w.arm * 0.9) - armX;
+      const armPts = (sgn) => {
+        const x0 = armX;
+        const seg = [
+          [x0, 0.19, w.arm * 0.95], [x0 + armOut * 0.35, 0.265, w.arm], [x0 + armOut * 0.6, 0.33, w.arm * 0.78],
+          [x0 + armOut * 0.8, 0.39, w.arm * 0.82], [x0 + armOut, 0.455, w.arm * 0.5], [x0 + armOut * 1.04, 0.51, w.arm * 0.62]
+        ];
+        const outer = seg.map(([x, y, r]) => [cx + sgn * (x + r) * k, Y(y)]);
+        const innerS = seg.slice().reverse().map(([x, y, r]) => [cx + sgn * (x - r) * k, Y(y)]);
+        return smoothPath([...outer, [cx + sgn * (x0 + armOut * 1.04) * k, Y(0.535)], ...innerS], true);
+      };
+      const headRx = (fem ? 7.2 : 7.8) * k;
+      const headRy = 11.5 * k;
+      const anchors = {                                     // Andockpunkte der Beschriftungen (rechts/links)
+        neck: [X(w.neck), Y(0.152)],
+        shoulders: [Xm(w.shoulders + w.arm * 0.4), Y(0.198)],
+        chest: [X(w.chest * 0.6), Y(0.275)],
+        arm: [X(armX + armOut * 0.35 + w.arm), Y(0.265)],
+        waist: [Xm(w.waist), Y(fem ? 0.39 : 0.4)],
+        hip: [Xm(w.hip), Y(fem ? 0.495 : 0.5)],
+        thigh: [X(legC + w.thigh), Y(0.6)]
+      };
+      return {
+        body: smoothPath(pts, true),
+        armR: armPts(1),
+        armL: armPts(-1),
+        head: { cx, cy: Y(0.068), rx: headRx, ry: headRy },
+        bun: fem ? { cx, cy: Y(0.068) - headRy * 0.95, r: headRx * 0.55 } : null,
+        anchors,
+        widths: w
+      };
+    }
+
     /* ---------- Physiologischer Anker: KFA, fettfreie Masse, Grundumsatz --------------------- */
     const BODY_DEFAULT_AGE = 30;   // Mifflin-St Jeor braucht ein Alter; ohne Angabe ein mittlerer Wert
 
@@ -11465,7 +11649,7 @@
 
       if (!Nutri.log.length) {
         return html`
-          ${bodyTeaserMarkup()}
+          ${bodyFigureMarkup()}
           ${rangeCtl}
           <div class="card">${emptyState({
             iconName: 'chart', title: 'Noch keine Daten',
@@ -11492,7 +11676,7 @@
         </div>`);
 
       return html`
-        ${bodyTeaserMarkup()}
+        ${bodyFigureMarkup()}
         ${rangeCtl}
         <section class="card card-pad" aria-labelledby="navg-title">
           <div class="nsec-head">
@@ -12047,6 +12231,69 @@
     }
 
     /** Kompakter Hinweis in der Ernährungs-Übersicht: Gewicht + Verbrauch, Details unter Statistik › Körper. */
+    /** Figur in der Ernährungs-Übersicht: Silhouette nach den Maßen, Werte & Veränderung seit Start, Verbrauch. */
+    function bodyFigureMarkup() {
+      const model = bodyFigureModel(Nutri.weights, Nutri.profile);
+      const g = bodyFigureGeometry(model);
+      const g0 = model.changed ? bodyFigureGeometry(model, { use: 'start' }) : null;
+      const shapes = (geo) => `<path d="${geo.armL}"/><path d="${geo.armR}"/><path d="${geo.body}"/>`
+        + `<ellipse cx="${geo.head.cx}" cy="${geo.head.cy.toFixed(1)}" rx="${geo.head.rx.toFixed(1)}" ry="${geo.head.ry.toFixed(1)}"/>`
+        + (geo.bun ? `<circle cx="${geo.bun.cx}" cy="${geo.bun.cy.toFixed(1)}" r="${geo.bun.r.toFixed(1)}"/>` : '');
+      const tdee = estimateTdee(Nutri.weights, nutriKcalByDate(), todayIso(), S.sessions, Nutri.profile);
+      const VW = 340;
+      const labelSide = { neck: 'r', chest: 'r', arm: 'r', thigh: 'r', shoulders: 'l', waist: 'l', hip: 'l' };
+      const order = { r: ['neck', 'chest', 'arm', 'thigh'], l: ['shoulders', 'waist', 'hip'] };
+      const sgn = (v) => (v > 0.04 ? '+' : v < -0.04 ? '−' : '±');
+      const labels = [];
+      for (const side of ['r', 'l']) {
+        let lastY = -99;
+        for (const id of order[side]) {
+          const part = model.parts[id];
+          const [ax, ay] = g.anchors[id];
+          const y = Math.max(ay, lastY + 30);
+          lastY = y;
+          const tx = side === 'r' ? VW - 6 : 6;
+          const anchor = side === 'r' ? 'end' : 'start';
+          const lineEnd = side === 'r' ? VW - 72 : 72;
+          const valTxt = part.measured ? `${fmtNum(part.value, 1)} cm` : '–';
+          const dTxt = part.delta !== null ? `${sgn(part.delta)}${fmtNum(Math.abs(part.delta), 1)}` : '';
+          labels.push(`
+            <path class="bfig-lead" d="M${ax.toFixed(1)} ${ay.toFixed(1)} L${lineEnd} ${y.toFixed(1)}"/>
+            <circle class="bfig-dot${part.measured ? '' : ' is-ref'}" cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.2"/>
+            <text class="bfig-name" x="${tx}" y="${(y - 4).toFixed(1)}" text-anchor="${anchor}">${esc(part.label)}</text>
+            <text class="bfig-val${part.measured ? '' : ' is-empty'}" x="${tx}" y="${(y + 9).toFixed(1)}" text-anchor="${anchor}">${esc(valTxt)}${dTxt ? `<tspan class="bfig-d${part.delta < -0.04 ? ' is-down' : part.delta > 0.04 ? ' is-up' : ''}" dx="4">${esc(dTxt)}</tspan>` : ''}</text>`);
+        }
+      }
+      const svg = `
+        <svg class="bfig-svg" viewBox="0 0 ${VW} 300" role="img" aria-label="Körperfigur nach deinen Maßen">
+          <defs><linearGradient id="bfigGrad" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="290"><stop offset="0" stop-color="var(--accent)" stop-opacity="1"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".25"/></linearGradient></defs>
+          <g class="bfig-stroke">${shapes(g)}</g><g class="bfig-mask">${shapes(g)}</g><g class="bfig-fill">${shapes(g)}</g>
+          ${g0 ? `<g class="bfig-start"><path d="${g0.body}"/></g>` : ''}
+          ${labels.join('')}
+        </svg>`;
+      const kg = model.kg;
+      const bf = tdee.anchor && tdee.anchor.bodyFat !== null ? tdee.anchor.bodyFat : null;
+      return html`
+        <section class="card card-pad bfig" aria-labelledby="bfig-title">
+          <div class="nsec-head">
+            <h2 class="card-title" id="bfig-title">Körper</h2>
+            <button type="button" class="btn btn--ghost btn--sm" data-act="goto-body">Details ${icon('chevron-right')}</button>
+          </div>
+          <div class="bfig-stats num">
+            <div><span>Gewicht</span><b>${kg ? fmtKg(kg.value) : '–'}</b>${kg && kg.delta !== null ? html`<i class="${cls('bdelta', kg.delta > 0.04 && 'is-up', kg.delta < -0.04 && 'is-down')}">${fmtSignedKg(kg.delta)}</i>` : ''}</div>
+            <div><span>KFA</span><b>${bf !== null ? `${fmtNum(bf, 1)} %` : '–'}</b>${tdee.anchor && tdee.anchor.lbm ? html`<i class="bdelta">fettfrei ${fmtNum(Math.round(tdee.anchor.lbm), 0)} kg</i>` : ''}</div>
+            <div><span>Ø Bilanz</span><b>${tdee.ok && tdee.balance !== null ? fmtBalance(tdee.balance).replace(' kcal/Tag', '') : '–'}</b>${tdee.ok && tdee.balance !== null ? html`<i class="bdelta">kcal/Tag</i>` : ''}</div>
+          </div>
+          <div class="bfig-wrap">${raw(svg)}</div>
+          <p class="hint bfig-note num">${model.measuredCount
+            ? `Veränderung seit dem ersten Check-in${kg && kg.since ? ` (${fmtDate(kg.since, 'short')})` : ''}${model.changed ? ' · gestrichelt: Start' : ''} · Umfänge entspannt`
+            : 'Trag Umfänge im Check-in ein – die Figur passt sich deinen Maßen an.'}${model.sexKnown ? '' : ' · Geschlecht unter Statistik › Körper wählen'}</p>
+          <p class="row-sub num nw-tdee">${tdee.ok
+            ? html`Verbrauch gesamt ≈ ${fmtNum(tdee.tdee, 0)} kcal<br>Training ${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'} kcal / Ruhe ${fmtNum(tdee.rest, 0)} kcal<br>${energyBasisText(tdee)}`
+            : (tdee.reason || '')}</p>
+        </section>`;
+    }
+
     function bodyTeaserMarkup() {
       const st = weightStats(Nutri.weights, todayIso());
       const tdee = estimateTdee(Nutri.weights, nutriKcalByDate(), todayIso(), S.sessions, Nutri.profile);
@@ -12602,7 +12849,7 @@
         maxAmountForKcal, netAnalysisCalc,
         normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope,
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
-        weightTrendSeries, sessionEnergy, eatByDate, ENERGY, normBodyProfile, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
+        weightTrendSeries, sessionEnergy, eatByDate, ENERGY, normBodyProfile, bodyFigureModel, bodyFigureGeometry, smoothPath, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
         parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
         finishDraft, calendarMonth, upsertSession,
         html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion

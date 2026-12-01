@@ -1,6 +1,6 @@
 {
   "name": "ironlog",
-  "version": "2.8.1",
+  "version": "2.9.0",
   "private": true,
   "description": "IRONLOG – Training & Ernährung (PWA, eine HTML-Datei). Die App selbst braucht keinen Build; package.json dient nur den Tests.",
   "type": "module",
