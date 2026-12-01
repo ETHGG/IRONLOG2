@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.9.0-ernaehrung">
+  <meta name="ironlog-build" content="2.9.1-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1421,6 +1421,7 @@
     .bfig-stats > div { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); min-width: 0; }
     .bfig-stats span { font-size: 0.6875rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
     .bfig-stats b { font-size: 1.0625rem; font-weight: 750; white-space: nowrap; }
+    .bfig-stats .bfig-sub { font-style: normal; font-size: 0.75rem; font-weight: 600; color: var(--ink-3); line-height: 1.25; margin-top: 2px; overflow-wrap: anywhere; }
     .bfig-stats .bdelta { align-self: flex-start; max-width: 100%; font-style: normal; font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bfig-wrap { margin: 6px -6px 0; }
     .bfig-svg { display: block; width: 100%; height: auto; }
@@ -1936,8 +1937,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.9.0';
-    const APP_BUILD = '2.9.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.9.1';
+    const APP_BUILD = '2.9.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -12281,7 +12282,7 @@
           </div>
           <div class="bfig-stats num">
             <div><span>Gewicht</span><b>${kg ? fmtKg(kg.value) : '–'}</b>${kg && kg.delta !== null ? html`<i class="${cls('bdelta', kg.delta > 0.04 && 'is-up', kg.delta < -0.04 && 'is-down')}">${fmtSignedKg(kg.delta)}</i>` : ''}</div>
-            <div><span>KFA</span><b>${bf !== null ? `${fmtNum(bf, 1)} %` : '–'}</b>${tdee.anchor && tdee.anchor.lbm ? html`<i class="bdelta">fettfrei ${fmtNum(Math.round(tdee.anchor.lbm), 0)} kg</i>` : ''}</div>
+            <div><span>KFA</span><b>${bf !== null ? `${fmtNum(bf, 1)} %` : '–'}</b>${tdee.anchor && tdee.anchor.lbm ? html`<i class="bfig-sub">${fmtNum(Math.round(tdee.anchor.lbm), 0)} kg fettfrei</i>` : ''}</div>
             <div><span>Ø Bilanz</span><b>${tdee.ok && tdee.balance !== null ? fmtBalance(tdee.balance).replace(' kcal/Tag', '') : '–'}</b>${tdee.ok && tdee.balance !== null ? html`<i class="bdelta">kcal/Tag</i>` : ''}</div>
           </div>
           <div class="bfig-wrap">${raw(svg)}</div>
