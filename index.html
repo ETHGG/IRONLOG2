@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.10.0-ernaehrung">
+  <meta name="ironlog-build" content="2.10.1-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1433,7 +1433,9 @@
     .bfig-mask > * { fill: var(--surface); stroke: none; }
     .bfig-fill { opacity: .32; }
     .bfig-fill > * { fill: url(#bfigGrad); stroke: none; }
-    .bfig-zones { opacity: .62; }
+    .bfig-zones { opacity: .92; }
+    .bfig.has-zones .bfig-fill > * { fill: var(--ink-3); }
+    .bfig.has-zones .bfig-fill { opacity: .22; }
     .bfig-val--sm { font-size: 11.5px; }
     .bfig-side { fill: var(--ink-3); font-weight: 700; font-size: 10px; }
     .bleg { margin-top: 8px; border-top: 1px solid var(--line); }
@@ -1955,8 +1957,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.10.0';
-    const APP_BUILD = '2.10.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.10.1';
+    const APP_BUILD = '2.10.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -9336,13 +9338,13 @@
      *   Muskel (Arme, Brust, Beine): Unterschied angespannt − entspannt; Schultern: Schulter- zu Taillenumfang.
      */
     const FIGURE_CLASSES = {
-      'mus-high': { color: '#16a34a', label: 'Überdurchschnittlich Muskel', group: 'mus' },
-      'mus-mid': { color: '#4ade80', label: 'Durchschnittlich Muskel', group: 'mus' },
-      'mus-low': { color: '#d9f99d', label: 'Wenig Muskel erkennbar', group: 'mus' },
-      'fat-low': { color: '#2dd4bf', label: 'Schlank', group: 'fat' },
-      'fat-mid': { color: '#facc15', label: 'Leicht erhöhter Fettanteil', group: 'fat' },
-      'fat-high': { color: '#f97316', label: 'Erhöhter Fettanteil', group: 'fat' },
-      'fat-vhigh': { color: '#ef4444', label: 'Hoher Fettanteil', group: 'fat' },
+      'mus-high': { color: '#15803d', label: 'Überdurchschnittlich Muskel', group: 'mus' },
+      'mus-mid': { color: '#22c55e', label: 'Durchschnittlich Muskel', group: 'mus' },
+      'mus-low': { color: '#bbf7d0', label: 'Wenig Muskel erkennbar', group: 'mus' },
+      'fat-low': { color: '#38bdf8', label: 'Schlank', group: 'fat' },
+      'fat-mid': { color: '#fde047', label: 'Leicht erhöhter Fettanteil', group: 'fat' },
+      'fat-high': { color: '#fb923c', label: 'Erhöhter Fettanteil', group: 'fat' },
+      'fat-vhigh': { color: '#dc2626', label: 'Hoher Fettanteil', group: 'fat' },
       none: { color: null, label: 'Keine Einschätzung (Wert fehlt)', group: 'none' }
     };
     const FIGURE_PUMP = {                                    // cm Unterschied angespannt − entspannt: [viel, durchschnittlich]
@@ -12428,7 +12430,7 @@
             <linearGradient id="bfigGrad" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="290"><stop offset="0" stop-color="var(--accent)" stop-opacity="1"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".25"/></linearGradient>
             <clipPath id="bfigClipBody"><path d="${g.body}"/></clipPath>
             <clipPath id="bfigClipArms"><path d="${g.armL}"/><path d="${g.armR}"/></clipPath>
-            <filter id="bfigSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.5"/></filter>
+            <filter id="bfigSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter>
           </defs>
           <g class="bfig-stroke">${shapes(g)}</g><g class="bfig-mask">${shapes(g)}</g><g class="bfig-fill">${shapes(g)}</g>
           ${anyZone ? `<g class="bfig-zones" clip-path="url(#bfigClipBody)"><g filter="url(#bfigSoft)">${zoneIds.map(zoneRect).join('')}</g></g>
@@ -12445,7 +12447,7 @@
         return html`<li class="${cls('bleg-row', !used.has(id) && 'is-unused')}"><i class="bleg-sw" style="${c.color ? `background:${c.color}` : ''}"></i>${c.label}</li>`;
       };
       return html`
-        <section class="card card-pad bfig" aria-labelledby="bfig-title">
+        <section class="${cls('card card-pad bfig', anyZone && 'has-zones')}" aria-labelledby="bfig-title">
           <div class="nsec-head">
             <h2 class="card-title" id="bfig-title">${inStats ? 'Figur' : 'Körper'}</h2>
             ${inStats ? '' : html`<button type="button" class="btn btn--ghost btn--sm" data-act="goto-body">Details ${icon('chevron-right')}</button>`}
