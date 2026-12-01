@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.9.2-ernaehrung">
+  <meta name="ironlog-build" content="2.9.3-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1417,6 +1417,9 @@
     .bc-photo { display: flex; align-items: flex-start; gap: 6px; font-size: 0.75rem; }
     .bc-photo .icon { flex: none; width: 14px; height: 14px; margin-top: 1px; }
     .bfig .nsec-head { align-items: center; }
+    .bh-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding-bottom: 16px; }
+    .bh-chevron { width: 20px; height: 20px; color: var(--ink-3); transition: transform .2s ease; flex: none; }
+    .bh-toggle[aria-expanded="true"] .bh-chevron { transform: rotate(180deg); }
     .bfig .btn--sm .icon { width: 16px; height: 16px; }
     .bfig-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
     .bfig-stats > div { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); min-width: 0; }
@@ -1938,8 +1941,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.9.2';
-    const APP_BUILD = '2.9.2-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.9.3';
+    const APP_BUILD = '2.9.3-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -2448,7 +2451,7 @@
       ui: {
         tab: 'workout',
         statsTab: 'overview',     // overview | progress | body | history
-        body: { open: new Set(), limit: 20 },
+        body: { open: new Set(), limit: 20, listOpen: false },
         planTab: 'plan',          // plan | library | goals
         nutri: { tab: 'track', date: null, detail: null, goalHistOpen: false, weightOpen: false, filter: 'all', pickLimit: 40, range: '7', from: null, to: null, metric: 'kcal', bar: null, open: new Set(), listLimit: 30 },
         calYear: new Date().getFullYear(),
@@ -11651,7 +11654,7 @@
 
       if (!Nutri.log.length) {
         return html`
-          ${bodyFigureMarkup()}
+          ${bodyTeaserMarkup()}
           ${rangeCtl}
           <div class="card">${emptyState({
             iconName: 'chart', title: 'Noch keine Daten',
@@ -11678,7 +11681,7 @@
         </div>`);
 
       return html`
-        ${bodyFigureMarkup()}
+        ${bodyTeaserMarkup()}
         ${rangeCtl}
         <section class="card card-pad" aria-labelledby="navg-title">
           <div class="nsec-head">
@@ -11992,8 +11995,12 @@
 
         ${newest.length ? html`
           <section class="card nlog-card" aria-labelledby="bh-title">
-            <div class="card-head"><div><h2 class="card-title" id="bh-title">Check-ins</h2><p class="card-sub">${plural(newest.length, 'Eintrag', 'Einträge')} · Antippen für Details</p></div></div>
-            <div class="nlog-list">
+            <button type="button" class="card-head bh-toggle" data-act="body-list-toggle" aria-expanded="${S.ui.body.listOpen ? 'true' : 'false'}" aria-controls="bh-list">
+              <div><h2 class="card-title" id="bh-title">Check-ins</h2><p class="card-sub">${plural(newest.length, 'Eintrag', 'Einträge')}${S.ui.body.listOpen ? ' · Antippen für Details' : ` · zuletzt ${fmtDate(newest[0].date, 'short')}`}</p></div>
+              ${icon('chevron-down', 'bh-chevron')}
+            </button>
+            ${S.ui.body.listOpen ? html`
+            <div class="nlog-list" id="bh-list">
               ${shown.map((c) => {
                 const open = S.ui.body.open.has(c.id);
                 const d = checkinDeltas(list, c);
@@ -12018,8 +12025,9 @@
                   </div>`;
               })}
             </div>
-            ${newest.length > shown.length ? html`<button type="button" class="btn btn--ghost btn--block" data-act="body-more">${plural(newest.length - shown.length, 'weiterer Check-in', 'weitere Check-ins')} anzeigen</button>` : ''}
-          </section>` : html`
+            ${newest.length > shown.length ? html`<button type="button" class="btn btn--ghost btn--block" data-act="body-more">${plural(newest.length - shown.length, 'weiterer Check-in', 'weitere Check-ins')} anzeigen</button>` : ''}` : ''}
+          </section>
+          ${bodyFigureMarkup({ inStats: true })}` : html`
           <div class="card">${emptyState({
             iconName: 'target', title: 'Noch keine Check-ins',
             text: 'Trag dein Gewicht und auf Wunsch Umfänge ein – alle Felder sind optional. Morgens nur kurz wiegen reicht.'
@@ -12027,6 +12035,7 @@
     }
 
     Actions['body-toggle'] = (el) => toggleFold(el, S.ui.body.open, el.dataset.id);
+    Actions['body-list-toggle'] = () => { S.ui.body.listOpen = !S.ui.body.listOpen; renderView('stats'); };
     Actions['body-more'] = () => { S.ui.body.limit += 20; renderView('stats'); };
     Actions['body-checkin'] = () => openCheckinSheet({});
     Changes['body-height'] = (el) => { const v = parseNum(el.value); Nutri.setProfile({ heightCm: v }); renderView('stats'); };
@@ -12234,7 +12243,7 @@
 
     /** Kompakter Hinweis in der Ernährungs-Übersicht: Gewicht + Verbrauch, Details unter Statistik › Körper. */
     /** Figur in der Ernährungs-Übersicht: Silhouette nach den Maßen, Werte & Veränderung seit Start, Verbrauch. */
-    function bodyFigureMarkup() {
+    function bodyFigureMarkup({ inStats = false } = {}) {
       const model = bodyFigureModel(Nutri.weights, Nutri.profile);
       const g = bodyFigureGeometry(model);
       const g0 = model.changed ? bodyFigureGeometry(model, { use: 'start' }) : null;
@@ -12278,8 +12287,8 @@
       return html`
         <section class="card card-pad bfig" aria-labelledby="bfig-title">
           <div class="nsec-head">
-            <h2 class="card-title" id="bfig-title">Körper</h2>
-            <button type="button" class="btn btn--ghost btn--sm" data-act="goto-body">Details ${icon('chevron-right')}</button>
+            <h2 class="card-title" id="bfig-title">${inStats ? 'Figur' : 'Körper'}</h2>
+            ${inStats ? '' : html`<button type="button" class="btn btn--ghost btn--sm" data-act="goto-body">Details ${icon('chevron-right')}</button>`}
           </div>
           <div class="bfig-stats num">
             <div><span>Gewicht</span><b>${kg ? fmtKg(kg.value) : '–'}</b>${kg && kg.delta !== null ? html`<i class="${cls('bdelta', kg.delta > 0.04 && 'is-up', kg.delta < -0.04 && 'is-down')}">${fmtSignedKg(kg.delta)}</i>` : ''}</div>
