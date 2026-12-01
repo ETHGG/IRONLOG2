@@ -241,6 +241,24 @@ await check('Großes Backup in der Android-App: Kopieren in Teilen, Zusammensetz
   assert.match(await top(p).locator('.confirm-list, [data-choice]').first().innerText(), /\S/, 'Backup wurde erkannt');
 }, { userAgent: WEBVIEW_UA });
 
+await check('Körperprofil: Größe & Geschlecht bleiben gespeichert, Verbrauch erscheint', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true], ['bodyWeights', [{ id: 'w1', date: '2026-01-01', kg: 80 }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  await p.locator('[data-act="stats-tab"][data-v="body"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-change="body-height"]').fill('180');
+  await p.locator('[data-change="body-height"]').blur(); await p.waitForTimeout(250);
+  await p.locator('[data-change="body-sex"]').selectOption('m'); await p.waitForTimeout(400);
+  assert.match(await p.locator('.btdee').innerText(), /Training[\s\S]*Ruhe/);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(400);
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  await p.locator('[data-act="stats-tab"][data-v="body"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-change="body-height"]').inputValue(), '180');
+  assert.equal(await p.locator('[data-change="body-sex"]').inputValue(), 'm');
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT, fullPage: false });
+});
+
 await browser.close();
 server.close();
 

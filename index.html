@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.7.3-ernaehrung">
+  <meta name="ironlog-build" content="2.8.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1334,6 +1334,9 @@
       .nnet-result-vals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     .nquick { gap: 16px; }
+    .etile-split { margin-top: 2px; font-size: 0.875rem; color: var(--ink-2); }
+    .etile-split b { color: var(--ink); }
+    .nw-tdee { white-space: normal; }
     .bk-parts { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
     .bk-parts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 260px; overflow: auto; }
     .bk-part.is-done { background: var(--accent-tint); color: var(--accent); border-color: var(--accent-line); }
@@ -1379,6 +1382,9 @@
     .btdee.is-ok .tile-value { color: var(--accent); }
     .btdee .tile-note { line-height: 1.35; }
     .bnote { font-size: 0.75rem; margin-top: 4px; }
+    .bprofile { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .bprofile .input { min-height: 42px; font-size: 0.875rem; }
+    .bprofile-h > .input { text-align: left; padding-right: 40px; }
     .bdelta { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-style: normal; font-size: 0.6875rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .bdelta.is-up { color: #f6b93b; background: rgba(246, 185, 59, 0.12); }
     .bdelta.is-down { color: var(--accent); background: var(--accent-tint); }
@@ -1905,8 +1911,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.7.3';
-    const APP_BUILD = '2.7.3-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.8.0';
+    const APP_BUILD = '2.8.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -4352,7 +4358,7 @@
           sessions: S.sessions,
           drafts: S.drafts,
           volumeTargets: S.volumeTargets,
-          ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights } } : {})
+          ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights, profile: Nutri.profile } } : {})
         }
       };
     }
@@ -4418,7 +4424,9 @@
         // Körpergewicht ab 2.4 – fehlt es im Backup (ältere Fassung), bleibt das vorhandene unverändert
         const rawWeights = Array.isArray(src.nutrition.weights) ? src.nutrition.weights : null;
         const weights = rawWeights ? normWeightList(rawWeights) : null;
-        nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights };
+        // Größe/Geschlecht ab 2.8 – fehlt das Profil (ältere Fassung), bleibt das vorhandene unverändert
+        const profile = src.nutrition.profile && typeof src.nutrition.profile === 'object' ? normBodyProfile(src.nutrition.profile) : null;
+        nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights, profile };
         nutriDropped = (rawFoods.length - foods.length) + (rawEntries.length - entries.length);
       }
       const dropped =
@@ -4480,7 +4488,8 @@
       const drafts = data.drafts || {};
       const nutriMeta = data.nutrition
         ? { nutriFoods: data.nutrition.foods, nutriLog: data.nutrition.entries, nutriGoals: data.nutrition.goals,
-            ...(data.nutrition.weights ? { bodyWeights: data.nutrition.weights } : {}) }
+            ...(data.nutrition.weights ? { bodyWeights: data.nutrition.weights } : {}),
+            ...(data.nutrition.profile ? { bodyProfile: data.nutrition.profile } : {}) }
         : {};
       await Storage.replaceStores(
         { exercises: data.exercises, machines, splits: data.splits, sessions: data.sessions },
@@ -4491,6 +4500,7 @@
         Nutri.log = data.nutrition.entries;
         Nutri.goals = data.nutrition.goals;
         if (data.nutrition.weights) Nutri.weights = data.nutrition.weights;
+        if (data.nutrition.profile) Nutri.profile = data.nutrition.profile;
         Nutri.loaded = true;
         Nutri.touch();
       }
@@ -4583,8 +4593,8 @@
       const next = { exercises: clone(INITIAL_EXERCISES), machines: clone(INITIAL_MACHINES), splits: clone(INITIAL_SPLITS) };
       next.splits.forEach((sp, i) => { sp.order = i + 1; });
       const targets = { ...DEFAULT_VOLUME_TARGETS };
-      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], seenChangelogV2: false });
-      Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.loaded = true; Nutri.touch();
+      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, seenChangelogV2: false });
+      Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null); Nutri.loaded = true; Nutri.touch();
       S.exercises = next.exercises;
       S.machines = next.machines;
       S.splits = next.splits;
@@ -6811,7 +6821,7 @@
                       <span class="${cls('row-icon', workout && 'row-icon--accent', l.skipKind && `row-icon--${l.skipKind}`)}">${icon(workout ? 'dumbbell' : l.skipKind ? SKIP_META[l.skipKind].iconName : 'moon')}</span>
                       <span class="day-log-main">
                         <b>${workout ? shortSplitName(l.splitName) : l.skipKind ? `${SKIP_META[l.skipKind].label} · ${shortSplitName(l.splitName)}` : (/(abgehakt)/i.test(l.splitName) ? shortSplitName(l.splitName) + ' · ohne Sätze' : 'Pausentag')}</b>
-                        <span class="num">${workout ? [plural(sum.exercises, 'Übung', 'Übungen'), sum.sets ? plural(sum.sets, 'Arbeitssatz', 'Arbeitssätze') : 'ohne Werte abgehakt', l.duration ? fmtDurationShort(l.duration) : ''].filter(Boolean).join(' · ') : l.skipKind === 'skip' ? 'Training ausgelassen' : l.skipKind === 'sick' ? 'Krank – zählt nicht zur Quote' : 'Als erledigt abgehakt'}</span>
+                        <span class="num">${workout ? [plural(sum.exercises, 'Übung', 'Übungen'), sum.sets ? plural(sum.sets, 'Arbeitssatz', 'Arbeitssätze') : 'ohne Werte abgehakt', l.duration ? fmtDurationShort(l.duration) : '', sessionKcalText(l)].filter(Boolean).join(' · ') : l.skipKind === 'skip' ? 'Training ausgelassen' : l.skipKind === 'sick' ? 'Krank – zählt nicht zur Quote' : 'Als erledigt abgehakt'}</span>
                       </span>
                       <button type="button" class="btn btn--sm btn--tonal" data-day-open="${l.id}">Öffnen</button>
                       <button type="button" class="icon-btn" data-day-delete="${l.id}" aria-label="Eintrag löschen">${icon('trash')}</button>
@@ -7519,13 +7529,20 @@
           </button>` : ''}`;
     }
 
+    /** „≈ 310 kcal“ Trainingsverbrauch (netto) einer Einheit – mit dem an diesem Tag gültigen Körpergewicht. */
+    function sessionKcalText(sess) {
+      if (!isWorkoutSession(sess)) return '';
+      const e = sessionEnergy(sess, weightOn(Nutri.weights, sess.date));
+      return e.kcal ? `≈ ${fmtNum(e.kcal, 0)} kcal` : '';
+    }
+
     function logRow(sess) {
       const open = S.ui.historyOpen.has(sess.id);
       const isWorkout = isWorkoutSession(sess);
       const sum = sessionSummary(sess);
       const title = isWorkout ? shortSplitName(sess.splitName) : restLabel(sess);
       const sub = isWorkout
-        ? [plural(sum.exercises, 'Übung', 'Übungen'), sum.sets ? plural(sum.sets, 'Arbeitssatz', 'Arbeitssätze') : 'ohne Werte abgehakt', sess.duration ? fmtDurationShort(sess.duration) : '', sum.volumeKg ? `${fmtNum(sum.volumeKg, 0)} kg` : ''].filter(Boolean).join(' · ')
+        ? [plural(sum.exercises, 'Übung', 'Übungen'), sum.sets ? plural(sum.sets, 'Arbeitssatz', 'Arbeitssätze') : 'ohne Werte abgehakt', sess.duration ? fmtDurationShort(sess.duration) : '', sum.volumeKg ? `${fmtNum(sum.volumeKg, 0)} kg` : '', sessionKcalText(sess)].filter(Boolean).join(' · ')
         : sess.skipKind === 'skip' ? 'Training ausgelassen' : sess.skipKind === 'sick' ? 'Krank' : (/\(abgehakt\)/i.test(sess.splitName) ? 'Ohne Sätze abgehakt' : 'Abgehakt');
 
       return html`
@@ -8155,7 +8172,7 @@
             </button>
             <button type="button" class="row is-danger" data-act="nutri-clear" ${Nutri.log.length || Nutri.foods.length || Nutri.goals.length || Nutri.weights.length ? '' : raw('disabled')}>
               <span class="row-icon row-icon--danger">${icon('apple')}</span>
-              <span class="row-text"><span class="row-title">Ernährungsdaten löschen</span><span class="row-sub">Einträge, Lebensmittel, Ziele und Gewicht – Training bleibt erhalten</span></span>
+              <span class="row-text"><span class="row-title">Ernährungsdaten löschen</span><span class="row-sub">Einträge, Lebensmittel, Ziele, Gewicht und Körperprofil – Training bleibt erhalten</span></span>
             </button>
             <button type="button" class="row is-danger" data-act="factory-reset">
               <span class="row-icon row-icon--danger">${icon('undo')}</span>
@@ -9073,37 +9090,258 @@
       };
     }
 
+    /* ---------- Energiebilanz-Engine ---------------------------------------------------------
+       Schätzt den realen Tagesverbrauch aus Gewichtstrend und gegessenen Kalorien und trennt ihn in
+         Ruhe  = Grundumsatz + Alltagsbewegung + Verdauung (BMR + NEAT + TEF)
+         Training = Ruhe + Trainingsverbrauch einer Einheit (EAT)
+       Robust gegen Wasser-/Glykogenschwankungen:
+         · Gewicht als exponentiell geglätteter Trend (EWMA), Tagesschritte auf ±0,15 kg begrenzt
+         · nur Tage mit echter Ernährungserfassung (> 800 kcal) zählen; Lücken werden nicht als 0 kcal gerechnet
+         · der Ruhe-Verbrauch wird mit einem gedämpften 1D-Kalman-Filter Tag für Tag nachgeführt – neuere Tage
+           zählen mehr, mit jedem vollständigen Tag steigt die Genauigkeit
+       Alles rein informativ: Ziele werden weder vorgeschlagen noch geändert. Keine neuen Speicherfelder.
+       ------------------------------------------------------------------------------------------ */
+    const ENERGY = {
+      alphaTrend: 0.25,        // Anzeige-Trend (≈ 7 Tage)
+      alphaEnergy: 0.12,       // Trend für die Energiebilanz (ruhiger)
+      maxKgPerDay: 0.15,       // plausibler Gewebe-Wandel je Tag (≈ ±1.150 kcal)
+      minKcalDay: 800,         // darunter gilt ein Tag als unvollständig erfasst
+      window: 28,              // Auswertungsfenster
+      lookback: 56,            // Vorlauf für den Gewichtstrend
+      warmupDays: 4,           // die ersten Tage nach der ersten Messung: Trend noch nicht eingeschwungen
+      kalmanR: 350 * 350,      // Messrauschen eines Tages (kcal²)
+      kalmanQ: 15 * 15,        // erlaubte Drift des Ruhe-Verbrauchs je Tag (kcal²)
+      defaultKg: 75            // falls (noch) kein Gewicht für die Trainingsschätzung vorliegt
+    };
+
     /**
-     * Grobe Schätzung des realen Tagesverbrauchs aus Gewichtsverlauf und gegessenen Kalorien:
-     *   Verbrauch ≈ Ø Kalorien − Gewichtsänderung je Tag × 7.700 kcal/kg
-     * Voraussetzungen im 28-Tage-Fenster: ≥ 4 Messungen über ≥ 14 Tage und Kalorien an ≥ 10 Tagen bzw. ≥ 60 %
-     * der Tage zwischen erster und letzter Messung. Rein informativ – ändert keine Ziele.
-     * kcalByDate: Map Datum → Kalorien (nur Tage mit Einträgen)
+     * Geglätteter Gewichtstrend je Tag. Zwischen Messungen linear verbunden, nach der letzten Messung konstant.
+     * Jeder Schritt wird auf ±maxKgPerDay × Tage seit der letzten Messung begrenzt (Winsorizing gegen Wasser-Spikes).
+     * Rückgabe: Map Datum → Trend-kg (vom ersten bis zum letzten Tag), dazu first/last.
      */
-    function estimateTdee(all, kcalByDate, today, windowDays = 28) {
-      const weights = kgList(all);
-      const from = addDays(today, -(windowDays - 1));
-      const win = weights.filter((w) => w.date >= from && w.date <= today);
-      const result = { ok: false, measurements: win.length, spanDays: 0, trackedDays: 0 };
-      if (win.length < 4) { result.reason = `Noch ${4 - win.length} ${4 - win.length === 1 ? 'Messung' : 'Messungen'} in den letzten 4 Wochen nötig`; return result; }
-      const first = win[0].date;
-      const last = win[win.length - 1].date;
-      const spanDays = dayIndex(last) - dayIndex(first);
-      result.spanDays = spanDays;
-      if (spanDays < 14) { result.reason = `Messungen über mind. 14 Tage nötig (bisher ${spanDays})`; return result; }
-      const intake = [];
-      for (let d = first; d <= last; d = addDays(d, 1)) { if (kcalByDate.has(d)) intake.push(kcalByDate.get(d)); }
-      result.trackedDays = intake.length;
-      const needDays = Math.max(10, Math.ceil((spanDays + 1) * 0.6));
-      if (intake.length < needDays) { result.reason = `Kalorien an mind. ${needDays} Tagen nötig (bisher ${intake.length})`; return result; }
-      const slope = linSlope(win.map((w) => ({ x: dayIndex(w.date), y: w.kg })));
-      if (slope === null) { result.reason = 'Zu wenige verschiedene Messtage'; return result; }
-      const avgIntake = meanOf(intake);
-      result.ok = true;
-      result.avgIntake = avgIntake;
-      result.slopePerWeek = slope * 7;
-      result.tdee = Math.round((avgIntake - slope * KCAL_PER_KG) / 10) * 10;
-      return result;
+    function weightTrendSeries(all, alpha, fromDate, toDate) {
+      const pts = kgList(all).filter((w) => w.date >= fromDate && w.date <= toDate);
+      const out = new Map();
+      if (!pts.length) return { map: out, first: null, last: null, points: [] };
+      let trend = pts[0].kg;
+      let prev = pts[0].date;
+      const anchors = [{ date: prev, kg: trend }];
+      for (const w of pts.slice(1)) {
+        const gap = Math.max(1, dayIndex(w.date) - dayIndex(prev));
+        const a = 1 - Math.pow(1 - alpha, gap);                 // Glättung über Messlücken korrekt fortschreiben
+        const cap = ENERGY.maxKgPerDay * gap;
+        trend += clamp(a * (w.kg - trend), -cap, cap);
+        anchors.push({ date: w.date, kg: trend });
+        prev = w.date;
+      }
+      for (let i = 0; i < anchors.length; i++) {
+        const a = anchors[i];
+        const b = anchors[i + 1];
+        out.set(a.date, a.kg);
+        if (!b) break;
+        const n = dayIndex(b.date) - dayIndex(a.date);
+        for (let k = 1; k < n; k++) out.set(addDays(a.date, k), a.kg + ((b.kg - a.kg) * k) / n);
+      }
+      const last = anchors[anchors.length - 1];
+      for (let d = addDays(last.date, 1); d <= toDate; d = addDays(d, 1)) out.set(d, last.kg);
+      return { map: out, first: anchors[0].date, last: last.date, points: anchors };
+    }
+
+    /**
+     * Netto-Trainingsverbrauch einer Einheit (ohne den ohnehin enthaltenen Ruhe-Anteil, also MET − 1):
+     *   Dauer: gespeicherte Dauer, sonst Arbeitssätze × 3,5 min + 10 min Aufwärmen
+     *   MET 4,5–6,5 je nach Dichte (Arbeitssätze/min) und bewegtem Volumen je Minute und kg Körpergewicht
+     */
+    function sessionEnergy(sess, bodyKg) {
+      const sum = sessionSummary(sess);
+      const kg = bodyKg > 0 ? bodyKg : ENERGY.defaultKg;
+      const tracked = Number(sess.duration) >= 600 && Number(sess.duration) <= 4 * 3600;
+      const minutes = tracked ? Number(sess.duration) / 60 : sum.sets * 3.5 + 10;
+      if (!(minutes > 0) || !sum.sets) return { kcal: 0, minutes: 0, met: 0, estimatedDuration: !tracked, sets: sum.sets };
+      const density = sum.sets / minutes;                                   // typisch 0,15–0,4
+      const volPerMinKg = sum.volumeKg / minutes / kg;                       // typisch 0,5–6
+      const met = clamp(4.5 + clamp((density - 0.15) / 0.25, 0, 1) * 1.0 + clamp(volPerMinKg / 6, 0, 1) * 1.0, 4.5, 6.5);
+      const kcal = (met - 1) * kg * (minutes / 60);
+      return { kcal: Math.round(kcal), minutes: Math.round(minutes), met: Math.round(met * 10) / 10, estimatedDuration: !tracked, sets: sum.sets };
+    }
+
+    /** Trainingsverbrauch je Datum (Summe aller Einheiten) für einen Zeitraum. */
+    function eatByDate(sessions, weights, fromDate, toDate) {
+      const m = new Map();
+      for (const sess of sessions) {
+        if (sess.date < fromDate || sess.date > toDate || !isWorkoutSession(sess)) continue;
+        const e = sessionEnergy(sess, weightOn(weights, sess.date));
+        if (!e.kcal) continue;
+        const cur = m.get(sess.date) || { kcal: 0, count: 0 };
+        cur.kcal += e.kcal;
+        cur.count += 1;
+        m.set(sess.date, cur);
+      }
+      return m;
+    }
+
+
+    /* ---------- Physiologischer Anker: KFA, fettfreie Masse, Grundumsatz --------------------- */
+    const BODY_DEFAULT_AGE = 30;   // Mifflin-St Jeor braucht ein Alter; ohne Angabe ein mittlerer Wert
+
+    function normBodyProfile(p) {
+      const src = p && typeof p === 'object' ? p : {};
+      const h = parseNum(src.heightCm);
+      return {
+        heightCm: h !== null && h >= 120 && h <= 230 ? Math.round(h) : null,
+        sex: src.sex === 'm' || src.sex === 'w' ? src.sex : null
+      };
+    }
+
+    /** Körperfettanteil nach US-Navy (Umfänge in cm). null, wenn Maße fehlen oder unplausibel sind. */
+    function navyBodyFat({ sex, heightCm, neck, waist, hip }) {
+      if (!heightCm || !neck || !waist || !sex) return null;
+      let bf;
+      if (sex === 'm') {
+        if (waist - neck <= 0) return null;
+        bf = 495 / (1.0324 - 0.19077 * Math.log10(waist - neck) + 0.15456 * Math.log10(heightCm)) - 450;
+      } else {
+        if (!hip || waist + hip - neck <= 0) return null;
+        bf = 495 / (1.29579 - 0.35004 * Math.log10(waist + hip - neck) + 0.221 * Math.log10(heightCm)) - 450;
+      }
+      return Number.isFinite(bf) && bf >= 3 && bf <= 60 ? Math.round(bf * 10) / 10 : null;
+    }
+
+    /**
+     * Grundumsatz: Katch-McArdle (370 + 21,6 × fettfreie Masse) mit KFA aus den Maßen, sonst Mifflin-St Jeor
+     * aus Größe, Gewicht, Geschlecht (Alter 30 angenommen). null ohne Größe/Geschlecht.
+     */
+    function bodyAnchor(profile, kg, measures = {}) {
+      const p = normBodyProfile(profile);
+      if (!(kg > 0)) return null;
+      const bf = navyBodyFat({ sex: p.sex, heightCm: p.heightCm, neck: measures.neck, waist: measures.waist, hip: measures.hip });
+      if (bf !== null) {
+        const lbm = kg * (1 - bf / 100);
+        return { method: 'katch', bodyFat: bf, lbm: Math.round(lbm * 10) / 10, bmr: Math.round(370 + 21.6 * lbm) };
+      }
+      if (!p.heightCm || !p.sex) return null;
+      const bmr = 10 * kg + 6.25 * p.heightCm - 5 * BODY_DEFAULT_AGE + (p.sex === 'm' ? 5 : -161);
+      return { method: 'mifflin', bodyFat: null, lbm: null, bmr: Math.round(bmr) };
+    }
+
+    /**
+     * Taillen-Check: Hat sich der Taillenumfang in den ~14 Tagen vor einem Tag nicht vergrößert, ist ein
+     * kurzfristiger Gewichtsanstieg eher Wasser/Glykogen als Fett. Liefert true (dämpfen) | false | null (keine Daten).
+     */
+    function waistSteady(all, date) {
+      const w = all.filter((c) => c.m && c.m.waist !== undefined && c.date <= date);
+      if (!w.length) return null;
+      const last = w[w.length - 1];
+      if (dayIndex(date) - dayIndex(last.date) > 10) return null;              // Messung zu alt
+      const ref = w.filter((c) => dayIndex(last.date) - dayIndex(c.date) >= 7 && dayIndex(last.date) - dayIndex(c.date) <= 21).pop();
+      if (!ref) return null;
+      return last.m.waist - ref.m.waist <= 0;
+    }
+
+    /**
+     * Energiebilanz-Schätzung. kcalByDate: Map Datum → gegessene kcal; sessions: Trainings-Log.
+     * Rückgabe (ok=true): tdee (Gesamtschnitt je Tag), rest (Ruhetag), train (Trainingstag inkl. Ø Einheit),
+     * eatAvg, sessions, validDays, measurements, sd, confidence { level, label }, avgIntake, slopePerWeek, trendKg.
+     */
+    function estimateTdee(all, kcalByDate, today, sessions = [], profile = null, windowDays = ENERGY.window) {
+      const yesterday = addDays(today, -1);                    // der laufende Tag ist noch nicht fertig gegessen
+      const from = addDays(today, -windowDays);
+      const result = { ok: false, measurements: 0, spanDays: 0, trackedDays: 0, validDays: 0, sessions: 0, trendKg: null, slopePerWeek: null };
+      const kgs = kgList(all);
+      const winPts = kgs.filter((w) => w.date >= from && w.date <= today);
+      result.measurements = winPts.length;
+
+      // Physiologischer Anker aus dem jüngsten Gewicht und den jüngsten Maßen
+      const latest = latestBodyValues(all);
+      const kgNow = latest.kg ? latest.kg.value : null;
+      const anchor = bodyAnchor(profile, kgNow, { neck: latest.neck && latest.neck.value, waist: latest.waist && latest.waist.value, hip: latest.hip && latest.hip.value });
+      result.anchor = anchor;
+      const floor = anchor ? anchor.bmr * 1.15 : 0;            // harte Untergrenze für den Ruhe-Verbrauch
+      const eat = eatByDate(sessions, kgs, from, yesterday);
+      let sessionCount = 0;
+      let eatTotal = 0;
+      for (const v of eat.values()) { sessionCount += v.count; eatTotal += v.kcal; }
+      const eatAvg = sessionCount ? eatTotal / sessionCount : 0;
+      result.sessions = sessionCount;
+      result.eatAvg = Math.round(eatAvg);
+
+      const finish = (rest, sd, n, intakeAvg, source) => {
+        rest = Math.max(rest, floor);
+        const days = windowDays;
+        result.ok = true;
+        result.source = source;
+        result.rest = Math.round(rest / 10) * 10;
+        result.train = sessionCount ? Math.round((rest + eatAvg) / 10) * 10 : null;
+        result.tdee = Math.round((rest + eatTotal / days) / 10) * 10;
+        result.sd = Math.round(sd);
+        result.avgIntake = intakeAvg;
+        result.balance = intakeAvg === null ? null : Math.round(intakeAvg - result.tdee);
+        const level = source === 'prior' ? 'Startwert aus Körperdaten'
+          : n >= 21 && winPts.length >= 8 ? 'Hohe Genauigkeit' : n >= 14 && winPts.length >= 5 ? 'Mittlere Genauigkeit' : 'Kalibrierung';
+        result.confidence = { level, label: `${level} · ${n} Tage`, days: n };
+        return result;
+      };
+
+      const priorRest = anchor ? anchor.bmr * 1.2 : null;
+      const tooFewWeights = winPts.length < 3 || (dayIndex(winPts[winPts.length - 1].date) - dayIndex(winPts[0].date)) < 7;
+      if (winPts.length) result.spanDays = dayIndex(winPts[winPts.length - 1].date) - dayIndex(winPts[0].date);
+
+      // Beobachtungen nur, wenn genug Wiegungen für einen Trend da sind
+      const obs = [];
+      let intakeSum = 0;
+      let intakeDays = 0;
+      for (let d = from; d <= yesterday; d = addDays(d, 1)) {
+        const intake = kcalByDate.get(d);
+        if (intake > ENERGY.minKcalDay) { result.trackedDays++; intakeSum += intake; intakeDays++; }
+      }
+      const intakeAvg = intakeDays ? intakeSum / intakeDays : null;
+      if (!tooFewWeights) {
+        const series = weightTrendSeries(kgs, ENERGY.alphaEnergy, addDays(today, -(ENERGY.lookback - 1)), today);
+        const display = weightTrendSeries(kgs, ENERGY.alphaTrend, addDays(today, -(ENERGY.lookback - 1)), today);
+        const tNow = display.map.get(today);
+        const tWeek = display.map.get(addDays(today, -7));
+        result.trendKg = tNow === undefined ? null : Math.round(tNow * 10) / 10;
+        result.slopePerWeek = tNow !== undefined && tWeek !== undefined ? tNow - tWeek : null;
+        const usableFrom = addDays(series.first, ENERGY.warmupDays);
+        const lastDay = series.last < yesterday ? series.last : yesterday;
+        for (let d = from; d <= lastDay; d = addDays(d, 1)) {
+          const intake = kcalByDate.get(d);
+          if (!(intake > ENERGY.minKcalDay) || d < usableFrom) continue;
+          const t0 = series.map.get(addDays(d, -1));
+          const t1 = series.map.get(d);
+          if (t0 === undefined || t1 === undefined) continue;
+          let dKg = clamp(t1 - t0, -ENERGY.maxKgPerDay, ENERGY.maxKgPerDay);
+          // Taillen-Check: Gewicht steigt, Taille nicht → überwiegend Wasser/Glykogen, Anstieg halbieren
+          if (dKg > 0 && waistSteady(all, d) === true) dKg *= 0.5;
+          const total = intake - dKg * KCAL_PER_KG;
+          const ex = eat.get(d);
+          obs.push({ date: d, rest: total - (ex ? ex.kcal : 0) });
+        }
+      }
+      result.validDays = obs.length;
+
+      if (obs.length < 7) {
+        if (priorRest) return finish(priorRest, 400, obs.length, intakeAvg, 'prior');
+        result.reason = tooFewWeights
+          ? `Für die Schätzung: mind. 3 Wiegungen über 7 Tage – oder Größe & Geschlecht angeben`
+          : `Kalorien an mind. 7 abgeschlossenen Tagen nötig (bisher ${obs.length})`;
+        return result;
+      }
+
+      // Bayessch gedämpft (1D-Kalman): Start beim physiologischen Prior, dann übernehmen die echten Tage
+      let x = priorRest !== null ? priorRest : meanOf(obs.slice(0, Math.min(7, obs.length)).map((o) => clamp(o.rest, 800, 6000)));
+      let P = priorRest !== null ? 300 * 300 : 500 * 500;
+      let prev = obs[0].date;
+      for (const o of obs) {
+        const gap = Math.max(1, dayIndex(o.date) - dayIndex(prev));
+        P += ENERGY.kalmanQ * gap;
+        const z = clamp(o.rest, Math.max(600, floor), 7000);
+        const K = P / (P + ENERGY.kalmanR);
+        x += K * (z - x);
+        P *= 1 - K;
+        prev = o.date;
+      }
+      return finish(x, Math.sqrt(P), obs.length, intakeAvg, 'data');
     }
 
     /** Eiweiß je kg Körpergewicht (null ohne Gewicht). */
@@ -9394,14 +9632,16 @@
       log: [],
       goals: [],
       weights: [],
+      profile: { heightCm: null, sex: null },
       loaded: false,
       loadError: null,
       _byDate: null,
 
       async load() {
         try {
-          const [foods, log, goals, weights] = await Promise.all([Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals'), Storage.getMeta('bodyWeights')]);
+          const [foods, log, goals, weights, profile] = await Promise.all([Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals'), Storage.getMeta('bodyWeights'), Storage.getMeta('bodyProfile')]);
           this.weights = normWeightList(weights);
+          this.profile = normBodyProfile(profile);
           this.foods = dedupeById((Array.isArray(foods) ? foods : []).map(normFood).filter(Boolean));
           this.log = dedupeById((Array.isArray(log) ? log : []).map(normNutriEntry).filter(Boolean));
           this.goals = normGoalList(goals);
@@ -9496,6 +9736,12 @@
         this.goals = apply(this.goals);
         this._persist('nutriGoals', apply);
       },
+      /** Größe/Geschlecht (optional) – Anker für den Grundumsatz. Nur das geänderte Feld wird übernommen. */
+      setProfile(patch) {
+        const apply = (cur) => normBodyProfile({ ...normBodyProfile(cur), ...patch });
+        this.profile = apply(this.profile);
+        this._persist('bodyProfile', apply);
+      },
       /** Ein Check-in pro Tag: ein weiterer Check-in am selben Datum ergänzt den vorhandenen (Felder überschreiben). */
       saveWeight(w) {
         const next = normWeight(w);
@@ -9537,8 +9783,9 @@
         this.touch();
       },
       async clearAll() {
-        await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [] });
+        await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null });
         this.weights = [];
+        this.profile = normBodyProfile(null);
         this.foods = [];
         this.log = [];
         this.goals = [];
@@ -11485,7 +11732,7 @@
       const list = Nutri.weights;
       if (!Nutri.loaded) return html`<div class="card">${emptyState({ iconName: 'alert', title: 'Körperdaten nicht erreichbar', text: 'Bitte die App neu starten.' })}</div>`;
       const st = weightStats(list, today);
-      const tdee = estimateTdee(list, nutriKcalByDate(), today);
+      const tdee = estimateTdee(list, nutriKcalByDate(), today, S.sessions, Nutri.profile);
       const latest = latestBodyValues(list);
       const measureValues = {};
       const measureDeltas = {};
@@ -11504,23 +11751,27 @@
               : 'noch kein Wert'}</p>
           </div>
           <div class="tile">
-            <p class="tile-label">Ø 7 Tage</p>
-            <p class="tile-value num">${st && st.avg7 !== null ? fmtNum(Math.round(st.avg7 * 10) / 10, 1) : '–'}<small>kg</small></p>
-            <p class="tile-note num">${st && st.trendPerWeek !== null ? `Trend ${fmtSignedKg(st.trendPerWeek)}/Woche` : 'Trend ab 3 Messungen'}</p>
+            <p class="tile-label">${tdee.ok && tdee.trendKg !== null ? 'Trendgewicht' : 'Ø 7 Tage'}</p>
+            <p class="tile-value num">${tdee.ok && tdee.trendKg !== null ? fmtNum(tdee.trendKg, 1) : st && st.avg7 !== null ? fmtNum(Math.round(st.avg7 * 10) / 10, 1) : '–'}<small>kg</small></p>
+            <p class="tile-note num">${tdee.ok && tdee.slopePerWeek !== null ? `Trend ${fmtSignedKg(tdee.slopePerWeek)}/Woche`
+              : st && st.trendPerWeek !== null ? `Trend ${fmtSignedKg(st.trendPerWeek)}/Woche` : 'Trend ab 3 Messungen'}</p>
           </div>
-          <div class="${cls('tile tile--wide btdee', tdee.ok && 'is-ok')}">
-            <p class="tile-label">Geschätzter Tagesverbrauch</p>
-            ${tdee.ok ? html`<p class="tile-value num">≈ ${fmtNum(tdee.tdee, 0)}<small>kcal</small></p>` : ''}
-            <p class="tile-note">${tdee.ok
-              ? `aus ${tdee.measurements} Messungen über ${tdee.spanDays} Tage · Ø ${fmtN('kcal', tdee.avgIntake)} kcal an ${tdee.trackedDays} erfassten Tagen`
-              : tdee.reason}</p>
-          </div>
+          ${energyTileMarkup(tdee, 'btdee')}
         </div>`;
 
       return html`
         <section class="card card-pad bbody" aria-label="Körper">
           ${kpis}
           ${weightSparkMarkup(list, today)}
+          <div class="bprofile">
+            <label class="input-unit bprofile-h"><input class="input num" type="number" inputmode="numeric" min="120" max="230" step="1" placeholder="Größe" aria-label="Körpergröße in cm" data-change="body-height" data-key="bp-h" value="${Nutri.profile.heightCm !== null ? String(Nutri.profile.heightCm) : ''}"><span>cm</span></label>
+            <select class="input bprofile-s" aria-label="Geschlecht" data-change="body-sex" data-key="bp-s">
+              <option value="" ${Nutri.profile.sex ? '' : raw('selected')}>Geschlecht –</option>
+              <option value="m" ${Nutri.profile.sex === 'm' ? raw('selected') : ''}>männlich</option>
+              <option value="w" ${Nutri.profile.sex === 'w' ? raw('selected') : ''}>weiblich</option>
+            </select>
+          </div>
+          ${tdee.ok && tdee.anchor ? html`<p class="hint bnote num">Grundumsatz ≈ ${fmtNum(tdee.anchor.bmr, 0)} kcal ${tdee.anchor.method === 'katch' ? `(Katch-McArdle · KFA ${fmtNum(tdee.anchor.bodyFat, 1)} %)` : '(Mifflin-St Jeor)'}</p>` : ''}
           <p class="hint bnote">Verbrauch nur zur Orientierung (7.700 kcal ≈ 1 kg Körpermasse) – deine Ernährungsziele bleiben unverändert.</p>
         </section>
 
@@ -11571,6 +11822,8 @@
     Actions['body-toggle'] = (el) => toggleFold(el, S.ui.body.open, el.dataset.id);
     Actions['body-more'] = () => { S.ui.body.limit += 20; renderView('stats'); };
     Actions['body-checkin'] = () => openCheckinSheet({});
+    Changes['body-height'] = (el) => { const v = parseNum(el.value); Nutri.setProfile({ heightCm: v }); renderView('stats'); };
+    Changes['body-sex'] = (el) => { Nutri.setProfile({ sex: el.value || null }); renderView('stats'); };
     Actions['body-edit'] = (el) => {
       const c = Nutri.weights.find((x) => x.id === el.dataset.id);
       if (c) openCheckinSheet({ checkin: c });
@@ -11739,16 +11992,51 @@
       });
     }
 
+
+    /**
+     * Verbrauchs-Kachel: Gesamt ≈ X kcal · „Training Y / Ruhe Z“ · Datenbasis und Genauigkeit.
+     * cssClass: 'btdee' (Statistik › Körper) bzw. 'nw-tdee' (Ernährung).
+     */
+    function fmtBalance(v) { return `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmtNum(Math.abs(v), 0)} kcal/Tag`; }
+
+    /** Datenbasis-Zeile: „28 Tage · 16 Trainings · Ø Bilanz: +240 kcal/Tag“ */
+    function energyBasisText(tdee) {
+      return [
+        tdee.source === 'prior' ? 'Startwert aus Größe & Gewicht' : plural(tdee.confidence.days, 'Tag', 'Tage'),
+        plural(tdee.sessions, 'Training', 'Trainings'),
+        tdee.balance !== null ? `Ø Bilanz: ${fmtBalance(tdee.balance)}` : ''
+      ].filter(Boolean).join(' · ');
+    }
+
+    function energyTileMarkup(tdee, cssClass = 'btdee') {
+      if (!tdee.ok) {
+        return html`
+          <div class="${cls('tile tile--wide', cssClass)}">
+            <p class="tile-label">Geschätzter Tagesverbrauch gesamt</p>
+            <p class="tile-note">${tdee.reason}</p>
+          </div>`;
+      }
+      return html`
+        <div class="${cls('tile tile--wide is-ok', cssClass)}">
+          <p class="tile-label">Geschätzter Tagesverbrauch gesamt</p>
+          <p class="tile-value num">≈ ${fmtNum(tdee.tdee, 0)}<small>kcal</small></p>
+          <p class="etile-split num">Training <b>${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'}</b> kcal / Ruhe <b>${fmtNum(tdee.rest, 0)}</b> kcal</p>
+          <p class="tile-note num">${energyBasisText(tdee)}</p>
+        </div>`;
+    }
+
     /** Kompakter Hinweis in der Ernährungs-Übersicht: Gewicht + Verbrauch, Details unter Statistik › Körper. */
     function bodyTeaserMarkup() {
       const st = weightStats(Nutri.weights, todayIso());
-      const tdee = estimateTdee(Nutri.weights, nutriKcalByDate(), todayIso());
+      const tdee = estimateTdee(Nutri.weights, nutriKcalByDate(), todayIso(), S.sessions, Nutri.profile);
       return html`
         <button type="button" class="card bteaser" data-act="goto-body">
           <span class="row-icon">${icon('target')}</span>
           <span class="row-text">
             <span class="row-title">${st ? html`Gewicht <b class="num">${fmtKg(st.latest.kg)}</b>${st.trendPerWeek !== null ? html` · <span class="num">${fmtSignedKg(st.trendPerWeek)}/Wo.</span>` : ''}` : 'Körpergewicht & Maße'}</span>
-            <span class="row-sub num">${tdee.ok ? `Geschätzter Verbrauch ≈ ${fmtNum(tdee.tdee, 0)} kcal` : (st ? 'Statistik › Körper' : 'Check-ins unter Statistik › Körper')}</span>
+            <span class="row-sub num nw-tdee">${tdee.ok
+              ? html`Verbrauch gesamt ≈ ${fmtNum(tdee.tdee, 0)} kcal<br>Training ${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'} kcal / Ruhe ${fmtNum(tdee.rest, 0)} kcal<br>${energyBasisText(tdee)}`
+              : (st ? 'Statistik › Körper' : 'Check-ins unter Statistik › Körper')}</span>
           </span>
           ${icon('chevron-right')}
         </button>`;
@@ -12293,6 +12581,7 @@
         maxAmountForKcal, netAnalysisCalc,
         normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope,
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
+        weightTrendSeries, sessionEnergy, eatByDate, ENERGY, normBodyProfile, navyBodyFat, bodyAnchor, waistSteady,
         parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
         finishDraft, calendarMonth, upsertSession,
         html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion

@@ -150,6 +150,7 @@ describe('Plan- und Backup-Normalisierung', () => {
     app.Nutri.log = [app.normNutriEntry({ id: 'n1', date: TODAY, time: '08:00', foodId: 'f1', name: 'Skyr', grams: 250, per100: { kcal: 63, protein: 11 } })];
     app.Nutri.goals = app.normGoalList([{ from: TODAY, kcal: 2600, protein: 160 }]);
     app.Nutri.weights = app.normWeightList([{ date: TODAY, kg: 80.4 }]);
+    app.Nutri.profile = app.normBodyProfile({ heightCm: 182, sex: 'm' });
     app.Nutri.loaded = true;
     const payload = app.buildBackupPayload();
     const again = app.parseBackup(JSON.stringify(payload));
@@ -160,6 +161,13 @@ describe('Plan- und Backup-Normalisierung', () => {
     assert.equal(again.counts.weights, 1);
     assert.equal(again.data.nutrition.goals[0].kcal, 2600);
     assert.equal(again.data.nutrition.weights[0].kg, 80.4);
+    same(again.data.nutrition.profile, { heightCm: 182, sex: 'm' });
+  });
+  test('Backup ohne Körperprofil lässt das Profil unverändert', () => {
+    const b = base();
+    b.data.nutrition = { foods: [], entries: [], goals: [], weights: [] };
+    const r = app.parseBackup(JSON.stringify(b));
+    assert.equal(r.data.nutrition.profile, null);
   });
 });
 
@@ -289,27 +297,113 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     const list = app.normWeightList([{ date: '2026-11-28', kg: 80 }, { date: TODAY, kg: 79.8 }]);
     assert.equal(app.weightStats(list, TODAY).trendPerWeek, null);
   });
-  test('Verbrauchsschätzung: Ø Kalorien − Gewichtsänderung × 7.700', () => {
-    const weights = app.normWeightList(series(21, 82, -0.05));       // −0,35 kg/Woche
-    const kcal = new Map();
-    for (let i = 0; i < 21; i++) kcal.set(app.addDays(TODAY, -i), 2200);
-    const r = app.estimateTdee(weights, kcal, TODAY);
+  const kcalDays = (n, v, { skipToday = false } = {}) => {
+    const m = new Map();
+    for (let i = skipToday ? 1 : 0; i < n; i++) m.set(app.addDays(TODAY, -i), v);
+    return m;
+  };
+  test('Verbrauch: stabile Daten → Ruhe ≈ Kalorien − Gewichtsänderung × 7.700', () => {
+    const weights = app.normWeightList(series(35, 82, -0.05));       // −0,35 kg/Woche
+    const r = app.estimateTdee(weights, kcalDays(35, 2200), TODAY);
     assert.equal(r.ok, true);
-    near(r.slopePerWeek, -0.35, 1e-9);
-    assert.equal(r.tdee, 2590);                                       // 2200 + 0,05 × 7700 = 2585 → auf 10 gerundet
+    assert.equal(r.source, 'data');
+    near(r.slopePerWeek, -0.35, 0.05);
+    near(r.tdee, 2585, 60);                                           // 2200 + 0,05 × 7700
+    assert.equal(r.train, null);                                      // ohne Einheiten kein Trainingstag-Wert
+    near(r.balance, 2200 - r.tdee, 1);
+    assert.equal(r.confidence.level, 'Hohe Genauigkeit');
   });
-  test('Verbrauchsschätzung braucht genug Daten', () => {
-    const kcal = new Map();
-    for (let i = 0; i < 28; i++) kcal.set(app.addDays(TODAY, -i), 2200);
-    assert.equal(app.estimateTdee(app.normWeightList(series(3, 80, 0)), kcal, TODAY).ok, false);            // zu wenige Messungen
-    const shortSpan = app.normWeightList(series(10, 80, 0));
-    const r1 = app.estimateTdee(shortSpan, kcal, TODAY);
+  test('Verbrauch: heute zählt nicht, Tage ≤ 800 kcal und Lücken auch nicht', () => {
+    const weights = app.normWeightList(series(35, 80, 0));
+    const kcal = kcalDays(35, 2400);
+    const base = app.estimateTdee(weights, kcal, TODAY);
+    kcal.set(TODAY, 300);                                             // angefangener Tag
+    kcal.set(app.addDays(TODAY, -3), 500);                            // unvollständig getrackt
+    kcal.delete(app.addDays(TODAY, -4));                              // Lücke
+    const r = app.estimateTdee(weights, kcal, TODAY);
+    near(r.avgIntake, 2400, 1e-9);
+    near(r.tdee, base.tdee, 30);
+    assert.equal(r.trackedDays, base.trackedDays - 2);
+  });
+  test('Verbrauch braucht genug Daten – ohne Körperprofil', () => {
+    const kcal = kcalDays(28, 2200);
+    const r0 = app.estimateTdee(app.normWeightList(series(3, 80, 0)), kcal, TODAY);
+    assert.equal(r0.ok, false);
+    assert.match(r0.reason, /3 Wiegungen/);
+    const fewDays = new Map([[app.addDays(TODAY, -1), 2000], [app.addDays(TODAY, -2), 2000]]);
+    const r1 = app.estimateTdee(app.normWeightList(series(21, 80, 0)), fewDays, TODAY);
     assert.equal(r1.ok, false);
-    assert.match(r1.reason, /14 Tage/);
-    const fewDays = new Map([[TODAY, 2000], [app.addDays(TODAY, -1), 2000]]);
-    const r2 = app.estimateTdee(app.normWeightList(series(21, 80, 0)), fewDays, TODAY);
-    assert.equal(r2.ok, false);
-    assert.match(r2.reason, /Kalorien an mind\./);
+    assert.match(r1.reason, /Kalorien an mind\. 7/);
+  });
+  test('Körperprofil: Startwert BMR × 1,2 ohne genug Daten', () => {
+    const w = app.normWeightList([{ date: TODAY, kg: 80 }]);
+    const r = app.estimateTdee(w, new Map(), TODAY, [], { heightCm: 180, sex: 'm' });
+    // Mifflin: 10·80 + 6,25·180 − 5·30 + 5 = 1780 → × 1,2 = 2136
+    assert.equal(r.ok, true);
+    assert.equal(r.source, 'prior');
+    assert.equal(r.anchor.method, 'mifflin');
+    assert.equal(r.anchor.bmr, 1780);
+    assert.equal(r.rest, 2140);
+    assert.equal(r.balance, null);
+  });
+  test('Körperprofil: Untergrenze BMR × 1,15', () => {
+    const weights = app.normWeightList(series(35, 80, 0));
+    const r = app.estimateTdee(weights, kcalDays(35, 1000), TODAY, [], { heightCm: 180, sex: 'm' });
+    assert.equal(r.source, 'data');
+    assert.ok(r.rest >= Math.round(1780 * 1.15 / 10) * 10 - 10, `rest ${r.rest}`);
+    assert.ok(r.balance < 0);
+  });
+  test('US-Navy-KFA, Katch-McArdle und Mifflin', () => {
+    const bfM = app.navyBodyFat({ sex: 'm', heightCm: 180, neck: 38, waist: 85 });
+    near(bfM, 16.1, 0.05);
+    const bfW = app.navyBodyFat({ sex: 'w', heightCm: 168, neck: 33, waist: 72, hip: 98 });
+    near(bfW, 27, 2);
+    assert.equal(app.navyBodyFat({ sex: 'w', heightCm: 168, neck: 33, waist: 72 }), null);   // Hüfte fehlt
+    assert.equal(app.navyBodyFat({ sex: 'm', heightCm: 180, neck: 40, waist: 38 }), null);   // unplausibel
+    const k = app.bodyAnchor({ heightCm: 180, sex: 'm' }, 80, { neck: 38, waist: 85 });
+    assert.equal(k.method, 'katch');
+    near(k.bmr, 370 + 21.6 * 80 * (1 - k.bodyFat / 100), 1);
+    const w = app.bodyAnchor({ heightCm: 168, sex: 'w' }, 62);
+    assert.equal(w.method, 'mifflin');
+    assert.equal(w.bmr, Math.round(620 + 1050 - 150 - 161));
+    assert.equal(app.bodyAnchor({ heightCm: null, sex: 'm' }, 80), null);
+    same(app.normBodyProfile({ heightCm: '181,4', sex: 'x' }), { heightCm: 181, sex: null });
+    same(app.normBodyProfile(null), { heightCm: null, sex: null });
+  });
+  test('Taillen-Check dämpft Gewichtsanstieg', () => {
+    const mk = (waistNow) => app.normWeightList([
+      ...series(35, 80, 0.03).map((c) => ({ ...c })),
+    ].map((c) => c.date === app.addDays(TODAY, -14) ? { ...c, m: { waist: 85 } } : c.date === app.addDays(TODAY, -2) ? { ...c, m: { waist: waistNow } } : c));
+    assert.equal(app.waistSteady(mk(85), app.addDays(TODAY, -1)), true);
+    assert.equal(app.waistSteady(mk(86), app.addDays(TODAY, -1)), false);
+    assert.equal(app.waistSteady(app.normWeightList(series(5, 80, 0)), TODAY), null);
+    const kcal = kcalDays(35, 2800);
+    const steady = app.estimateTdee(mk(85), kcal, TODAY);
+    const grown = app.estimateTdee(mk(86), kcal, TODAY);
+    assert.ok(steady.tdee > grown.tdee, `${steady.tdee} > ${grown.tdee}`);   // weniger als Masse gezählt → höherer Verbrauch
+  });
+  test('Trainingsverbrauch: Dauer, Fallback Sätze × 3,5 + 10 min, MET 4,5–6,5', () => {
+    const sets = Array.from({ length: 20 }, () => ({ weight: 80, reps: 8, completed: true }));
+    const mk = (duration) => app.normSession({ id: `e${duration}`, date: app.addDays(TODAY, -2), splitId: 'sp1', splitName: 'Push', duration,
+      entries: [{ exerciseId: 'ex1', machineId: 'm1', sets }] });
+    const est = app.sessionEnergy(mk(undefined), 80);
+    assert.equal(est.estimatedDuration, true);
+    assert.equal(est.minutes, 80);                                    // 20 × 3,5 + 10
+    assert.ok(est.met >= 4.5 && est.met <= 6.5);
+    near(est.kcal, (est.met - 1) * 80 * 80 / 60, 15);
+    const tracked = app.sessionEnergy(mk(3600), 80);
+    assert.equal(tracked.estimatedDuration, false);
+    assert.equal(tracked.minutes, 60);
+    assert.ok(tracked.met >= 4.5 && tracked.met <= 6.5);
+    // Einheiten fließen in Training/Ruhe ein: Training = Ruhe + Ø Einheit
+    const weights = app.normWeightList(series(35, 80, 0));
+    const sessions = [3, 5, 8, 10, 12, 15].map((d, i) => app.normSession({ id: `t${i}`, date: app.addDays(TODAY, -d), splitId: 'sp1', splitName: 'Push', duration: 3600,
+      entries: [{ exerciseId: 'ex1', machineId: 'm1', sets }] }));
+    const r = app.estimateTdee(weights, kcalDays(35, 2600), TODAY, sessions);
+    assert.equal(r.sessions, 6);
+    assert.ok(r.train > r.rest);
+    near(r.train - r.rest, r.eatAvg, 15);
+    assert.ok(r.tdee > r.rest && r.tdee < r.train);
   });
   test('Eiweiß pro kg', () => {
     assert.equal(app.proteinPerKg(160, 80), 2);
