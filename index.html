@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="2.10.1-ernaehrung">
+  <meta name="ironlog-build" content="2.11.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1161,6 +1161,10 @@
     .nmeter-detail > span { display: flex; justify-content: space-between; gap: 8px; }
     .nmeter-detail em { font-style: normal; color: var(--ink-2); }
     .nmeter-detail b { font-weight: 700; }
+    .nmeter-detail .nmeter-gap { padding-top: 3px; margin-top: 2px; border-top: 1px dashed var(--line-2); }
+    .nmeter-detail .nmeter-gap b { color: var(--accent); }
+    .nmeter-detail .nmeter-gap.is-over b { color: var(--warn); }
+    .nmeter-detail .nmeter-gap.is-exact b { color: var(--ink); }
     .nmeter-detail .nmeter-nogoal { display: block; color: var(--ink-2); line-height: 1.35; }
 
     .nminis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -1517,14 +1521,35 @@
     .nspinner--sm { width: 16px; height: 16px; border-width: 2px; }
     .nlive { display: flex; flex-direction: column; gap: 6px; margin-top: -4px; }
     .nimpact { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--r-md); background: var(--accent-tint); color: var(--ink-2); font-size: 0.8125rem; line-height: 1.4; }
+    .nimpact p { margin: 0; }
     .nimpact b { color: var(--ink); font-weight: 700; }
-    .nimpact .nimpact-lead { color: var(--ink); }
-    .nimpact b.is-over { color: var(--warn); }
-    .nmax { display: flex; align-items: flex-start; gap: 8px; padding: 0 4px; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.4; }
-    .nmax .icon { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--accent); }
+    .nimpact-head { font-size: 0.6875rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
+    .nimpact.is-over .nimpact-head { color: var(--warn); }
+    .nimpact-main { font-size: 1rem; color: var(--ink-2); }
+    .nimpact-main b { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.01em; }
+    .nimpact-main i { font-style: normal; color: var(--ink-2); }
+    .nimpact-pct { margin-left: 4px; font-weight: 700; color: var(--ink); }
+    .nimpact.is-over .nimpact-main b, .nimpact.is-over .nimpact-pct { color: var(--warn); }
+    .nimpact-bar { position: relative; display: block; height: 6px; margin: 4px 0 4px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .nimpact-bar i { position: absolute; inset: 0; transform-origin: left; border-radius: inherit; }
+    .nimpact-bar .is-add { background: var(--accent); }
+    .nimpact-bar .is-base { background: var(--ink-3); z-index: 1; }
+    .nimpact.is-over .nimpact-bar .is-add { background: var(--warn); }
+    .nimpact-rest b { color: var(--accent); }
+    .nimpact-rest b.is-over { color: var(--warn); }
+    .nimpact-rest b.is-over-soft { color: var(--ink); }
+    .nimpact-add { margin-top: 2px; font-size: 0.75rem; color: var(--ink-3); }
+    .nmax { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 0 4px; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.4; }
+    .nmax > span { flex: 1 1 180px; }
+    .nmax small { font-size: 0.75rem; }
+    .nmax .icon { flex: none; width: 16px; height: 16px; color: var(--accent); align-self: flex-start; margin-top: 2px; }
     .nmax b { color: var(--ink); }
-    .nmax.is-over b, .nmax.is-full span { color: var(--warn); }
+    .nmax.is-over b, .nmax.is-over small, .nmax.is-full span { color: var(--warn); }
     .nmax.is-full .icon { color: var(--warn); }
+    .nmax-chip { flex: none; min-height: 32px; padding: 0 10px; font-size: 0.8125rem; }
+    .nnet-draft { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; padding: 8px 12px; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); font-size: 0.8125rem; }
+    .nnet-draft .icon { width: 16px; height: 16px; color: var(--accent); }
+    .nnet-draft span { flex: 1; }
     .chip--recent .icon { width: 14px; height: 14px; color: var(--ink-2); }
     .namount-row.has-factor { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr) minmax(0, 1.1fr); }
     .namount-row.has-factor .namount-time .input { padding-left: 6px; padding-right: 6px; }
@@ -1957,8 +1982,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '2.10.1';
-    const APP_BUILD = '2.10.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '2.11.0';
+    const APP_BUILD = '2.11.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -4639,8 +4664,8 @@
       const next = { exercises: clone(INITIAL_EXERCISES), machines: clone(INITIAL_MACHINES), splits: clone(INITIAL_SPLITS) };
       next.splits.forEach((sp, i) => { sp.order = i + 1; });
       const targets = { ...DEFAULT_VOLUME_TARGETS };
-      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, seenChangelogV2: false });
-      Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null); Nutri.loaded = true; Nutri.touch();
+      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, netAnalysisDraft: null, seenChangelogV2: false });
+      Nutri.netDraft = null; Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null); Nutri.loaded = true; Nutri.touch();
       S.exercises = next.exercises;
       S.machines = next.machines;
       S.splits = next.splits;
@@ -9702,6 +9727,51 @@
       return { state: 'ok', max: perPortion ? Math.floor((rest / kcal) * 10) / 10 : Math.floor((rest / kcal) * 100) };
     }
 
+    /**
+     * Tagesstand nach einem Eintrag: je Kalorien und Eiweiß { after, goal, pct, rest, over }.
+     * rest = noch offen bis zum Ziel (≥ 0), over = Überschuss (≥ 0); ohne Ziel: goal/pct/rest/over = null.
+     */
+    function nutriAfter(base, add, goal) {
+      const out = {};
+      for (const k of ['kcal', 'protein']) {
+        const after = (Number(base && base[k]) || 0) + (Number(add && add[k]) || 0);
+        const g = goal && goal[k] > 0 ? goal[k] : null;
+        out[k] = g === null
+          ? { after, goal: null, pct: null, rest: null, over: null }
+          : { after, goal: g, pct: Math.round((after / g) * 100), rest: Math.max(0, g - after), over: Math.max(0, after - g) };
+      }
+      return out;
+    }
+
+    /**
+     * Differenz zum Tagesziel für die Kacheln: 'open' (value = noch offen), 'over' (value = Überschuss),
+     * 'exact' (Punktlandung, Rundung auf die Anzeige-Genauigkeit) oder 'nogoal'.
+     */
+    function goalGap(key, eaten, goal) {
+      if (!(goal > 0)) return { state: 'nogoal', value: null };
+      const step = key === 'kcal' ? 1 : 0.1;
+      const diff = Math.round(((Number(eaten) || 0) - goal) / step) * step;
+      if (Math.abs(diff) < step / 2) return { state: 'exact', value: 0 };
+      return diff < 0 ? { state: 'open', value: Math.round(-diff * 10) / 10 } : { state: 'over', value: Math.round(diff * 10) / 10 };
+    }
+
+    /**
+     * Netto-Analyse-Entwurf normalisieren (Meta netAnalysisDraft). Leerer Entwurf (kein Name, keine Zutat) → null.
+     * Gewichte bleiben als Eingabetext erhalten, damit angefangene Eingaben (z. B. „12,“) nicht verloren gehen.
+     */
+    function normNetDraft(d) {
+      if (!d || typeof d !== 'object') return null;
+      const items = (Array.isArray(d.items) ? d.items : []).slice(0, 60).map((it) => {
+        if (!it || typeof it !== 'object') return null;
+        const name = str(it.name).trim().slice(0, 80);
+        if (!name) return null;
+        return { key: str(it.key) || uid('it'), name, foodId: str(it.foodId), per100: normPer100(it.per100), grams: str(it.grams).slice(0, 12) };
+      }).filter(Boolean);
+      const name = str(d.name).slice(0, 80);
+      if (!name.trim() && !items.length) return null;
+      return { name, items, net: str(d.net).slice(0, 12), netTouched: Boolean(d.netTouched), savedAt: Number.isFinite(Number(d.savedAt)) ? Number(d.savedAt) : Date.now() };
+    }
+
     /** Netto-Analyse: Summen, Brutto, Netto und Werte je 100 g des fertigen Gerichts. */
     function netAnalysisCalc(items, netInput, netTouched) {
       let gross = 0;
@@ -9973,13 +10043,15 @@
       goals: [],
       weights: [],
       profile: { heightCm: null, sex: null },
+      netDraft: null,
       loaded: false,
       loadError: null,
       _byDate: null,
 
       async load() {
         try {
-          const [foods, log, goals, weights, profile] = await Promise.all([Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals'), Storage.getMeta('bodyWeights'), Storage.getMeta('bodyProfile')]);
+          const [foods, log, goals, weights, profile, netDraft] = await Promise.all([Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals'), Storage.getMeta('bodyWeights'), Storage.getMeta('bodyProfile'), Storage.getMeta('netAnalysisDraft')]);
+          this.netDraft = normNetDraft(netDraft);
           this.weights = normWeightList(weights);
           this.profile = normBodyProfile(profile);
           this.foods = dedupeById((Array.isArray(foods) ? foods : []).map(normFood).filter(Boolean));
@@ -10076,6 +10148,11 @@
         this.goals = apply(this.goals);
         this._persist('nutriGoals', apply);
       },
+      /** Angefangene Netto-Analyse sichern (null = löschen). Fehler stören die Eingabe nicht. */
+      setNetDraft(d) {
+        this.netDraft = d ? normNetDraft(d) : null;
+        Storage.setMeta('netAnalysisDraft', this.netDraft).catch((e) => reportError(e, 'net-draft'));
+      },
       /** Größe/Geschlecht (optional) – Anker für den Grundumsatz. Nur das geänderte Feld wird übernommen. */
       setProfile(patch) {
         const apply = (cur) => normBodyProfile({ ...normBodyProfile(cur), ...patch });
@@ -10123,7 +10200,8 @@
         this.touch();
       },
       async clearAll() {
-        await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null });
+        await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, netAnalysisDraft: null });
+        this.netDraft = null;
         this.weights = [];
         this.profile = normBodyProfile(null);
         this.foods = [];
@@ -10207,10 +10285,20 @@
               ? html`<span><em>Gegessen</em><b class="num">${fmtN(key, eaten)} ${m.unit}</b></span>
                      <span><em>Ziel</em><b class="num">${fmtN(key, goal)} ${m.unit}</b></span>
                      <span><em>Erreicht</em><b class="num">${pctText}</b></span>
+                     ${goalGapRow(key, eaten, goal)}
                      ${key === 'protein' && kg ? html`<span><em>Pro kg (${fmtKg(kg)})</em><b class="num">${fmtNum(Math.round(proteinPerKg(eaten, kg) * 100) / 100, 2)} g/kg</b></span>` : ''}`
               : html`<span class="nmeter-nogoal">Kein Ziel festgelegt – unter Plan › Ernährungsziele eintragen.</span>`}
           </span>
         </button>`;
+    }
+
+    function goalGapRow(key, eaten, goal) {
+      const gap = goalGap(key, eaten, goal);
+      const unit = NUTRI_META[key].unit;
+      if (gap.state === 'open') return html`<span class="nmeter-gap"><em>Noch offen</em><b class="num">${fmtN(key, gap.value)} ${unit}</b></span>`;
+      if (gap.state === 'over') return html`<span class="nmeter-gap is-over"><em>Über Ziel</em><b class="num">+${fmtN(key, gap.value)} ${unit}</b></span>`;
+      if (gap.state === 'exact') return html`<span class="nmeter-gap is-exact"><em>Über Ziel</em><b class="num">0 ${unit}</b></span>`;
+      return '';
     }
 
     function nutriMini(key, eaten, goal) {
@@ -10612,34 +10700,53 @@
       return rel ? rel.toLowerCase() : `am ${fmtDate(date, 'numeric')}`;
     };
 
-    /** „Deckt 750 kcal (29 %) · Danach heute: 2.410 / 2.600 kcal · 158 / 160 g Eiweiß“ */
-    function nutriImpactMarkup({ date, base, add, lead = 'Deckt' }) {
+    /**
+     * Live-Vorschau: Im Mittelpunkt steht der Tagesstand DANACH („Danach heute: 1.000 / 2.700 kcal (37 %)“),
+     * darunter Eiweiß, Rest bis zum Ziel bzw. Überschuss und – kleiner – was dieser Eintrag selbst beiträgt.
+     */
+    function nutriImpactMarkup({ date, base, add, lead = 'Dieser Eintrag' }) {
       const goal = Nutri.goalFor(date) || {};
-      const kcalAfter = base.kcal + add.kcal;
-      const protAfter = base.protein + add.protein;
-      const pct = (v, g) => (g ? ` (${fmtNum(Math.round((v / g) * 100), 0)} %)` : '');
+      const a = nutriAfter(base, add, goal);
+      const pctTxt = (x) => (x.pct !== null ? ` (${fmtNum(x.pct, 0)} %)` : '');
+      const k = a.kcal;
+      const pr = a.protein;
+      const baseFill = k.goal ? clamp((Number(base.kcal) || 0) / k.goal, 0, 1) : 0;
+      const afterFill = k.goal ? clamp(k.after / k.goal, 0, 1) : 0;
+      const restParts = [];
+      if (k.goal) restParts.push(k.over > 0.5 ? html`<b class="is-over">+${fmtN('kcal', k.over)} kcal über Ziel</b>` : html`noch <b>${fmtN('kcal', k.rest)} kcal</b>`);
+      if (pr.goal) restParts.push(pr.over > 0.05 ? html`<b class="is-over-soft">+${fmtN('protein', pr.over)} g Eiweiß über Ziel</b>` : html`noch <b>${fmtN('protein', pr.rest)} g Eiweiß</b>`);
       return html`
-        <p class="nimpact num">
-          <span class="nimpact-lead">${lead} <b>${fmtN('kcal', add.kcal)} kcal</b>${pct(add.kcal, goal.kcal)}${goal.protein ? html` · <b>${fmtN('protein', add.protein)} g</b> Eiweiß${pct(add.protein, goal.protein)}` : ''}</span>
-          <span>Danach ${nutriDayWord(date)}: <b class="${cls(goal.kcal && kcalAfter > goal.kcal + 0.5 && 'is-over')}">${fmtN('kcal', kcalAfter)}</b>${goal.kcal ? ` / ${fmtN('kcal', goal.kcal)}` : ''} kcal · <b>${fmtN('protein', protAfter)}</b>${goal.protein ? ` / ${fmtN('protein', goal.protein)}` : ''} g Eiweiß</span>
-        </p>`;
+        <div class="${cls('nimpact num', k.goal && k.over > 0.5 && 'is-over')}">
+          <p class="nimpact-head">Danach ${nutriDayWord(date)}</p>
+          <p class="nimpact-main"><b>${fmtN('kcal', k.after)}</b>${k.goal ? html`<i> / ${fmtN('kcal', k.goal)}</i>` : ''} kcal<span class="nimpact-pct">${pctTxt(k)}</span></p>
+          ${k.goal ? html`<span class="nimpact-bar" aria-hidden="true"><i class="is-base" style="transform:scaleX(${baseFill.toFixed(3)})"></i><i class="is-add" style="transform:scaleX(${afterFill.toFixed(3)})"></i></span>` : ''}
+          <p class="nimpact-prot"><b>${fmtN('protein', pr.after)}</b>${pr.goal ? ` / ${fmtN('protein', pr.goal)}` : ''} g Eiweiß${pctTxt(pr)}</p>
+          ${restParts.length ? html`<p class="nimpact-rest">${restParts.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</p>` : ''}
+          <p class="nimpact-add">${lead}: ${fmtN('kcal', add.kcal)} kcal${goal.kcal ? ` (${fmtNum(Math.round((add.kcal / goal.kcal) * 100), 0)} %)` : ''} · ${fmtN('protein', add.protein)} g Eiweiß</p>
+        </div>`;
     }
 
     /**
      * Wie viel passt noch bis zum Kalorienziel? Ausschließlich auf Kalorienbasis; ohne Kalorienziel ausgeblendet.
      * current: aktuell gewählte Menge (Gramm bzw. Portionen) – wird markiert, wenn sie über der Grenze liegt.
+     * chip: kompakter Knopf zum Übernehmen der Höchstmenge (Mengen-Sheet).
      */
-    function nutriMaxMarkup({ date, base, per100, perPortion = false, current = null, suffix = '' }) {
+    function nutriMaxMarkup({ date, base, per100, perPortion = false, current = null, suffix = '', chip = false }) {
       const goal = Nutri.goalFor(date);
       if (!goal || !goal.kcal) return '';
       const label = `Bis Kalorienziel (${fmtN('kcal', goal.kcal)} kcal${goal.trainDay ? ', Trainingstag' : ''})`;
       const r = maxAmountForKcal(goal.kcal, base.kcal, per100.kcal, perPortion);
-      if (r.state === 'full') return html`<p class="nmax is-full">${icon('target')}<span>Kalorienziel bereits erreicht</span></p>`;
+      if (r.state === 'full') return html`<p class="nmax is-full">${icon('target')}<span>Kalorienziel bereits erreicht – jede weitere Menge liegt darüber</span></p>`;
       if (r.state === 'nokcal') return html`<p class="nmax">${icon('target')}<span>${label}: enthält keine Kalorien</span></p>`;
       const max = r.max;
       const over = current !== null && current > max + (perPortion ? 0.05 : 0.5);
+      const amountTxt = perPortion ? `${fmtNum(max, 1)} ${max === 1 ? 'Portion' : 'Portionen'}` : `${fmtNum(max, 0)} g`;
+      const same = current !== null && Math.abs(current - max) < (perPortion ? 0.05 : 0.5);
       return html`
-        <p class="${cls('nmax', over && 'is-over')}">${icon('target')}<span>${label}: max. <b class="num">${perPortion ? `${fmtNum(max, 1)} ${max === 1 ? 'Portion' : 'Portionen'}` : `${fmtNum(max, 0)} g`}</b>${suffix} möglich</span></p>`;
+        <div class="${cls('nmax', over && 'is-over')}">${icon('target')}
+          <span>${label}: max. <b class="num">${amountTxt}</b>${suffix} möglich${over ? html`<br><small>Deine Menge liegt ${perPortion ? `${fmtNum(r1((current - max) * 10) / 10, 1)} Portionen` : `${fmtNum(Math.round(current - max), 0)} g`} darüber</small>` : ''}</span>
+          ${chip && max > 0 && !same ? html`<button type="button" class="chip chip--sm nmax-chip num" data-n="max-chip" data-g="${String(max)}">${amountTxt} übernehmen</button>` : ''}
+        </div>`;
     }
 
     /** Zuletzt frei abgewogene Grammzahlen dieses Lebensmittels (ohne 100 g und ohne Portionsgrößen). */
@@ -10709,7 +10816,7 @@
           </div>
           <div class="nlive" aria-live="polite">
             ${nutriImpactMarkup({ date, base, add: v })}
-            ${nutriMaxMarkup({ date, base, per100, perPortion, current: perPortion ? (nonNeg(st.grams) || 0) : gramsOf() })}
+            ${nutriMaxMarkup({ date, base, per100, perPortion, current: perPortion ? (nonNeg(st.grams) || 0) : gramsOf(), chip: true })}
           </div>`;
       };
       const gNum = () => nonNeg(st.grams);
@@ -10796,7 +10903,7 @@
             const b = e.target.closest('[data-n]');
             if (!b) return;
             e.preventDefault();          // Morphing kann den Knopf umbauen – kein versehentliches Absenden
-            if (b.dataset.n === 'grams-chip') {
+            if (b.dataset.n === 'grams-chip' || b.dataset.n === 'max-chip') {
               st.portion = null; st.factor = '1'; st.grams = numToInput(Number(b.dataset.g));
             } else if (b.dataset.n === 'portion') {
               const p = portions.find((x) => x.id === b.dataset.id);
@@ -11549,13 +11656,30 @@
     function openNetAnalysis({ food: source = null, date = nutriDate(), thenTrack = true, duplicate = false } = {}) {
       // Duplizieren: Zutaten/Gewichte der Vorlage übernehmen, aber als NEUES Gericht speichern (Original bleibt)
       const food = duplicate ? null : source;
-      const st = {
+      // Nur eine NEUE Analyse (ohne Vorlage) arbeitet mit dem automatisch gesicherten Entwurf
+      const draftMode = !source;
+      const draft = draftMode ? Nutri.netDraft : null;
+      const st = draft ? {
+        name: draft.name,
+        items: draft.items.map((it) => ({ ...it, per100: { ...it.per100 } })),
+        net: draft.net,
+        netTouched: draft.netTouched
+      } : {
         name: source ? (duplicate ? `${source.name} (Kopie)`.slice(0, 80) : source.name) : '',
         items: source && source.recipe ? source.recipe.items.map((it) => ({ key: uid('it'), name: it.name, foodId: it.foodId, per100: { ...it.per100 }, grams: numToInput(it.grams) })) : [],
         net: source && source.recipe ? numToInput(source.recipe.netWeight) : '',
         netTouched: Boolean(source && source.recipe && Math.abs(source.recipe.netWeight - source.recipe.items.reduce((n, it) => n + it.grams, 0)) > 0.05)
       };
       let handleRef = null;
+      let resumed = Boolean(draft);
+      let draftDone = false;          // nach Speichern/Verwerfen nichts mehr sichern
+      let draftTimer = 0;
+      const saveDraftNow = () => {
+        clearTimeout(draftTimer);
+        if (!draftMode || draftDone) return;
+        Nutri.setNetDraft({ name: st.name, items: st.items, net: st.net, netTouched: st.netTouched, savedAt: Date.now() });
+      };
+      const saveDraftSoon = () => { if (!draftMode) return; clearTimeout(draftTimer); draftTimer = setTimeout(saveDraftNow, 500); };
 
       const calc = () => netAnalysisCalc(st.items, st.net, st.netTouched);
 
@@ -11565,6 +11689,9 @@
         const loss = st.netTouched && c.gross > 0 && c.net > 0 ? (1 - c.net / c.gross) * 100 : 0;
         return html`
           <form class="form nnet" novalidate>
+            ${resumed ? html`
+              <p class="nnet-draft" data-key="nn-draft">${icon('history')}<span>Angefangenes Gericht fortgesetzt</span>
+                <button type="button" class="text-btn" data-n="discard-draft">Entwurf verwerfen</button></p>` : ''}
             <div class="field">
               <label class="field-label" for="nn-name">Name des Gerichts</label>
               <input class="input" id="nn-name" type="text" value="${st.name}" maxlength="80" placeholder="z. B. Proteinshake, Chili" autocomplete="off" data-n-input="name"
@@ -11611,7 +11738,7 @@
                 ${NUTRI_KEYS.map((k) => html`<span><b>${fmtN(k, c.per100[k])}</b><small>${k === 'kcal' ? 'kcal' : `g ${NUTRI_META[k].short === 'Ballaststoffe' ? 'Ballast.' : NUTRI_META[k].short}`}</small></span>`)}
               </div>
               ${c.net > 0 ? html`<div class="nlive">
-                ${nutriImpactMarkup({ date, base: nutriDayBase(date), add: c.tot, lead: 'Ganzes Gericht deckt' })}
+                ${nutriImpactMarkup({ date, base: nutriDayBase(date), add: c.tot, lead: 'Ganzes Gericht' })}
                 ${nutriMaxMarkup({ date, base: nutriDayBase(date), per100: c.per100, suffix: ' von diesem Gericht' })}
               </div>` : ''}
               <p class="hint num">Gesamt: ${fmtN('kcal', c.tot.kcal)} kcal · ${fmtN('protein', c.tot.protein)} g Eiweiß · ${fmtN('carbs', c.tot.carbs)} g KH · ${fmtN('fat', c.tot.fat)} g Fett · ${fmtN('fiber', c.tot.fiber)} g Ballaststoffe</p>
@@ -11629,6 +11756,7 @@
         if (handleRef && !handleRef.closed) {
           handleRef.setBody(body());
           const last = st.items[st.items.length - 1];
+          saveDraftNow();
           const inp = handleRef.el.querySelector(`[data-n-input="grams"][data-id="${last.key}"]`);
           if (inp) { try { inp.focus(); } catch (_) { /* egal */ } }
         }
@@ -11641,15 +11769,16 @@
         subtitle: 'Werte pro 100 g des fertigen Gerichts',
         className: 'layer--tall',
         body: body(),
+        onClose() { saveDraftNow(); },
         onMount(el, handle) {
           const rerender = () => handle.setBody(body());
           enterMovesOn(el, '[data-n-input="grams"], [data-n-input="net"], [data-n-input="name"]');
           el.addEventListener('input', (e) => {
             const t = e.target;
             const k = t.dataset.nInput;
-            if (k === 'name') { st.name = t.value; return; }
-            if (k === 'grams') { const it = st.items.find((x) => x.key === t.dataset.id); if (it) it.grams = t.value; rerender(); }
-            else if (k === 'net') { st.net = t.value; st.netTouched = true; rerender(); }
+            if (k === 'name') { st.name = t.value; saveDraftSoon(); return; }
+            if (k === 'grams') { const it = st.items.find((x) => x.key === t.dataset.id); if (it) it.grams = t.value; rerender(); saveDraftSoon(); }
+            else if (k === 'net') { st.net = t.value; st.netTouched = true; rerender(); saveDraftSoon(); }
           });
           let submitKind = 'save';
           el.addEventListener('click', (e) => {
@@ -11670,16 +11799,29 @@
                 onPick: (f) => {
                   it.name = f.name;
                   it.per100 = { ...f.per100 };
+                  saveDraftNow();
                   if (!handle.closed) rerender();
                 }
               });
             } else if (b.dataset.n === 'remove') {
               st.items = st.items.filter((x) => x.key !== b.dataset.id);
+              saveDraftNow();
               rerender();
             } else if (b.dataset.n === 'net-reset') {
               st.netTouched = false;
               st.net = '';
+              saveDraftNow();
               rerender();
+            } else if (b.dataset.n === 'discard-draft') {
+              clearTimeout(draftTimer);
+              Nutri.setNetDraft(null);
+              st.name = ''; st.items = []; st.net = ''; st.netTouched = false;
+              resumed = false;
+              rerender();
+              const n = el.querySelector('#nn-name');
+              if (n) n.value = '';
+              haptic();
+              toast('Entwurf verworfen');
             }
           });
           el.addEventListener('submit', (e) => {
@@ -11711,6 +11853,7 @@
               createdAt: food ? food.createdAt : Date.now()
             });
             Nutri.saveFood(next);
+            if (draftMode) { draftDone = true; clearTimeout(draftTimer); Nutri.setNetDraft(null); }
             handle.close();
             if (submitKind === 'track' && thenTrack) openAmountSheet({ food: next, date });
             else {
@@ -13037,7 +13180,7 @@
         maxAmountForKcal, netAnalysisCalc,
         normWeight, normWeightList, weightOn, weightStats, estimateTdee, proteinPerKg, linSlope,
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
-        weightTrendSeries, sessionEnergy, eatByDate, ENERGY, normBodyProfile, bodyFigureModel, bodyFigureGeometry, bodyFigureZones, FIGURE_CLASSES, smoothPath, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
+        weightTrendSeries, sessionEnergy, eatByDate, ENERGY, nutriAfter, goalGap, normNetDraft, normBodyProfile, bodyFigureModel, bodyFigureGeometry, bodyFigureZones, FIGURE_CLASSES, smoothPath, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
         parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
         finishDraft, calendarMonth, upsertSession,
         html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion

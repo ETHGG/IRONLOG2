@@ -176,6 +176,32 @@ await check('Netto-Analyse: Enter im Grammfeld speichert nicht ungewollt', async
   assert.equal(await top(p).locator('#nn-name').count(), 1, 'Netto-Analyse bleibt offen');
 });
 
+await check('Netto-Analyse: Entwurf bleibt nach Schließen erhalten und lässt sich verwerfen', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true], ['nutriFoods', [{ id: 'f1', name: 'Reis', per100: { kcal: 350 } }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="nutrition"]');
+  await p.click('[data-act="nutri-add"]'); await p.waitForTimeout(250);
+  await top(p).locator('[data-n="net"]').click(); await p.waitForTimeout(250);
+  await top(p).locator('#nn-name').fill('Chili');
+  await top(p).locator('[data-n="add"]').click(); await p.waitForTimeout(250);
+  await top(p).locator('[data-n="pick"]').first().click(); await p.waitForTimeout(250);
+  await top(p).locator('[data-n-input="grams"]').last().fill('480');
+  await p.waitForTimeout(700);
+  // Ohne Speichern schließen und App neu laden
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(400);
+  await p.click('.tab[data-tab="nutrition"]');
+  await p.click('[data-act="nutri-add"]'); await p.waitForTimeout(250);
+  await top(p).locator('[data-n="net"]').click(); await p.waitForTimeout(300);
+  assert.equal(await top(p).locator('#nn-name').inputValue(), 'Chili');
+  assert.equal(await top(p).locator('[data-n-input="grams"]').last().inputValue(), '480');
+  assert.equal(await top(p).locator('[data-n="discard-draft"]').count(), 1);
+  await top(p).locator('[data-n="discard-draft"]').click(); await p.waitForTimeout(300);
+  assert.equal(await top(p).locator('#nn-name').inputValue(), '');
+  assert.equal(await top(p).locator('[data-n-input="grams"]').count(), 0);
+});
+
 await check('Backup-Export meldet keinen Erfolg, bevor er bestätigt ist', async (p) => {
   await open(p);
   await closeChangelog(p);

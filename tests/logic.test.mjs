@@ -439,6 +439,47 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     assert.equal(app.bodyFigureZones(app.bodyFigureModel(list, { sex: 'm' })).waist, 'none');
     assert.ok(app.FIGURE_CLASSES['fat-vhigh'].color);
   });
+  test('Tagesstand danach: Gesamt, Anteil am Ziel, Rest und Überschuss', () => {
+    const a = app.nutriAfter({ kcal: 750, protein: 70 }, { kcal: 250, protein: 25 }, { kcal: 2700, protein: 160 });
+    same(a.kcal, { after: 1000, goal: 2700, pct: 37, rest: 1700, over: 0 });
+    same(a.protein, { after: 95, goal: 160, pct: 59, rest: 65, over: 0 });
+    const o = app.nutriAfter({ kcal: 2600, protein: 150 }, { kcal: 300, protein: 20 }, { kcal: 2700, protein: 160 });
+    assert.equal(o.kcal.over, 200);
+    assert.equal(o.kcal.rest, 0);
+    assert.equal(o.protein.over, 10);
+    same(app.nutriAfter({ kcal: 100, protein: 5 }, { kcal: 50, protein: 5 }, null).kcal, { after: 150, goal: null, pct: null, rest: null, over: null });
+  });
+  test('Kacheln: Noch offen / Über Ziel / Punktlandung', () => {
+    same(app.goalGap('kcal', 2496, 2700), { state: 'open', value: 204 });
+    same(app.goalGap('protein', 144.5, 160), { state: 'open', value: 15.5 });
+    same(app.goalGap('protein', 176.4, 160), { state: 'over', value: 16.4 });
+    same(app.goalGap('kcal', 2700.3, 2700), { state: 'exact', value: 0 });
+    same(app.goalGap('protein', 160.02, 160), { state: 'exact', value: 0 });
+    same(app.goalGap('kcal', 500, 0), { state: 'nogoal', value: null });
+  });
+  test('Höchstmenge bis Kalorienziel (Gramm und Portionen)', () => {
+    same(app.maxAmountForKcal(2700, 1000, 250), { state: 'ok', max: 680 });
+    same(app.maxAmountForKcal(2700, 1000, 450, true), { state: 'ok', max: 3.7 });
+    same(app.maxAmountForKcal(2700, 2800, 100), { state: 'full', max: 0 });
+    same(app.maxAmountForKcal(null, 0, 100), { state: 'nogoal', max: null });
+    same(app.maxAmountForKcal(2700, 0, 0), { state: 'nokcal', max: null });
+  });
+  test('Netto-Analyse-Entwurf: Normalisierung', () => {
+    assert.equal(app.normNetDraft(null), null);
+    assert.equal(app.normNetDraft({ name: '  ', items: [] }), null);            // leer → kein Entwurf
+    const d = app.normNetDraft({ name: 'Chili', items: [
+      { key: 'i1', name: 'Hack', foodId: 'f1', per100: { kcal: '250', protein: 20 }, grams: '500,' },
+      { name: '' },                                                              // ohne Namen verworfen
+      'Müll'
+    ], net: '1200', netTouched: 1, savedAt: 5 });
+    assert.equal(d.name, 'Chili');
+    assert.equal(d.items.length, 1);
+    assert.equal(d.items[0].grams, '500,');                                     // angefangene Eingabe bleibt
+    assert.equal(d.items[0].per100.kcal, 250);
+    assert.equal(d.netTouched, true);
+    assert.equal(d.savedAt, 5);
+    assert.ok(app.normNetDraft({ name: '', items: [{ name: 'Reis', per100: { kcal: 350 } }] }));
+  });
   test('Taillen-Check dämpft Gewichtsanstieg', () => {
     const mk = (waistNow) => app.normWeightList([
       ...series(35, 80, 0.03).map((c) => ({ ...c })),
