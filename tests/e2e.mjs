@@ -35,6 +35,15 @@ const browser = await chromium.launch({
 });
 
 const results = [];
+/** Heute kann laut Standardplan ein Pausentag sein (Mi, Sa, So) – dann für den Test einen Trainingstag wählen. */
+async function trainingDay(p) {
+  await p.waitForTimeout(200);
+  if (await p.locator('.set-row input[data-field="weight"]').count()) return;
+  await p.locator('#view-workout [data-act="pick-split"]', { hasText: 'Push' }).first().click();
+  await p.waitForTimeout(400);
+  if (!(await p.locator('.set-row input[data-field="weight"]').count())) { await p.locator('#view-workout [data-act="toggle-entry"]').first().click(); await p.waitForTimeout(350); }
+}
+
 async function check(name, fn, ctxOptions = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block', ...ctxOptions });
   if (ctxOptions.initScript) await ctx.addInitScript(ctxOptions.initScript);
@@ -122,6 +131,7 @@ await check('Gespeicherte Einheit bearbeiten: erste Eingabe zerstört die Karten
   await open(p);
   await closeChangelog(p);
   await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
   await p.locator('.set-row input[data-field="weight"]').first().fill('40');
   await p.locator('.set-row input[data-field="reps"]').first().fill('10');
   await p.waitForTimeout(300);
@@ -407,6 +417,56 @@ await check('Offenes Sheet: Kopfleiste bleibt oben, Hintergrund scrollt nicht mi
   await p.mouse.move(195, 120); await p.mouse.wheel(0, 400); await p.waitForTimeout(250);
   assert.equal(await p.evaluate(() => window.scrollY), y0, 'Hintergrund scrollt hinter dem Sheet nicht');
 });
+
+await check('Kleines iPhone (375 × 667): nichts abgeschnitten, Tippflächen ≥ 44 pt, Hauptknopf im Sheet immer sichtbar', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true], ['nutriFoods', [{ id: 'f1', name: 'Skyr', per100: { kcal: 60, protein: 11 } }]], ['bodyWeights', [{ id: 'w1', date: '2026-11-20', kg: 98.9 }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  const cut = (sel) => p.evaluate((s) => [...document.querySelectorAll(s)].filter((el) => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent.trim()), sel);
+  /** Echte Tippfläche (inkl. vergrößernder ::after-Flächen): Wie weit reicht der Treffer um die Mitte? */
+  const hitSize = (sel) => p.evaluate((s) => { const el = [...document.querySelectorAll(s)].find((x) => x.getClientRects().length); if (!el) throw new Error(`nicht gefunden: ${s}`); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
+    const hit = (x, y) => { const t = document.elementFromPoint(x, y); return Boolean(t && (t === el || el.contains(t))); };
+    const ext = (dx, dy) => { let i = 0; while (i < 24 && hit(cx + dx * (i + 1), cy + dy * (i + 1))) i++; return i; };
+    return [ext(-1, 0) + ext(1, 0) + 1, ext(0, -1) + ext(0, 1) + 1]; }, sel);
+  const atLeast44 = async (sel, what) => { const [w, h] = await hitSize(sel); assert.ok(w >= 44 && h >= 44, `${what}: Tippfläche ${w} × ${h}`); };
+
+  // Statistik: vier Bereiche passen ohne „…“, Schalter und Kalendertage sind groß genug
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.seg-btn[data-act="stats-tab"]').count(), 4);
+  assert.deepEqual(await cut('.seg-btn[data-act="stats-tab"]'), [], 'Bereichs-Schalter ohne abgeschnittene Beschriftung');
+  await atLeast44('.seg-btn[data-act="stats-tab"]', 'Bereichs-Schalter');
+  await atLeast44('#view-stats .cal-day', 'Kalendertag');
+
+  // Ernährung › Eintragen: alle vier Werkzeuge lesbar
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(200);
+  await p.locator('[data-act="nutri-add"]').first().click(); await p.waitForTimeout(350);
+  assert.ok(await top(p).locator('.pick-tool span').count() >= 3, 'Werkzeugleiste vorhanden');
+  assert.deepEqual(await cut('#sheet-root .layer.is-open .pick-tool span'), [], 'Werkzeugleiste ohne „…“');
+  // Menge: Chips groß genug, „Eintragen“ sichtbar
+  await top(p).locator('[data-n="pick"]', { hasText: 'Skyr' }).first().click(); await p.waitForTimeout(400);
+  await atLeast44('#sheet-root .layer.is-open [data-n="grams-chip"]', 'Mengen-Chip');
+  const visible = () => p.evaluate(() => { const L = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop(); const b = L.querySelector('form > button[type="submit"]'); const r = b.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { bottom: Math.round(r.bottom), ih: innerHeight, onTop: t === b || b.contains(t) }; });
+  let v = await visible();
+  assert.ok(v.bottom <= v.ih && v.onTop, `„Eintragen“ sichtbar und antippbar (${v.bottom} von ${v.ih})`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+
+  // Check-in mit allen Maßen ist länger als der Bildschirm – der Knopf haftet unten, die Fehlermeldung steht direkt darüber
+  await p.click('.tab[data-tab="stats"]'); await p.click('[data-act="stats-tab"][data-v="body"]'); await p.waitForTimeout(250);
+  await p.locator('[data-act="body-checkin"]').first().click(); await p.waitForTimeout(350);
+  await top(p).locator('[data-n="measures"]').click(); await p.waitForTimeout(300);
+  const scroll = await p.evaluate(() => { const b = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop().querySelector('.panel-body'); return b.scrollHeight - b.clientHeight; });
+  assert.ok(scroll > 100, `Formular ist länger als der Bildschirm (${scroll})`);
+  v = await visible();
+  assert.ok(v.bottom <= v.ih && v.onTop, `„Check-in speichern“ ohne Scrollen sichtbar (${v.bottom} von ${v.ih})`);
+  await top(p).locator('form > button[type="submit"]').click(); await p.waitForTimeout(250);
+  const err = await p.evaluate(() => { const L = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop(); const e = L.querySelector('.form-error'); const b = L.querySelector('form > button[type="submit"]'); const r = e.getBoundingClientRect(); return { hidden: e.hidden, top: r.top, bottom: r.bottom, btnTop: b.getBoundingClientRect().top, bodyTop: L.querySelector('.panel-body').getBoundingClientRect().top }; });
+  assert.equal(err.hidden, false);
+  assert.ok(err.top >= err.bodyTop && err.bottom <= err.btnTop + 1, `Fehlermeldung sichtbar über dem Knopf (${Math.round(err.top)}–${Math.round(err.bottom)}, Knopf ab ${Math.round(err.btnTop)})`);
+  // am Ende der Liste liegt der Knopf an seinem normalen Platz und verdeckt nichts
+  await p.evaluate(() => { const b = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop().querySelector('.panel-body'); b.scrollTop = b.scrollHeight; }); await p.waitForTimeout(150);
+  const last = await p.evaluate(() => { const L = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop(); const inputs = [...L.querySelectorAll('input')].filter((i) => i.getClientRects().length); const r = inputs[inputs.length - 1].getBoundingClientRect(); return { inputBottom: r.bottom, btnTop: L.querySelector('form > button[type="submit"]').getBoundingClientRect().top }; });
+  assert.ok(last.inputBottom <= last.btnTop, 'letztes Feld liegt über dem Knopf');
+}, { viewport: { width: 375, height: 667 }, hasTouch: true });
 
 /** EAN-13 als schwarz-weißes Bild (Daten-URL) – für den Scanner-Test mit Datei-Kamera. */
 function ean13Modules(code) {
