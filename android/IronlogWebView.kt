@@ -3,6 +3,7 @@ package de.ironlog.app   // ← an den Paketnamen deines Projekts anpassen
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -68,8 +69,14 @@ class IronlogWebView : AppCompatActivity() {
     // wenn Android die Activity schließt, während der Dialog „Speichern unter“ offen ist (sonst: leere Datei).
     private val pendingFile: File get() = File(cacheDir, "pending-save.bin")
 
+    // Dateityp des gerade laufenden Speicherns (Backup: JSON, Workout-Recap: PNG)
+    private var pendingMime = "application/json"
+
     private val createDocument = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
+        object : ActivityResultContracts.CreateDocument("application/json") {
+            override fun createIntent(context: Context, input: String): Intent =
+                super.createIntent(context, input).setType(pendingMime)
+        }
     ) { uri: Uri? ->
         val file = pendingFile
         if (uri == null) {
@@ -110,7 +117,8 @@ class IronlogWebView : AppCompatActivity() {
         runOnUiThread { if (::webView.isInitialized) webView.evaluateJavascript(js, null) }
     }
 
-    private fun startSave(filename: String, bytes: ByteArray) {
+    private fun startSave(filename: String, mime: String, bytes: ByteArray) {
+        pendingMime = if (mime == "image/png") "image/png" else "application/json"
         try {
             pendingFile.writeBytes(bytes)
         } catch (e: Exception) {
@@ -136,7 +144,7 @@ class IronlogWebView : AppCompatActivity() {
     inner class Bridge {
         @JavascriptInterface
         fun saveFile(filename: String, mime: String, content: String) {
-            startSave(filename, content.toByteArray(Charsets.UTF_8))
+            startSave(filename, mime, content.toByteArray(Charsets.UTF_8))
         }
 
         /** Für große Inhalte alternativ als Base64 */
@@ -148,7 +156,7 @@ class IronlogWebView : AppCompatActivity() {
                 reportSave(false, "Inhalt ist kein gültiges Base64.")
                 return
             }
-            startSave(filename, bytes)
+            startSave(filename, mime, bytes)
         }
     }
 

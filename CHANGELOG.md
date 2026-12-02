@@ -2,6 +2,18 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 3.7.0 – 02.12.2026
+- **Workout-Recap:** jede gespeicherte Einheit als Bild (1080 × 1350) in drei Stilen – OLED Carbon, Nebula Glow,
+  Telemetrie. Auf der Karte: Arbeitssätze, Tonnage, Dauer, Energie, neue Bestwerte (e1RM gegenüber allen früheren
+  Einheiten), Muskelgruppen nach Arbeitssätzen und die Top-Übungen. Übernommen aus „GymTracker“ (IRONLOG 4.0).
+- Erreichbar nach dem Abschließen im Training („Recap-Karte“) und im Verlauf an jeder Einheit („Recap“).
+- **Speichern:** auf iPhone und Android über das Teilen-Menü (dort „Bild sichern“ oder direkt verschicken), am Rechner
+  als PNG-Download, in der Android-App über „Speichern unter“. Die Karte entsteht komplett auf dem Gerät.
+- Die Karte übernimmt die Akzentfarbe des gewählten Farbschemas; bei hellen Schemata wird sie für den dunklen Grund
+  aufgehellt. Lange Namen werden mit „…“ gekürzt.
+- Verlauf: „Löschen“ ist bei Einheiten jetzt ein Symbol, damit Bearbeiten · Recap · Löschen auch auf kleinen iPhones
+  nebeneinander passen.
+
 ## 3.6.0 – 02.12.2026
 - **Neue Umfänge:** Unterarm und Unterschenkel im Check-in – wie Oberarm und Oberschenkel entspannt und angespannt,
   für beide Seiten zusammen oder links/rechts getrennt. Erscheinen in „Aktuelle Maße“, im Check-in-Verlauf und im Backup.

@@ -1348,3 +1348,114 @@ describe('Backup in Teilen (Android-App ohne Datei-Speicherung)', () => {
     assert.throws(() => app.parseJsonLenient('{kaputt'));
   });
 });
+
+describe('Workout-Recap (3.7)', () => {
+  const S = (id, date, sets, extra = {}) => app.normSession({ id, date, splitName: 'Push', entries: [{ exerciseId: 'ex1', machineId: 'm1', sets }], ...extra });
+  beforeEach(() => {
+    app.S.machines = [{ id: 'm1', exerciseId: 'ex1', name: 'Langhantel', unit: 'kg' }, { id: 'm2', exerciseId: 'ex2', name: 'Turm', unit: 'pin' }];
+    app.S.exercises = [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }, { id: 'ex2', name: 'Trizepsdrücken', category: 'Trizeps' }];
+    setSessions([
+      S('a', '2026-11-20', [{ weight: 40, reps: 10, type: 'warmup', completed: true }, { weight: 80, reps: 8, completed: true }, { weight: 80, reps: 6, completed: true }]),
+      S('b', '2026-11-27', [{ weight: 82.5, reps: 8, completed: true }])
+    ]);
+  });
+
+  test('drei Stile', () => {
+    same(app.RECAP_STYLES.map((s) => s.id), ['oled', 'glow', 'grid']);
+  });
+  test('Bestwerte einer Übung: e1RM, Maximalgewicht, Satzvolumen; Aufwärmsätze zählen nicht', () => {
+    const r = app.exerciseRecords(app.S.sessions, 'ex1', 'm1');
+    near(r.bestE1rm, 82.5 * 36 / 29, 1e-6);
+    assert.equal(r.bestWeight, 82.5);
+    assert.equal(r.bestSetVolume, 660);
+    assert.equal(r.bestDate, '2026-11-27');
+    assert.equal(r.count, 2);
+    const ohneB = app.exerciseRecords(app.S.sessions, 'ex1', 'm1', 'b');
+    assert.equal(ohneB.bestWeight, 80);
+    assert.equal(ohneB.count, 1);
+    assert.equal(app.exerciseRecords(app.S.sessions, 'ex1', 'anderes-geraet').count, 0);
+  });
+  test('neuer Bestwert gegenüber früheren Einheiten, mit Zuwachs', () => {
+    const prs = app.sessionPRs(app.S.sessions, app.S.sessions.find((x) => x.id === 'b'));
+    assert.equal(prs.length, 1);
+    same({ w: prs[0].weight, r: prs[0].reps, e: prs[0].e1rm, d: prs[0].deltaE1rm }, { w: 82.5, r: 8, e: 102.4, d: 3.1 });
+  });
+  test('ohne Vorgeschichte kein Bestwert; spätere Einheiten zählen nicht mit', () => {
+    same(app.sessionPRs(app.S.sessions, app.S.sessions.find((x) => x.id === 'a')), []);
+    // nachgetragene Einheit zwischen a und b: besser als a, die spätere, schwerere Einheit b ändert daran nichts
+    const mid = S('m', '2026-11-24', [{ weight: 81, reps: 8, completed: true }]);
+    setSessions([...app.S.sessions, mid]);
+    assert.equal(app.sessionPRs(app.S.sessions, mid).length, 1);
+  });
+  test('gleiche Leistung und Rundungsrauschen (≤ 0,15 kg e1RM) sind kein Bestwert', () => {
+    const gleich = S('c', '2026-11-28', [{ weight: 82.5, reps: 8, completed: true }]);
+    const knapp = S('d', '2026-11-29', [{ weight: 82.6, reps: 8, completed: true }]);
+    const klar = S('e', '2026-11-30', [{ weight: 83, reps: 8, completed: true }]);
+    const all = [...app.S.sessions, gleich];
+    same(app.sessionPRs(all, gleich), []);
+    same(app.sessionPRs(all, knapp), []);
+    assert.equal(app.sessionPRs(all, klar).length, 1);
+  });
+  test('Pausentag: keine Bestwerte', () => {
+    same(app.sessionPRs(app.S.sessions, session('2026-11-29', { rest: true })), []);
+  });
+  test('Recap-Daten: Kennzahlen, Muskelgruppen, Top-Übungen', () => {
+    const sess = app.normSession({ id: 'r', date: '2026-11-30', splitName: 'Tag 1 – Push', duration: 2700, entries: [
+      { exerciseId: 'ex1', machineId: 'm1', sets: [
+        { weight: 40, reps: 10, type: 'warmup', completed: true },
+        ...Array.from({ length: 6 }, () => ({ weight: 80, reps: 8, completed: true }))] },
+      { exerciseId: 'ex2', machineId: 'm2', sets: [{ weight: 12, reps: 12, completed: true }] }] });
+    const d = app.buildRecapData({ session: sess, sessions: [...app.S.sessions, sess], exercises: app.S.exercises, machines: app.S.machines, kcal: 310.4 });
+    assert.equal(d.splitTitle, 'Push');
+    assert.match(d.dateLabel, /30\. November 2026/);
+    assert.equal(d.durationLabel, '45 Min.');
+    assert.equal(d.sets, 7);
+    assert.equal(d.exercises, 2);
+    assert.equal(d.volumeKg, 6 * 640);                    // Pin-Sätze zählen nicht zur Tonnage
+    assert.equal(d.kcal, 310);
+    same(d.muscles, [{ name: 'Brust', sets: 6 }, { name: 'Trizeps', sets: 1 }]);
+    same(d.topExercises.map((t) => [t.name, t.sets, t.bestLabel]), [['Bankdrücken', 6, '80 kg × 8'], ['Trizepsdrücken', 1, '12 Pin × 12']]);
+    same(d.prs, []);                                      // 80 × 8 liegt unter dem Bestwert aus b
+  });
+  test('Recap-Daten: Bestwert mit Übungsname; unbekannte Übung und fehlende Dauer bleiben lesbar', () => {
+    const b = app.S.sessions.find((x) => x.id === 'b');
+    const d = app.buildRecapData({ session: b, sessions: app.S.sessions, exercises: app.S.exercises, machines: app.S.machines });
+    assert.equal(d.prs[0].name, 'Bankdrücken');
+    assert.equal(d.durationLabel, '–');
+    assert.equal(d.kcal, 0);
+    const fremd = app.buildRecapData({ session: b, sessions: [b], exercises: [], machines: [] });
+    assert.equal(fremd.muscles[0].name, 'Sonstiges');
+    assert.ok(fremd.topExercises[0].name.length > 0);
+  });
+  test('höchstens fünf Muskelgruppen und fünf Top-Übungen', () => {
+    const exs = Array.from({ length: 7 }, (_, i) => ({ id: `x${i}`, name: `Übung ${i}`, category: `Gruppe ${i}` }));
+    const sess = app.normSession({ id: 'v', date: '2026-11-30', splitName: 'Ganzkörper', entries: exs.map((e, i) => ({ exerciseId: e.id, machineId: `mx${i}`, unit: 'kg', sets: Array.from({ length: i + 1 }, () => ({ weight: 20, reps: 10, completed: true })) })) });
+    const d = app.buildRecapData({ session: sess, sessions: [sess], exercises: exs, machines: [] });
+    assert.equal(d.muscles.length, 5);
+    assert.equal(d.muscles[0].name, 'Gruppe 6');          // die meisten Sätze zuerst
+    assert.equal(d.topExercises.length, 5);
+    assert.equal(d.sets, 28);
+  });
+  test('Akzent der Karte: dunkle Schemata unverändert, helle werden für schwarzen Grund aufgehellt', () => {
+    const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const contrast = (hex) => (lum(hex) + 0.05) / (lum('#040507') + 0.05);
+    assert.equal(app.recapAccent('#3ddc97'), '#3ddc97');
+    assert.equal(app.recapAccent(' 3DDC97 '), '#3ddc97');
+    assert.equal(app.recapAccent('kaputt'), '#3ddc97');
+    assert.equal(app.recapAccent(''), '#3ddc97');
+    // die Akzentfarben aller neun Farbschemata, direkt aus dem Stylesheet gelesen
+    const accents = [...readFileSync(new URL('../index.html', import.meta.url), 'utf8').matchAll(/^\s+--accent:\s*(#[0-9a-f]{6});/gim)].map((m) => m[1]);
+    assert.equal(accents.length, app.THEMES.length);
+    for (const hex of accents) {
+      const out = app.recapAccent(hex);
+      assert.match(out, /^#[0-9a-f]{6}$/);
+      assert.ok(contrast(out) >= 5.9, `${hex} → ${out}: Kontrast ${contrast(out).toFixed(2)}`);
+      if (contrast(hex) >= 6) assert.equal(out, hex, 'ausreichend helle Akzente bleiben unverändert');
+    }
+    const papier = app.recapAccent('#07684a');
+    assert.notEqual(papier, '#07684a');
+    assert.ok(contrast(papier) >= 5.9);
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(papier.slice(i, i + 2), 16));
+    assert.ok(g > r && g > b, 'Farbton bleibt grün');
+  });
+});

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="3.6.0-ernaehrung">
+  <meta name="ironlog-build" content="3.7.0-ernaehrung">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -2241,6 +2241,24 @@
     .theme-name { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 2px; font-size: 0.8125rem; font-weight: 700; line-height: 1.2; }
     .theme-name .icon { flex: none; width: 15px; height: 15px; color: var(--accent); stroke-width: 3; }
     .theme-sub { padding: 0 2px; margin-top: -5px; color: var(--ink-2); font-size: 0.6875rem; font-weight: 550; line-height: 1.25; }
+    /* ---------- Workout-Recap (3.7) ---------------------------------------------------------- */
+    .recap-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 12px 16px;
+      border-radius: var(--r-lg); background: linear-gradient(135deg, var(--accent-wash), transparent 65%), var(--surface); border: 1px solid var(--accent-line);
+    }
+    .recap-banner-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .recap-banner-text b { font-size: 0.9375rem; font-weight: 700; letter-spacing: -0.01em; }
+    .recap-banner-text span { color: var(--ink-2); font-size: 0.75rem; line-height: 1.35; }
+    .recap-banner .btn { flex: none; }
+    .recap-sheet { display: flex; flex-direction: column; gap: 16px; }
+    .recap-preview-wrap {
+      width: 100%; max-width: 340px; margin: 0 auto; aspect-ratio: 4 / 5; border-radius: var(--r-lg); overflow: hidden;
+      border: 1px solid var(--line-2); background: #000; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.6);
+    }
+    @supports not (aspect-ratio: 1) { .recap-preview-wrap { height: auto; } }
+    .recap-canvas { display: block; width: 100%; height: auto; }
+    /* Verlauf: Bearbeiten · Recap · Löschen (nur Symbol) passen so auch auf 375 pt nebeneinander */
+    .log .btn-row .log-del { flex: 0 0 48px; padding: 0; color: var(--danger); }
   </style>
 </head>
 <body>
@@ -2282,6 +2300,7 @@
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="13" height="13" rx="2.5"/><path d="M5 15.5a2.5 2.5 0 0 1-2.5-2.5V5A2.5 2.5 0 0 1 5 2.5h8A2.5 2.5 0 0 1 15.5 5"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15.5v3.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3.5"/><path d="m7 10.5 5 5 5-5"/><path d="M12 15.5V3"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15.5v3.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3.5"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 15.5-4.6-4.6a1.5 1.5 0 0 0-2.1 0L6 19.5"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M5 12.5v6.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5"/><path d="m16 6.5-4-4-4 4"/><path d="M12 2.5v12.5"/></symbol>
     <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="4" rx="1.2"/><path d="M16 4.5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h2"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M14.5 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7.5Z"/><path d="M14 2.5v3.5a2 2 0 0 0 2 2h3.5"/></symbol>
@@ -2664,8 +2683,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '3.6.0';
-    const APP_BUILD = '3.6.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '3.7.0';
+    const APP_BUILD = '3.7.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -6480,6 +6499,12 @@
             <button type="button" class="btn btn--sm btn--soft" data-act="discard-edits">Verwerfen</button>
           </div>` : ''}
 
+        ${saved && !rest && counts.total > 0 ? html`
+          <div class="recap-banner" data-key="recap-banner">
+            <div class="recap-banner-text"><b>Workout-Recap bereit</b><span>Teile deine Leistungsdaten als Telemetrie-Karte</span></div>
+            <button type="button" class="btn btn--tonal btn--sm" data-act="open-recap">${icon('image')}Recap-Karte</button>
+          </div>` : ''}
+
         ${rest ? restCard(d, saved) : (d.entries.length === 0
           ? html`<div class="card">${emptyState({
               iconName: 'dumbbell',
@@ -8398,7 +8423,10 @@
         })}
         <div class="btn-row">
           <button type="button" class="btn btn--tonal" data-act="log-open" data-id="${sess.id}">${icon('pencil')}${isWorkout ? 'Bearbeiten' : 'Öffnen'}</button>
-          <button type="button" class="btn btn--ghost" style="flex:0 0 auto;color:var(--danger)" data-act="log-delete" data-id="${sess.id}">${icon('trash')}Löschen</button>
+          ${isWorkout ? html`<button type="button" class="btn btn--soft" data-act="log-recap" data-id="${sess.id}">${icon('image')}Recap</button>` : ''}
+          ${isWorkout
+            ? html`<button type="button" class="btn btn--ghost log-del" data-act="log-delete" data-id="${sess.id}" aria-label="Einheit löschen">${icon('trash')}</button>`
+            : html`<button type="button" class="btn btn--ghost" style="flex:0 0 auto;color:var(--danger)" data-act="log-delete" data-id="${sess.id}">${icon('trash')}Löschen</button>`}
         </div>`;
     }
 
@@ -14804,8 +14832,420 @@
       });
     }
 
+    /* ---------- Workout-Recap: Karte zum Teilen (Canvas 1080 × 1350 → PNG) ------------------------
+       Aus „GymTracker“ (IRONLOG 4.0) übernommen: Kennzahlen, neue Bestwerte, Muskelgruppen und Top-Übungen einer
+       gespeicherten Einheit als Bild in drei Stilen. Reine Anzeige – liest nur, ändert keine Daten.
+       ------------------------------------------------------------------------------------------ */
+    const RECAP_STYLES = [
+      { id: 'oled', label: 'OLED Carbon' },
+      { id: 'glow', label: 'Nebula Glow' },
+      { id: 'grid', label: 'Telemetrie' }
+    ];
+
+    /** Bisherige Bestwerte (e1RM, Maximalgewicht, Satzvolumen) einer Übung an einem Gerät. */
+    function exerciseRecords(sessions, exerciseId, machineId, excludeSessionId = null) {
+      let bestE1rm = 0;
+      let bestWeight = 0;
+      let bestSetVolume = 0;
+      let bestDate = null;
+      let count = 0;
+      for (const sess of sessions || []) {
+        if (!sess || !Array.isArray(sess.entries) || !isWorkoutSession(sess)) continue;
+        if (excludeSessionId && sess.id === excludeSessionId) continue;
+        for (const entry of sess.entries) {
+          if (entry.exerciseId !== exerciseId || entry.machineId !== machineId) continue;
+          let hadWork = false;
+          for (const s of entry.sets || []) {
+            if (!isWorkingSet(s)) continue;
+            const w = Number(s.weight) || 0;
+            if (w <= 0) continue;
+            hadWork = true;
+            const e1 = calcE1RM(w, s.reps, s.partials);
+            const vol = calcSetVolume(s);
+            if (e1 > bestE1rm) { bestE1rm = e1; bestDate = sess.date; }
+            if (w > bestWeight) bestWeight = w;
+            if (vol > bestSetVolume) bestSetVolume = vol;
+          }
+          if (hadWork) count++;
+        }
+      }
+      return { bestE1rm, bestWeight, bestSetVolume, bestDate, count };
+    }
+
+    /** Neue Bestwerte (e1RM) einer gespeicherten Einheit gegenüber allen früheren Einheiten – je Übung der beste Satz. */
+    function sessionPRs(sessions, targetSession) {
+      if (!targetSession || !Array.isArray(targetSession.entries) || !isWorkoutSession(targetSession)) return [];
+      const prior = (sessions || []).filter((s) => s && s.id !== targetSession.id && Array.isArray(s.entries) && isWorkoutSession(s) && s.date <= targetSession.date);
+      const prs = [];
+      for (const entry of targetSession.entries) {
+        const rec = exerciseRecords(prior, entry.exerciseId, entry.machineId, targetSession.id);
+        if (!rec.count) continue;                               // ohne Vorgeschichte kein „Bestwert“
+        let bestE1 = 0;
+        let bestSet = null;
+        for (const s of entry.sets || []) {
+          if (!isWorkingSet(s)) continue;
+          const e1 = calcE1RM(s.weight, s.reps, s.partials);
+          if (e1 > bestE1) { bestE1 = e1; bestSet = s; }
+        }
+        if (bestSet && bestE1 > rec.bestE1rm + 0.15) {
+          prs.push({ exerciseId: entry.exerciseId, machineId: entry.machineId, weight: bestSet.weight, reps: bestSet.reps, e1rm: Math.round(bestE1 * 10) / 10, deltaE1rm: Math.round((bestE1 - rec.bestE1rm) * 10) / 10 });
+        }
+      }
+      return prs;
+    }
+
+    /** Alle Angaben für eine Recap-Karte: Kennzahlen, Muskelgruppen (Arbeitssätze), Bestwerte, Top-Übungen. */
+    function buildRecapData({ session, sessions, exercises, machines, kcal = 0 }) {
+      const exMap = new Map((exercises || []).map((e) => [e.id, e]));
+      const machMap = new Map((machines || []).map((m) => [m.id, m]));
+      const nameOf = (id, entry) => { const ex = exMap.get(id); return (ex && ex.name) || (entry && (entry.exerciseName || entry.labelOverride)) || 'Übung'; };
+      const muscleSets = new Map();
+      const topExercises = [];
+      let totalSets = 0;
+      let totalVolumeKg = 0;
+      for (const entry of session.entries || []) {
+        const ex = exMap.get(entry.exerciseId);
+        const mach = machMap.get(entry.machineId);
+        const unit = (mach ? mach.unit : entry.unit) === 'pin' ? 'pin' : 'kg';
+        const cat = (ex && ex.category) || 'Sonstiges';
+        let entrySets = 0;
+        let bestSet = null;
+        let bestScore = -1;
+        for (const s of entry.sets || []) {
+          if (!isWorkingSet(s)) continue;
+          entrySets++;
+          totalSets++;
+          if (unit === 'kg') totalVolumeKg += calcSetVolume(s);
+          const score = (Number(s.weight) || 0) * (Number(s.reps) || 0);
+          if (score >= bestScore) { bestScore = score; bestSet = s; }
+        }
+        if (entrySets > 0) {
+          muscleSets.set(cat, (muscleSets.get(cat) || 0) + entrySets);
+          topExercises.push({ name: nameOf(entry.exerciseId, entry), sets: entrySets, unit,
+            bestLabel: bestSet ? `${fmtNum(bestSet.weight)} ${unit === 'pin' ? 'Pin' : 'kg'} × ${bestSet.reps}` : `${entrySets} Sätze` });
+        }
+      }
+      const muscles = Array.from(muscleSets.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, sets]) => ({ name, sets }));
+      const prs = sessionPRs(sessions, session).map((p) => ({ ...p, name: nameOf(p.exerciseId, (session.entries || []).find((e) => e.exerciseId === p.exerciseId)) }));
+      return {
+        splitTitle: shortSplitName(session.splitName),
+        dateLabel: fmtDate(session.date, 'long'),
+        durationLabel: session.duration > 0 ? fmtDurationShort(session.duration) : '–',
+        sets: totalSets,
+        exercises: (session.entries || []).length,
+        volumeKg: Math.round(totalVolumeKg),
+        kcal: Math.round(Number(kcal) || 0),
+        prs,
+        muscles,
+        topExercises: topExercises.slice(0, 5)
+      };
+    }
+
+    /**
+     * Akzentfarbe für die (immer dunkle) Karte. Die Akzente der hellen Farbschemata sind für hellen Grund gemacht und
+     * wären auf Schwarz kaum lesbar – sie werden bei gleichem Farbton aufgehellt, bis der Kontrast reicht (≥ 6 : 1).
+     */
+    function recapAccent(hex) {
+      const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+      if (!m) return '#3ddc97';
+      const rgb = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255);
+      const lum = (c) => { const f = (v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+      const enough = (c) => (lum(c) + 0.05) / (lum([4 / 255, 5 / 255, 7 / 255]) + 0.05) >= 6;
+      const toHex = (c) => `#${c.map((v) => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join('')}`;
+      if (enough(rgb)) return toHex(rgb);
+      const max = Math.max(...rgb);
+      const min = Math.min(...rgb);
+      const sat = max === min ? 0 : (max - min) / (1 - Math.abs(max + min - 1));
+      let hue = 0;
+      if (max !== min) {
+        if (max === rgb[0]) hue = ((rgb[1] - rgb[2]) / (max - min) + 6) % 6;
+        else if (max === rgb[1]) hue = (rgb[2] - rgb[0]) / (max - min) + 2;
+        else hue = (rgb[0] - rgb[1]) / (max - min) + 4;
+      }
+      const fromHsl = (l) => { const c = (1 - Math.abs(2 * l - 1)) * sat; const x = c * (1 - Math.abs((hue % 2) - 1)); const b = l - c / 2; const [r, g, bl] = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(hue) % 6]; return [r + b, g + b, bl + b]; };
+      for (let l = (max + min) / 2 + 0.02; l <= 0.9; l += 0.02) { const c = fromHsl(l); if (enough(c)) return toHex(c); }
+      return '#3ddc97';
+    }
+
+    /** Zeichnet die Karte in 1080 × 1350 px. style: 'oled' | 'glow' | 'grid'. */
+    function renderRecapCanvas(canvas, data, { style = 'oled', accent = '#3ddc97' } = {}) {
+      if (!canvas || !data) return;
+      const W = 1080;
+      const H = 1350;
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      // abgerundetes Rechteck – roundRect fehlt auf älteren iPhones (vor iOS 16)
+      const box = (x, y, w, h, r) => {
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') { ctx.roundRect(x, y, w, h, r); return; }
+        const q = Math.min(r, w / 2, h / 2);
+        ctx.moveTo(x + q, y);
+        ctx.arcTo(x + w, y, x + w, y + h, q);
+        ctx.arcTo(x + w, y + h, x, y + h, q);
+        ctx.arcTo(x, y + h, x, y, q);
+        ctx.arcTo(x, y, x + w, y, q);
+        ctx.closePath();
+      };
+      // Text, der nicht in die Breite passt, endet mit „…“ statt über den Rand zu laufen
+      const fit = (text, maxW) => {
+        let t = String(text);
+        if (ctx.measureText(t).width <= maxW) return t;
+        while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
+        return `${t.trimEnd()}…`;
+      };
+
+      ctx.fillStyle = '#040507';
+      ctx.fillRect(0, 0, W, H);
+      if (style === 'glow') {
+        const g1 = ctx.createRadialGradient(860, 180, 40, 860, 180, 680);
+        g1.addColorStop(0, `${accent}44`);
+        g1.addColorStop(1, `${accent}00`);
+        ctx.fillStyle = g1;
+        ctx.fillRect(0, 0, W, H);
+        const g2 = ctx.createRadialGradient(200, 1180, 30, 200, 1180, 560);
+        g2.addColorStop(0, `${accent}26`);
+        g2.addColorStop(1, `${accent}00`);
+        ctx.fillStyle = g2;
+        ctx.fillRect(0, 0, W, H);
+      } else if (style === 'grid') {
+        ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+        ctx.lineWidth = 1;
+        for (let x = 60; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        for (let y = 60; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      }
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.lineWidth = 2;
+      box(36, 36, W - 72, H - 72, 42);
+      ctx.stroke();
+
+      // Kopf
+      ctx.fillStyle = accent;
+      box(80, 84, 14, 42, 7);
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f5f6f8';
+      ctx.font = `800 34px ${FONT}`;
+      ctx.fillText('IRONLOG', 112, 117);
+      ctx.fillStyle = '#8b93a3';
+      ctx.font = `600 24px ${FONT}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(data.dateLabel, W - 84, 115);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f5f6f8';
+      ctx.font = `800 66px ${FONT}`;
+      ctx.fillText(fit(data.splitTitle, W - 160), 80, 226);
+
+      // Kennzahlen (2 × 2)
+      const kpis = [
+        ['ARBEITSSÄTZE', String(data.sets)],
+        ['TONNAGE', data.volumeKg > 0 ? `${fmtNum(data.volumeKg, 0)} kg` : '–'],
+        ['DAUER', data.durationLabel],
+        ['ENERGIE', data.kcal > 0 ? `≈ ${fmtNum(data.kcal, 0)} kcal` : plural(data.exercises, 'Übung', 'Übungen')]
+      ];
+      const kw = 446;
+      const kh = 148;
+      kpis.forEach(([lbl, val], idx) => {
+        const x = 80 + (idx % 2) * (kw + 28);
+        const y = 276 + Math.floor(idx / 2) * (kh + 24);
+        ctx.fillStyle = '#0f1217';
+        box(x, y, kw, kh, 28);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#8b93a3';
+        ctx.font = `700 20px ${FONT}`;
+        ctx.fillText(lbl, x + 28, y + 48);
+        ctx.fillStyle = idx < 2 ? accent : '#f5f6f8';
+        ctx.font = `800 46px ${FONT}`;
+        ctx.fillText(fit(val, kw - 56), x + 28, y + 110);
+      });
+
+      let cursorY = 638;
+      // Neue Bestwerte
+      if (data.prs.length > 0) {
+        ctx.fillStyle = `${accent}1a`;
+        box(80, cursorY, W - 160, 108, 24);
+        ctx.fill();
+        ctx.strokeStyle = `${accent}66`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.font = `800 24px ${FONT}`;
+        ctx.fillText(`★ ${data.prs.length} NEUE${data.prs.length === 1 ? 'R' : ''} BESTWERT${data.prs.length === 1 ? '' : 'E'}`, 108, cursorY + 42);
+        ctx.fillStyle = '#f5f6f8';
+        ctx.font = `600 24px ${FONT}`;
+        const first = data.prs[0];
+        ctx.fillText(fit(`${first.name}: ${fmtNum(first.weight)} × ${first.reps} (+${fmtNum(first.deltaE1rm, 1)} e1RM)`, W - 216), 108, cursorY + 82);
+        cursorY += 136;
+      }
+      // Muskelgruppen
+      if (data.muscles.length) {
+        ctx.fillStyle = '#8b93a3';
+        ctx.font = `700 20px ${FONT}`;
+        ctx.fillText('MUSKEL-AKTIVIERUNG', 80, cursorY + 18);
+        cursorY += 44;
+        const maxS = Math.max(1, ...data.muscles.map((m) => m.sets));
+        for (const m of data.muscles) {
+          ctx.fillStyle = '#d1d5db';
+          ctx.font = `700 24px ${FONT}`;
+          ctx.fillText(fit(m.name, 190), 80, cursorY + 24);
+          ctx.fillStyle = '#181c24';
+          box(280, cursorY + 4, 580, 22, 11);
+          ctx.fill();
+          ctx.fillStyle = accent;
+          box(280, cursorY + 4, Math.max(24, (m.sets / maxS) * 580), 22, 11);
+          ctx.fill();
+          ctx.fillStyle = '#f5f6f8';
+          ctx.textAlign = 'right';
+          ctx.fillText(plural(m.sets, 'Satz', 'Sätze'), W - 80, cursorY + 24);
+          ctx.textAlign = 'left';
+          cursorY += 46;
+        }
+        cursorY += 18;
+      }
+      // Top-Übungen
+      if (data.topExercises.length && cursorY < 1180) {
+        ctx.fillStyle = '#8b93a3';
+        ctx.font = `700 20px ${FONT}`;
+        ctx.fillText('TOP-ÜBUNGEN', 80, cursorY + 18);
+        cursorY += 44;
+        for (const ex of data.topExercises) {
+          if (cursorY > 1230) break;
+          ctx.font = `700 24px ${FONT}`;
+          ctx.fillStyle = '#aab1bd';
+          ctx.textAlign = 'right';
+          ctx.fillText(ex.bestLabel, W - 80, cursorY + 22);
+          const used = ctx.measureText(ex.bestLabel).width;
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#f5f6f8';
+          ctx.fillText(fit(ex.name, W - 160 - used - 32), 80, cursorY + 22);
+          cursorY += 42;
+        }
+      }
+      ctx.fillStyle = '#6b7280';
+      ctx.font = `600 20px ${FONT}`;
+      ctx.fillText('IRONLOG TELEMETRY · 100% OFFLINE', 80, H - 72);
+    }
+
+    /** Ob das Teilen-Menü des Handys Bilder annimmt (iPhone: „Bild sichern“ legt die Karte in die Fotos). */
+    function recapShareFile(blob, filename) {
+      if (!blob || !(App.isIos || /Android/i.test(navigator.userAgent)) || !(navigator.canShare && navigator.share)) return null;
+      try {
+        const file = new File([blob], filename, { type: 'image/png' });
+        return navigator.canShare({ files: [file] }) ? file : null;
+      } catch (_) { return null; }
+    }
+
+    function openRecapStudio(session) {
+      if (!session) return;
+      let style = RECAP_STYLES.some((s) => s.id === S.ui.recapStyle) ? S.ui.recapStyle : 'oled';
+      const energy = sessionEnergy(session, weightOn(Nutri.weights, session.date));
+      const data = buildRecapData({ session, sessions: S.sessions, exercises: S.exercises, machines: S.machines, kcal: energy.kcal });
+      const accent = recapAccent(window.getComputedStyle ? getComputedStyle(document.documentElement).getPropertyValue('--accent') : '');
+      const filename = `ironlog-recap-${session.date}.png`;
+      const native = nativeBridge();
+      const canShare = !native && Boolean(recapShareFile(new Blob(['x'], { type: 'image/png' }), filename));
+      const idx = () => Math.max(0, RECAP_STYLES.findIndex((s) => s.id === style));
+
+      Sheets.open({
+        title: 'Workout-Recap',
+        subtitle: `${data.splitTitle} · ${data.dateLabel}`,
+        className: 'layer--tall',
+        body: html`
+          <div class="recap-sheet">
+            <div class="seg" role="group" aria-label="Kartenstil" style="--seg-n:${RECAP_STYLES.length};--seg-i:${idx()}">
+              ${RECAP_STYLES.map((s) => html`<button type="button" class="${cls('seg-btn', s.id === style && 'is-active')}" aria-pressed="${s.id === style ? 'true' : 'false'}" data-recap-style="${s.id}">${s.label}</button>`)}
+            </div>
+            <div class="recap-preview-wrap">
+              <canvas class="recap-canvas" id="recap-canvas" role="img" aria-label="${`Recap-Karte: ${data.splitTitle}, ${plural(data.sets, 'Arbeitssatz', 'Arbeitssätze')}${data.volumeKg ? `, ${fmtNum(data.volumeKg, 0)} kg bewegt` : ''}${data.prs.length ? `, ${plural(data.prs.length, 'neuer Bestwert', 'neue Bestwerte')}` : ''}`}"></canvas>
+            </div>
+          </div>`,
+        footer: html`<button type="button" class="btn btn--primary btn--lg btn--block" data-recap-export>${canShare ? html`${icon('share')}Recap teilen oder sichern` : html`${icon('download')}Recap als PNG speichern`}</button>`,
+        onMount(el) {
+          const canvas = el.querySelector('#recap-canvas');
+          let blob = null;                                      // fertiges Bild liegt bereit – Teilen muss direkt auf das Antippen folgen
+          const draw = () => {
+            renderRecapCanvas(canvas, data, { style, accent });
+            blob = null;
+            try { canvas.toBlob((b) => { blob = b; }, 'image/png'); } catch (_) { /* Export meldet den Fehler */ }
+          };
+          draw();
+          const download = (b) => {
+            const url = URL.createObjectURL(b);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.rel = 'noopener';
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => a.remove(), 1500);
+            setTimeout(() => URL.revokeObjectURL(url), 120000);
+          };
+          el.addEventListener('click', async (e) => {
+            const sb = e.target.closest('[data-recap-style]');
+            if (sb) {
+              style = sb.dataset.recapStyle;
+              S.ui.recapStyle = style;
+              const seg = el.querySelector('.seg');
+              if (seg) seg.style.setProperty('--seg-i', String(idx()));
+              el.querySelectorAll('[data-recap-style]').forEach((b) => { const on = b.dataset.recapStyle === style; b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+              draw();
+              haptic();
+              return;
+            }
+            if (!e.target.closest('[data-recap-export]')) return;
+            try {
+              const png = blob || await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('PNG-Erzeugung fehlgeschlagen'))), 'image/png'));
+              if (native && typeof native.saveFileBase64 === 'function') {          // Android-App: „Speichern unter“ der App
+                const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = () => rej(fr.error); fr.readAsDataURL(png); });
+                nativeSaveCallback = (ok, info) => toast(ok ? `Recap gespeichert${info ? `: ${info}` : ''}` : (info === 'abgebrochen' ? 'Speichern abgebrochen' : `Speichern fehlgeschlagen${info ? `: ${info}` : ''}`), { type: ok ? 'success' : 'warn' });
+                native.saveFileBase64(filename, 'image/png', b64);
+                return;
+              }
+              const file = canShare ? recapShareFile(png, filename) : null;
+              if (file) {
+                try {
+                  await navigator.share({ files: [file], title: 'IRONLOG Workout-Recap' });
+                  haptic('success');
+                  toast('Recap geteilt', { type: 'success' });
+                  return;
+                } catch (err) {
+                  if (err && err.name === 'AbortError') return;        // Teilen-Menü geschlossen
+                }
+              }
+              download(png);
+              haptic('success');
+              toast('Recap-PNG heruntergeladen', { type: 'success' });
+            } catch (err) {
+              console.warn('[IRONLOG] Recap-Export:', err);
+              toast('Export nicht möglich', { type: 'warn' });
+            }
+          });
+        }
+      });
+    }
+    Actions['open-recap'] = () => {
+      const d = S.draft;
+      const sess = d && d.editingSessionId ? S.sessions.find((s) => s.id === d.editingSessionId) : null;
+      if (sess) openRecapStudio(sess);
+    };
+    Actions['log-recap'] = (el) => {
+      const sess = S.sessions.find((s) => s.id === el.dataset.id);
+      if (sess) openRecapStudio(sess);
+    };
+
     /* ---------- Was ist neu (Changelog) --------------------------------------------------------- */
     const CHANGELOG = [
+      { v: '3.7.0', date: '2026-12-02', items: [
+        'Workout-Recap: deine Einheit als Karte zum Teilen – Arbeitssätze, Tonnage, Dauer, Energie, neue Bestwerte, Muskelgruppen und Top-Übungen. Drei Stile (OLED Carbon, Nebula Glow, Telemetrie), Speichern als PNG.',
+        'Zu finden nach dem Abschluss einer Einheit im Training und bei jeder Einheit im Verlauf.'
+      ] },
       { v: '3.6.0', date: '2026-12-02', items: [
         'Neue Umfänge im Check-in: Unterarm und Unterschenkel – wie Oberarm und Oberschenkel entspannt und angespannt, zusammen oder links/rechts getrennt.',
         'Die Figur zeichnet Unterarme und Unterschenkel nach deinen Maßen und färbt sie als eigene Zonen ein.'
@@ -14867,7 +15307,7 @@
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
         weightTrendSeries, sessionEnergy, eatByDate, ENERGY, parseKcal, planDayDisplay, nutriAfter, goalGap, normNetDraft, normBodyProfile, bodyFigureModel, bodyFigureGeometry, bodyFigureZones, FIGURE_CLASSES, smoothPath, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
         parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
-        CHANGELOG, THEMES, themeById, WG, normWeightGoals, withWeightTarget, weightGoalStatus, linFit, weightTrend, hallDays, weightForecast, fmtForecastSpan, fmtApproxDate, forecastHint,
+        CHANGELOG, THEMES, themeById, RECAP_STYLES, exerciseRecords, sessionPRs, buildRecapData, recapAccent, WG, normWeightGoals, withWeightTarget, weightGoalStatus, linFit, weightTrend, hallDays, weightForecast, fmtForecastSpan, fmtApproxDate, forecastHint,
         finishDraft, calendarMonth, upsertSession,
         html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion
       });

@@ -667,6 +667,140 @@ function ean13Modules(code) {
   return `${bits}101`;
 }
 
+/** Eine Einheit mit einem Satz abschließen (Training-Tab). */
+async function finishUnit(p) {
+  await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
+  await p.locator('.set-row input[data-field="weight"]').first().fill('60');
+  await p.locator('.set-row input[data-field="reps"]').first().fill('8');
+  await p.waitForTimeout(300);
+  await p.click('[data-act="finish"]'); await p.waitForTimeout(400);
+  const choice = top(p).locator('[data-choice="all"]');
+  if (await choice.count()) { await choice.click(); await p.waitForTimeout(400); }
+  await p.waitForTimeout(900);
+}
+/** Grober Fingerabdruck des Kartenbilds: Größe, Anteil nicht-schwarzer Punkte, Prüfsumme. */
+const cardPrint = (p) => p.evaluate(() => {
+  const c = document.querySelector('#recap-canvas');
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let lit = 0; let sum = 0;
+  for (let i = 0; i < d.length; i += 4 * 97) { if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; sum = (sum * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) >>> 0; }
+  return { w: c.width, h: c.height, lit, sum };
+});
+
+await check('Workout-Recap: nach dem Abschließen Karte in drei Stilen, Export als PNG; im Verlauf je Einheit erreichbar', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  assert.equal(await p.locator('.recap-banner').count(), 0, 'vor dem Abschließen kein Recap-Hinweis');
+  await finishUnit(p);
+  const banner = p.locator('#view-workout .recap-banner');
+  assert.match(await banner.innerText(), /Workout-Recap bereit/);
+  await banner.locator('[data-act="open-recap"]').click(); await p.waitForTimeout(600);
+  const sheet = top(p);
+  assert.match(await sheet.innerText(), /Workout-Recap/);
+  assert.deepEqual(await sheet.locator('[data-recap-style]').allInnerTexts(), ['OLED Carbon', 'Nebula Glow', 'Telemetrie']);
+  const first = await cardPrint(p);
+  assert.deepEqual([first.w, first.h], [1080, 1350]);
+  assert.ok(first.lit > 200, 'Karte ist gezeichnet');
+  assert.match(await sheet.locator('#recap-canvas').getAttribute('aria-label'), /^Recap-Karte: Push, 1 Arbeitssatz/);   // erstes Gerät im Beispielplan ist ein Pin-Gerät: keine Tonnage
+  // Stil wechseln: Bild ändert sich, Auswahl wandert mit
+  const prints = [first.sum];
+  for (const id of ['glow', 'grid']) {
+    await sheet.locator(`[data-recap-style="${id}"]`).click(); await p.waitForTimeout(350);
+    assert.equal(await sheet.locator(`[data-recap-style="${id}"]`).getAttribute('aria-pressed'), 'true');
+    prints.push((await cardPrint(p)).sum);
+  }
+  assert.equal(new Set(prints).size, 3, 'drei verschiedene Bilder');
+  // Export: am Rechner als Download mit sprechendem Namen und echtem PNG
+  assert.match(await sheet.locator('[data-recap-export]').innerText(), /Recap als PNG speichern/);
+  const [dl] = await Promise.all([p.waitForEvent('download'), sheet.locator('[data-recap-export]').click()]);
+  assert.match(dl.suggestedFilename(), /^ironlog-recap-\d{4}-\d{2}-\d{2}\.png$/);
+  const bytes = await readFile(await dl.path());
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'PNG-Kennung');
+  assert.ok(bytes.length > 20000, `Bild hat Inhalt (${bytes.length} Bytes)`);
+  assert.equal(bytes.readUInt32BE(16), 1080); assert.equal(bytes.readUInt32BE(20), 1350);
+  await sheet.locator('[data-act="layer-close"]').click(); await p.waitForTimeout(400);
+
+  // Verlauf: Bearbeiten · Recap · Löschen (Symbol) nebeneinander, Recap öffnet die Karte mit dem zuletzt gewählten Stil
+  await p.setViewportSize({ width: 375, height: 667 });
+  await p.click('.tab[data-tab="stats"]');
+  await p.click('[data-act="stats-tab"][data-v="history"]'); await p.waitForTimeout(300);
+  await p.locator('.log.is-workout [data-act="log-toggle"]').first().click(); await p.waitForTimeout(350);
+  const row = p.locator('.log.is-workout .btn-row').first();
+  const fits = await row.evaluate((el) => {
+    const out = el.getBoundingClientRect();
+    return [...el.querySelectorAll('.btn')].map((b) => { const r = b.getBoundingClientRect(); return { ok: r.left >= out.left - 0.5 && r.right <= out.right + 0.5 && b.scrollWidth <= b.clientWidth + 1, h: r.height, w: r.width }; });
+  });
+  assert.equal(fits.length, 3);
+  assert.ok(fits.every((f) => f.ok && f.h >= 44 && f.w >= 44), `Knöpfe passen in die Zeile: ${JSON.stringify(fits)}`);
+  assert.equal(await row.locator('[data-act="log-delete"]').getAttribute('aria-label'), 'Einheit löschen');
+  await row.locator('[data-act="log-recap"]').click(); await p.waitForTimeout(600);
+  assert.equal(await top(p).locator('[data-recap-style="grid"]').getAttribute('aria-pressed'), 'true', 'Stil bleibt gemerkt');
+  assert.ok((await cardPrint(p)).lit > 200);
+  // Hauptknopf auch auf dem kleinen iPhone im Bild
+  const btn = await top(p).locator('[data-recap-export]').boundingBox();
+  assert.ok(btn.y + btn.height <= 667 + 0.5 && btn.height >= 44, 'Export-Knopf sichtbar');
+  await top(p).locator('[data-act="layer-close"]').click(); await p.waitForTimeout(400);
+  // Löschen (nur noch Symbol) funktioniert weiter
+  await row.locator('[data-act="log-delete"]').click(); await p.waitForTimeout(500);
+  assert.equal(await p.locator('.log.is-workout').count(), 0, 'Einheit gelöscht');
+}, { acceptDownloads: true });
+
+await check('Workout-Recap auf dem iPhone: Teilen-Menü statt Download (damit „Bild sichern“ in die Fotos geht)', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await finishUnit(p);
+  await p.locator('[data-act="open-recap"]').click(); await p.waitForTimeout(600);
+  const btn = top(p).locator('[data-recap-export]');
+  assert.match(await btn.innerText(), /Recap teilen oder sichern/);
+  let downloads = 0;
+  p.on('download', () => { downloads++; });
+  await btn.click(); await p.waitForTimeout(600);
+  const shared = await p.evaluate(() => window.__shared);
+  assert.ok(shared, 'Teilen-Menü wurde geöffnet');
+  assert.match(shared.name, /^ironlog-recap-\d{4}-\d{2}-\d{2}\.png$/);
+  assert.equal(shared.type, 'image/png');
+  assert.ok(shared.size > 20000);
+  assert.equal(downloads, 0, 'kein zusätzlicher Download');
+  assert.match(await p.locator('.toast').last().innerText(), /Recap geteilt/);
+  // Abbrechen im Teilen-Menü: keine Fehlermeldung
+  await p.evaluate(() => { window.__shareMode = 'abort'; });
+  await p.waitForTimeout(2600);
+  await btn.click(); await p.waitForTimeout(500);
+  assert.equal(await p.locator('.toast', { hasText: /nicht möglich|fehlgeschlagen/ }).count(), 0);
+}, {
+  userAgent: IPHONE_UA, hasTouch: true,
+  initScript: () => {
+    navigator.canShare = (d) => Boolean(d && d.files && d.files.length);
+    navigator.share = async (d) => {
+      if (window.__shareMode === 'abort') { const e = new Error('abgebrochen'); e.name = 'AbortError'; throw e; }
+      const f = d.files[0]; window.__shared = { name: f.name, type: f.type, size: f.size };
+    };
+  }
+});
+
+await check('Workout-Recap in der Android-App: Bild geht über die App-Brücke (Speichern unter)', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await finishUnit(p);
+  await p.locator('[data-act="open-recap"]').click(); await p.waitForTimeout(600);
+  await top(p).locator('[data-recap-export]').click(); await p.waitForTimeout(700);
+  const saved = await p.evaluate(() => window.__savedPng);
+  assert.ok(saved, 'Brücke wurde aufgerufen');
+  assert.match(saved.name, /^ironlog-recap-.*\.png$/);
+  assert.equal(saved.mime, 'image/png');
+  assert.equal(saved.head, 'iVBORw0KGgo', 'Base64 eines PNG');
+  assert.match(await p.locator('.toast').last().innerText(), /Recap gespeichert/);
+}, {
+  userAgent: WEBVIEW_UA,
+  initScript: () => {
+    window.IronlogNative = {
+      saveFile() {},
+      saveFileBase64(name, mime, b64) { window.__savedPng = { name, mime, head: b64.slice(0, 11) }; setTimeout(() => window.__ironlogNativeSaved(true, name), 50); }
+    };
+  }
+});
+
 {
   // Scanner von der Kamera bis zum erkannten Code – mit der mitgelieferten ZXing-Bibliothek (ohne Netz, ohne BarcodeDetector).
   // So liest das iPhone immer und ein Samsung-Gerät, wenn die eingebaute Erkennung fehlt.
