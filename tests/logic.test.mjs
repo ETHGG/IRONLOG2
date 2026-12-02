@@ -1283,3 +1283,79 @@ describe('Backup in Teilen (Android-App ohne Datei-Speicherung)', () => {
     assert.throws(() => app.parseJsonLenient('{kaputt'));
   });
 });
+
+describe('Unterarm und Unterschenkel (4.1)', () => {
+  const base = { neck: 42, shoulders_r: 121, chest_r: 113, waist_r: 102, hip_r: 109, armL_r: 38.5, armL_t: 41, armR_r: 38.1, armR_t: 40.3, thighL_r: 65.5, thighL_t: 66.4, thighR_r: 65.4, thighR_t: 66.5 };
+  const profile = { heightCm: 182, sex: 'm' };
+  const model = (m, first = null) => app.bodyFigureModel(app.normWeightList([...(first ? [{ id: 'a', date: '2026-10-20', kg: 99, m: first }] : []), { id: 'b', date: '2026-11-25', kg: 98, m }]), profile);
+
+  test('Felder wie bei Oberarm/Oberschenkel: zusammen oder links/rechts, entspannt und angespannt', () => {
+    const keys = app.BODY_KEYS.map((f) => f.key);
+    for (const b of ['forearm', 'calf']) for (const sd of ['', 'L', 'R']) for (const s of ['r', 't']) assert.ok(keys.includes(`${b}${sd}_${s}`), `${b}${sd}_${s}`);
+    same(app.BODY_KEYS.find((f) => f.key === 'forearmL_t'), { key: 'forearmL_t', label: 'Unterarm links angespannt', short: 'Unterarm links', state: 'angespannt' });
+    assert.equal(app.BODY_KEYS.find((f) => f.key === 'calf_r').label, 'Unterschenkel entspannt');
+    // Reihenfolge: Unterarm direkt nach Oberarm, Unterschenkel nach Oberschenkel
+    assert.ok(keys.indexOf('armR_t') < keys.indexOf('forearm_r') && keys.indexOf('forearmR_t') < keys.indexOf('thigh_r') && keys.indexOf('thighR_t') < keys.indexOf('calf_r'));
+  });
+  test('Check-in speichert die neuen Umfänge und rundet auf 0,1 cm; Unsinn fällt weg', () => {
+    const w = app.normWeight({ id: 'x', date: '2026-11-25', m: { forearmL_r: '31,04', forearmL_t: 32.8, calfR_r: 40.5, calfR_t: 5, calf_x: 40 } });
+    same(w.m, { forearmL_r: 31, forearmL_t: 32.8, calfR_r: 40.5 });
+  });
+  test('ohne die neuen Maße bleibt die Figur exakt wie bisher (Unterarm = 0,82 × Oberarm, Unterschenkel = 0,66 × Oberschenkel)', () => {
+    const plain = model(base);
+    assert.equal(plain.parts.forearm.measured, false);
+    near(plain.sides.forearm.L.draw, 38.5 * 0.82, 1e-9);
+    near(plain.sides.calf.R.draw, 65.4 * 0.66, 1e-9);
+    const same1 = model({ ...base, forearmL_r: 38.5 * 0.82, forearmR_r: 38.1 * 0.82, calfL_r: 65.5 * 0.66, calfR_r: 65.4 * 0.66 });
+    const g0 = app.bodyFigureGeometry(plain);
+    const g1 = app.bodyFigureGeometry(same1);
+    near(g1.widths.calfL, g0.widths.calfL, 0.01);
+    near(g1.widths.forearmR, g0.widths.forearmR, 0.01);
+  });
+  test('die Figur folgt den Maßen: kräftigerer Unterschenkel bzw. Unterarm wird breiter gezeichnet, je Seite getrennt', () => {
+    const g0 = app.bodyFigureGeometry(model(base));
+    const g1 = app.bodyFigureGeometry(model({ ...base, calfL_r: 48, calfR_r: 40, forearmL_r: 36, forearmR_r: 30 }));
+    assert.ok(g1.widths.calfL > g0.widths.calfL && g1.widths.calfL > g1.widths.calfR);
+    assert.ok(g1.widths.forearmL > g0.widths.forearmL && g1.widths.forearmL > g1.widths.forearmR);
+    assert.notEqual(g1.body, g0.body);
+    assert.notEqual(g1.armL, g0.armL);
+    near(g1.widths.calfL, 48 / Math.PI / 2, 1e-9);
+    for (const id of ['forearmL', 'forearmR', 'calfL', 'calfR']) assert.ok(g1.zones[id] && g1.zones[id].h > 0, `Farbzone ${id}`);
+    assert.ok(g1.anchors.forearm && g1.anchors.calf, 'Andockpunkte für die Beschriftung');
+    assert.ok(g1.zones.calfL.y > g1.zones.thighL.y + g1.zones.thighL.h, 'Unterschenkel-Zone liegt unter dem Oberschenkel (Knie bleibt frei)');
+  });
+  test('Farbzonen: angespannt − entspannt, je Seite; ohne angespannten Wert keine Einschätzung', () => {
+    const z = app.bodyFigureZones(model({ ...base, forearmL_r: 31, forearmL_t: 32.8, forearmR_r: 31.5, forearmR_t: 32.4, calfL_r: 41, calfL_t: 42.6, calfR_r: 40.5, calfR_t: 41 }));
+    assert.equal(z.forearmL, 'mus-high');     // +1,8 cm
+    assert.equal(z.forearmR, 'mus-mid');      // +0,9 cm
+    assert.equal(z.calfL, 'mus-high');        // +1,6 cm
+    assert.equal(z.calfR, 'mus-low');         // +0,5 cm
+    const none = app.bodyFigureZones(model({ ...base, forearm_r: 31, calf_r: 41 }));
+    same([none.forearmL, none.forearmR, none.calfL, none.calfR], ['none', 'none', 'none', 'none']);
+    const both = app.bodyFigureZones(model({ ...base, forearm_r: 31, forearm_t: 32, calf_r: 41, calf_t: 42.8 }));
+    same([both.forearmL, both.forearmR, both.calfL, both.calfR], ['mus-mid', 'mus-mid', 'mus-high', 'mus-high']);
+  });
+  test('Veränderung seit dem ersten Check-in je Seite; Zunahme zählt als Muskel', () => {
+    const m = model({ ...base, forearmL_r: 31, forearmR_r: 31.5, calfL_r: 41, calfR_r: 40.5 }, { forearmL_r: 30.2, forearmR_r: 30.5, calfL_r: 40, calfR_r: 40.2 });
+    near(m.sides.forearm.L.delta, 0.8); near(m.sides.forearm.R.delta, 1); near(m.sides.calf.L.delta, 1); near(m.sides.calf.R.delta, 0.3);
+    assert.equal(m.sides.calf.sided, true);
+    assert.equal(m.changed, true);
+    assert.equal(m.parts.calf.label, 'Unterschenkel');
+  });
+  test('Backup: neue Umfänge bleiben erhalten', () => {
+    const bk = JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION, data: { exercises: [{ id: 'e', name: 'x' }], machines: [], splits: [{ id: 'sp1', order: 1, name: 'Push', items: [] }], sessions: [],
+      nutrition: { foods: [], entries: [], goals: [], weights: [{ id: 'bw1', date: '2026-11-25', kg: 98, m: { forearmL_r: 31, forearmL_t: 32.8, calf_r: 41, calf_t: 42.5 } }] } } });
+    same(app.parseBackup(bk).data.nutrition.weights[0].m, { forearmL_r: 31, forearmL_t: 32.8, calf_r: 41, calf_t: 42.5 });
+  });
+});
+
+describe('Check-in: Seitenwerte links/rechts (4.1)', () => {
+  test('links/rechts wird an allen paarigen Umfängen erkannt – auch Unterarm und Unterschenkel', () => {
+    assert.equal(app.hasSidedMeasures({ forearmL_r: 31, waist_r: 85 }), true);
+    assert.equal(app.hasSidedMeasures({ calfR_t: 41 }), true);
+    assert.equal(app.hasSidedMeasures({ armL_r: 38 }), true);
+    assert.equal(app.hasSidedMeasures({ thighR_r: 60 }), true);
+    assert.equal(app.hasSidedMeasures({ forearm_r: 31, calf_t: 41, arm_r: 38, waist_r: 85 }), false);
+    assert.equal(app.hasSidedMeasures(null), false);
+  });
+});

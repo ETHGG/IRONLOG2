@@ -684,6 +684,71 @@ function ean13Modules(code) {
   }
 }
 
+await check('Unterarm und Unterschenkel: im Check-in erfassen (L/R, entspannt/angespannt), Figur zeigt Werte und Farbzonen', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true], ['bodyProfile', { heightCm: 182, sex: 'm' }]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(200);
+  await p.locator('[data-act="stats-tab"][data-v="body"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-act="body-checkin"]').first().click(); await p.waitForTimeout(350);
+  await top(p).locator('#bc-kg, input[data-n-input="kg"]').first().fill('90');
+  await top(p).locator('[data-n="measures"]').click(); await p.waitForTimeout(300);
+  // zunächst ein Wert für beide Seiten
+  for (const k of ['forearm_r', 'forearm_t', 'calf_r', 'calf_t']) assert.equal(await top(p).locator(`input[data-k="${k}"]`).count(), 1, k);
+  assert.equal(await top(p).locator('input[data-k="forearmL_r"]').count(), 0);
+  // links/rechts getrennt
+  await top(p).locator('input[data-n-input="sided"]').check(); await p.waitForTimeout(250);
+  const vals = { forearmL_r: '31', forearmL_t: '32,8', forearmR_r: '31,5', forearmR_t: '32,4', calfL_r: '41', calfL_t: '42,6', calfR_r: '40,5', calfR_t: '41' };
+  for (const [k, v] of Object.entries(vals)) await top(p).locator(`input[data-k="${k}"]`).fill(v);
+  assert.equal(await top(p).locator('input[data-k="calfL_t"]').getAttribute('aria-label'), 'Unterschenkel L angespannt in cm');
+  await top(p).locator('form > button[type="submit"]').click(); await p.waitForTimeout(500);
+  assert.equal(await p.locator('#sheet-root .layer.is-open').count(), 0, 'Check-in gespeichert');
+  // gespeichert wie die anderen Umfänge
+  const saved = await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('bodyWeights'); g.onsuccess = () => res(g.result.value[0].m); }; }));
+  assert.deepEqual(saved, { forearmL_r: 31, forearmL_t: 32.8, forearmR_r: 31.5, forearmR_t: 32.4, calfL_r: 41, calfL_t: 42.6, calfR_r: 40.5, calfR_t: 41 });
+  // Figur: Werte je Seite und vier Farbzonen (zwei Unterarme, zwei Unterschenkel)
+  const fig = (await p.locator('.bfig-svg').textContent()).replace(/\s+/g, ' ');
+  assert.match(fig, /Unterarm L 31 cm ?R 31,5 cm/);
+  assert.match(fig, /Unterschenkel L 41 cm ?R 40,5 cm/);
+  assert.equal(await p.locator('.bfig-zones rect').count(), 4);
+  assert.equal(await p.evaluate(() => { const s = document.querySelector('.bfig-svg').getBoundingClientRect(); return [...document.querySelectorAll('.bfig-svg text')].every((t) => { const r = t.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.bottom <= s.bottom + 1; }); }), true, 'Beschriftung bleibt im Bild');
+  // Tabelle „Aktuelle Maße“
+  const table = (await p.locator('.bm-table').first().innerText()).replace(/\u00AD/g, '').replace(/\s+/g, ' ');   // weiche Trennstelle in „Unter­schenkel“
+  assert.match(table, /Unterarm links 31 32,8 Unterarm rechts 31,5 32,4/);
+  assert.match(table, /Unterschenkel links 41 42,6 Unterschenkel rechts 40,5 41/);
+  // Bearbeiten: Schalter „links/rechts“ steht, die Seitenwerte sind da und überleben eine Korrektur nur des Gewichts
+  const readM = () => p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('bodyWeights'); g.onsuccess = () => res(g.result.value[0]); }; }));
+  const openEdit = async () => {
+    const edit = p.locator('[data-act="body-edit"]').first();
+    if (!(await p.locator('[data-act="body-toggle"]').count())) { await p.locator('[data-act="body-list-toggle"]').click(); await p.waitForTimeout(350); }
+    if (!(await edit.isVisible().catch(() => false))) { await p.locator('[data-act="body-toggle"]').first().click(); await p.waitForTimeout(350); }
+    await edit.click(); await p.waitForTimeout(400);
+  };
+  await openEdit();
+  assert.equal(await top(p).locator('input[data-n-input="sided"]').isChecked(), true, 'Schalter links/rechts ist an');
+  assert.equal(await top(p).locator('input[data-k="forearmL_r"]').inputValue(), '31');
+  assert.equal(await top(p).locator('input[data-k="calfR_r"]').inputValue(), '40,5');
+  await top(p).locator('#bc-kg, input[data-n-input="kg"]').first().fill('89,5');
+  await top(p).locator('form > button[type="submit"]').click(); await p.waitForTimeout(500);
+  const after = await readM();
+  assert.equal(after.kg, 89.5);
+  assert.deepEqual(after.m, saved, 'alle Seitenwerte noch da');
+  // bewusst auf „gemeinsam“ umgestellt: Seitenwerte werden durch die gemeinsamen ersetzt
+  await openEdit();
+  await top(p).locator('input[data-n-input="sided"]').uncheck(); await p.waitForTimeout(250);
+  await top(p).locator('input[data-k="forearm_r"]').fill('31,2');
+  await top(p).locator('form > button[type="submit"]').click(); await p.waitForTimeout(500);
+  assert.deepEqual((await readM()).m, { forearm_r: 31.2 });
+  // neuer Check-in merkt sich links/rechts vom letzten mit Seitenwerten
+  await putMeta(p, [['bodyWeights', [{ id: 'alt', date: '2026-01-05', kg: 91, m: { calfL_r: 40, calfR_r: 40.2 } }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(200);
+  await p.locator('[data-act="stats-tab"][data-v="body"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-act="body-checkin"]').first().click(); await p.waitForTimeout(350);
+  await top(p).locator('[data-n="measures"]').click(); await p.waitForTimeout(300);
+  assert.equal(await top(p).locator('input[data-n-input="sided"]').isChecked(), true, 'Vorgabe aus dem letzten Check-in');
+}, { viewport: { width: 375, height: 667 }, hasTouch: true });
+
 await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Vorlagen & Matcher', async (p) => {
   await open(p);
   await putMeta(p, [

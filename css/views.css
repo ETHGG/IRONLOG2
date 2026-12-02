@@ -765,7 +765,7 @@ button.unit-toggle:active { background: var(--surface-3); transform: scale(0.96)
 .bm-row:last-child { border-bottom: 0; }
 .bm-row--single { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr); }
 .bm-head { min-height: 24px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 0; }
-.bm-name { font-weight: 650; line-height: 1.2; padding: 4px 0; overflow-wrap: anywhere; }
+.bm-name { font-weight: 650; line-height: 1.2; padding: 4px 0; overflow-wrap: break-word; -webkit-hyphens: manual; hyphens: manual; }   /* „Ober-/Unterschenkel“ an der weichen Trennstelle, nicht mitten im Wort */
 .bm-name small { display: block; font-size: 0.75rem; font-weight: 600; color: var(--ink-3); }
 .bm-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
 .bm-cell b { font-family: var(--font-num); font-weight: 750; }
