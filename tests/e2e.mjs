@@ -560,7 +560,7 @@ await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neul
   await closeChangelog(p);
   await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(250);
   const opts = p.locator('.theme-opt');
-  assert.equal(await opts.count(), 6);
+  assert.equal(await opts.count(), 9);
   assert.equal(await p.locator('.theme-opt[aria-checked="true"]').getAttribute('data-id'), 'graphit', 'Standard ist Graphit');
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'Auswahl passt in die Breite');
 
@@ -579,7 +579,7 @@ await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neul
     };
   });
   const accents = new Set();
-  for (const [id, kind] of [['ozean', 'dark'], ['violett', 'dark'], ['limette', 'dark'], ['papier', 'light'], ['sand', 'light'], ['graphit', 'dark']]) {
+  for (const [id, kind] of [['ozean', 'dark'], ['violett', 'dark'], ['limette', 'dark'], ['rot', 'dark'], ['gelb', 'dark'], ['orange', 'dark'], ['papier', 'light'], ['sand', 'light'], ['graphit', 'dark']]) {
     await p.locator(`.theme-opt[data-id="${id}"]`).click(); await p.waitForTimeout(250);
     const m = await measure();
     assert.equal(m.theme, id === 'graphit' ? null : id, `${id}: Attribut am <html>`);
@@ -592,8 +592,10 @@ await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neul
       assert.ok(m[what] >= min, `${id}: Kontrast ${what} ${m[what].toFixed(2)} ≥ ${min}`);
     }
     accents.add(m.accent);
+    const sem = await p.evaluate(() => { const cs = getComputedStyle(document.documentElement); return ['--accent', '--warn', '--danger'].map((n) => cs.getPropertyValue(n).trim()); });
+    assert.equal(new Set(sem).size, 3, `${id}: Akzent, Warnung und Fehler haben verschiedene Farben`);
   }
-  assert.equal(accents.size, 6, 'jedes Schema hat eine eigene Akzentfarbe');
+  assert.equal(accents.size, 9, 'jedes Schema hat eine eigene Akzentfarbe');
 
   // Helles Schema: bleibt nach dem Neuladen – und zwar schon, bevor die App startet (kein dunkles Aufblitzen)
   await p.locator('.theme-opt[data-id="papier"]').click(); await p.waitForTimeout(200);

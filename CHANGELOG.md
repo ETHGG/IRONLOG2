@@ -2,6 +2,10 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 3.5.1 – 02.12.2026
+- Drei weitere Farbschemata aus „ironlog-test“: Rot, Gelb und Orange (Grün, Blau und Lila gab es bereits als Graphit,
+  Ozean und Violett).
+
 ## 3.5.0 – 02.12.2026
 - **Farbschema** wählbar unter Daten: Graphit (Standard), Ozean, Violett, Limette und die hellen Schemata Papier und Sand.
   Die ganze App stellt sich sofort um; die Wahl wird auf dem Gerät gemerkt (kein Teil des Backups).

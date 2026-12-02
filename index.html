@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="3.5.0-ernaehrung">
+  <meta name="ironlog-build" content="3.5.1-ernaehrung">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -23,7 +23,7 @@
     (function () {
       try {
         var t = localStorage.getItem('ironlog_theme');
-        if (!/^(ozean|violett|limette|papier|sand)$/.test(t || '')) return;
+        if (!/^(ozean|violett|limette|papier|sand|rot|gelb|orange)$/.test(t || '')) return;
         var e = document.documentElement;
         e.setAttribute('data-theme', t);
         if (t === 'papier' || t === 'sand') e.setAttribute('data-kind', 'light');
@@ -441,6 +441,189 @@
       --tabbar-shadow: 0 10px 30px rgba(20, 25, 35, 0.16), 0 1px 3px rgba(20, 25, 35, 0.08);
       --backdrop: rgba(20, 23, 28, 0.45);
       --status-strip: #1f1b14;
+    }
+
+    /* Akzentfarben aus „ironlog-test“ (Rot, Gelb, Orange) auf den Graphit-Flächen. Grün, Blau und Lila gab es dort auch –
+       sie entsprechen Graphit, Ozean und Violett und sind deshalb nicht doppelt aufgenommen. Damit Bedeutungsfarben
+       unterscheidbar bleiben, weichen Warn- bzw. Fehlerfarbe in diesen drei Schemata vom Akzent ab. */
+    [data-theme="rot"] {
+      color-scheme: dark;
+      --bg: #000000;
+      --surface: #0f1216;
+      --surface-2: #181b21;
+      --surface-3: #22262e;
+      --surface-4: #323741;
+      --sheet: #13161b;
+      --raised: #232830;
+      --line: rgba(255, 255, 255, 0.07);
+      --line-2: rgba(255, 255, 255, 0.12);
+      --field-line: #434a57;
+      --ink: #f5f6f8;
+      --ink-2: #aab1bd;
+      --ink-3: #7d8593;
+      --ink-ghost: #767f8e;
+      --accent: #f56c6c;
+      --accent-press: #dc2626;
+      --on-accent: #1f0404;
+      --accent-tint: rgba(245, 108, 108, 0.12);
+      --accent-tint-2: rgba(245, 108, 108, 0.22);
+      --accent-line: rgba(245, 108, 108, 0.45);
+      --accent-wash: rgba(245, 108, 108, 0.07);
+      --accent-fill: linear-gradient(180deg, #f87171 0%, #f56c6c 100%);
+      --accent-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      --accent-glow: 0 10px 24px -12px rgba(245, 108, 108, 0.75);
+      --accent-bar: linear-gradient(90deg, #dc2626, #f87171);
+      --danger: #ff6fa3;
+      --danger-press: #f0588f;
+      --on-danger: #2b0514;
+      --danger-tint: rgba(255, 111, 163, 0.14);
+      --warn: #f6b93b;
+      --warn-tint: rgba(246, 185, 59, 0.15);
+      --drop: #b49cff;
+      --drop-tint: rgba(180, 156, 255, 0.2);
+      --sick: #b9a4ff;
+      --sick-tint: rgba(185, 164, 255, 0.18);
+      --c-kcal: var(--accent);
+      --c-protein: var(--accent);
+      --c-carbs: #6fb1ff;
+      --c-fat: #c9a8ff;
+      --c-fiber: #9aa6b8;
+      --viz-grid: #1c2027;
+      --viz-axis: #2d323b;
+      --viz-muted: #7d8593;
+      --on-ink: #0b0d10;
+      --seg-thumb: #323741;
+      --seg-thumb-card: #414754;
+      --hover: rgba(255, 255, 255, 0.03);
+      --bar-bg: rgba(0, 0, 0, 0.68);
+      --bar-solid: rgba(0, 0, 0, 0.94);
+      --scrim: rgba(0, 0, 0, 0.94);
+      --scrim-0: rgba(0, 0, 0, 0);
+      --tabbar-bg: rgba(27, 30, 37, 0.72);
+      --tabbar-solid: rgba(27, 30, 37, 0.97);
+      --tabbar-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --backdrop: rgba(0, 0, 0, 0.68);
+      --status-strip: transparent;
+    }
+
+    [data-theme="gelb"] {
+      color-scheme: dark;
+      --bg: #000000;
+      --surface: #0f1216;
+      --surface-2: #181b21;
+      --surface-3: #22262e;
+      --surface-4: #323741;
+      --sheet: #13161b;
+      --raised: #232830;
+      --line: rgba(255, 255, 255, 0.07);
+      --line-2: rgba(255, 255, 255, 0.12);
+      --field-line: #434a57;
+      --ink: #f5f6f8;
+      --ink-2: #aab1bd;
+      --ink-3: #7d8593;
+      --ink-ghost: #767f8e;
+      --accent: #eab308;
+      --accent-press: #ca8a04;
+      --on-accent: #1c1400;
+      --accent-tint: rgba(234, 179, 8, 0.12);
+      --accent-tint-2: rgba(234, 179, 8, 0.22);
+      --accent-line: rgba(234, 179, 8, 0.45);
+      --accent-wash: rgba(234, 179, 8, 0.07);
+      --accent-fill: linear-gradient(180deg, #facc15 0%, #ca8a04 100%);
+      --accent-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      --accent-glow: 0 10px 24px -12px rgba(234, 179, 8, 0.75);
+      --accent-bar: linear-gradient(90deg, #ca8a04, #facc15);
+      --danger: #ff6b6b;
+      --danger-press: #f05555;
+      --on-danger: #2b0505;
+      --danger-tint: rgba(255, 107, 107, 0.14);
+      --warn: #ff8a3d;
+      --warn-tint: rgba(255, 138, 61, 0.15);
+      --drop: #b49cff;
+      --drop-tint: rgba(180, 156, 255, 0.2);
+      --sick: #b9a4ff;
+      --sick-tint: rgba(185, 164, 255, 0.18);
+      --c-kcal: var(--accent);
+      --c-protein: var(--accent);
+      --c-carbs: #6fb1ff;
+      --c-fat: #c9a8ff;
+      --c-fiber: #9aa6b8;
+      --viz-grid: #1c2027;
+      --viz-axis: #2d323b;
+      --viz-muted: #7d8593;
+      --on-ink: #0b0d10;
+      --seg-thumb: #323741;
+      --seg-thumb-card: #414754;
+      --hover: rgba(255, 255, 255, 0.03);
+      --bar-bg: rgba(0, 0, 0, 0.68);
+      --bar-solid: rgba(0, 0, 0, 0.94);
+      --scrim: rgba(0, 0, 0, 0.94);
+      --scrim-0: rgba(0, 0, 0, 0);
+      --tabbar-bg: rgba(27, 30, 37, 0.72);
+      --tabbar-solid: rgba(27, 30, 37, 0.97);
+      --tabbar-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --backdrop: rgba(0, 0, 0, 0.68);
+      --status-strip: transparent;
+    }
+
+    [data-theme="orange"] {
+      color-scheme: dark;
+      --bg: #000000;
+      --surface: #0f1216;
+      --surface-2: #181b21;
+      --surface-3: #22262e;
+      --surface-4: #323741;
+      --sheet: #13161b;
+      --raised: #232830;
+      --line: rgba(255, 255, 255, 0.07);
+      --line-2: rgba(255, 255, 255, 0.12);
+      --field-line: #434a57;
+      --ink: #f5f6f8;
+      --ink-2: #aab1bd;
+      --ink-3: #7d8593;
+      --ink-ghost: #767f8e;
+      --accent: #f97316;
+      --accent-press: #ea580c;
+      --on-accent: #1f0a00;
+      --accent-tint: rgba(249, 115, 22, 0.12);
+      --accent-tint-2: rgba(249, 115, 22, 0.22);
+      --accent-line: rgba(249, 115, 22, 0.45);
+      --accent-wash: rgba(249, 115, 22, 0.07);
+      --accent-fill: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+      --accent-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      --accent-glow: 0 10px 24px -12px rgba(249, 115, 22, 0.75);
+      --accent-bar: linear-gradient(90deg, #ea580c, #fb923c);
+      --danger: #ff5c7a;
+      --danger-press: #f04565;
+      --on-danger: #2b050c;
+      --danger-tint: rgba(255, 92, 122, 0.14);
+      --warn: #f5d547;
+      --warn-tint: rgba(245, 213, 71, 0.15);
+      --drop: #b49cff;
+      --drop-tint: rgba(180, 156, 255, 0.2);
+      --sick: #b9a4ff;
+      --sick-tint: rgba(185, 164, 255, 0.18);
+      --c-kcal: var(--accent);
+      --c-protein: var(--accent);
+      --c-carbs: #6fb1ff;
+      --c-fat: #c9a8ff;
+      --c-fiber: #9aa6b8;
+      --viz-grid: #1c2027;
+      --viz-axis: #2d323b;
+      --viz-muted: #7d8593;
+      --on-ink: #0b0d10;
+      --seg-thumb: #323741;
+      --seg-thumb-card: #414754;
+      --hover: rgba(255, 255, 255, 0.03);
+      --bar-bg: rgba(0, 0, 0, 0.68);
+      --bar-solid: rgba(0, 0, 0, 0.94);
+      --scrim: rgba(0, 0, 0, 0.94);
+      --scrim-0: rgba(0, 0, 0, 0);
+      --tabbar-bg: rgba(27, 30, 37, 0.72);
+      --tabbar-solid: rgba(27, 30, 37, 0.97);
+      --tabbar-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --backdrop: rgba(0, 0, 0, 0.68);
+      --status-strip: transparent;
     }
 
     @media (max-width: 350px) {
@@ -2481,8 +2664,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '3.5.0';
-    const APP_BUILD = '3.5.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '3.5.1';
+    const APP_BUILD = '3.5.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -8685,6 +8868,9 @@
       { id: 'ozean', name: 'Ozean', note: 'Blau auf Nachtblau', kind: 'dark' },
       { id: 'violett', name: 'Violett', note: 'Flieder auf Pflaume', kind: 'dark' },
       { id: 'limette', name: 'Limette', note: 'Neongrün auf Schwarz', kind: 'dark' },
+      { id: 'rot', name: 'Rot', note: 'Rot auf Schwarz', kind: 'dark' },
+      { id: 'gelb', name: 'Gelb', note: 'Gelb auf Schwarz', kind: 'dark' },
+      { id: 'orange', name: 'Orange', note: 'Orange auf Schwarz', kind: 'dark' },
       { id: 'papier', name: 'Papier', note: 'Hell mit Grün', kind: 'light' },
       { id: 'sand', name: 'Sand', note: 'Warm-hell mit Petrol', kind: 'light' }
     ];
@@ -14595,6 +14781,7 @@
 
     /* ---------- Was ist neu (Changelog) --------------------------------------------------------- */
     const CHANGELOG = [
+      { v: '3.5.1', date: '2026-12-02', items: ['Drei weitere Farbschemata: Rot, Gelb und Orange.'] },
       { v: '3.5.0', date: '2026-12-02', items: [
         'Farbschema wählbar unter Daten: Graphit, Ozean, Violett, Limette sowie die hellen Schemata Papier und Sand. Die ganze App stellt sich sofort um und merkt sich die Wahl auf diesem Gerät.'
       ] },
