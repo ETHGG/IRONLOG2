@@ -555,6 +555,68 @@ await check('Gewichtsziele: Ziel und Zwischenziel anlegen, Prognose in Kachel un
   assert.deepEqual(await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('weightGoals'); g.onsuccess = () => res(g.result.value.milestones.map((m) => m.kg)); }; })), [90, 85]);
 }, { viewport: { width: 375, height: 667 }, hasTouch: true });
 
+await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neuladen, Kontraste stimmen in jedem Schema', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(250);
+  const opts = p.locator('.theme-opt');
+  assert.equal(await opts.count(), 6);
+  assert.equal(await p.locator('.theme-opt[aria-checked="true"]').getAttribute('data-id'), 'graphit', 'Standard ist Graphit');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'Auswahl passt in die Breite');
+
+  /** Gemessene Farben der laufenden App: Text/Grund, Knopf, Sekundärtext auf Karte. */
+  const measure = () => p.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    const hex = (name) => cs.getPropertyValue(name).trim();
+    const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const ratio = (a, b) => { const x = lum(hex(a)); const y = lum(hex(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    return {
+      theme: document.documentElement.getAttribute('data-theme'), kind: document.documentElement.getAttribute('data-kind'),
+      bodyBg: getComputedStyle(document.body).backgroundColor, bg: hex('--bg'), accent: hex('--accent'),
+      metaColor: document.querySelector('meta[name="theme-color"]').content, metaScheme: document.querySelector('meta[name="color-scheme"]').content,
+      text: ratio('--ink', '--bg'), card2: ratio('--ink-2', '--surface-2'), muted: ratio('--ink-3', '--surface'), accentText: ratio('--accent', '--surface'),
+      button: ratio('--on-accent', '--accent'), danger: ratio('--danger', '--surface'), warn: ratio('--warn', '--surface')
+    };
+  });
+  const accents = new Set();
+  for (const [id, kind] of [['ozean', 'dark'], ['violett', 'dark'], ['limette', 'dark'], ['papier', 'light'], ['sand', 'light'], ['graphit', 'dark']]) {
+    await p.locator(`.theme-opt[data-id="${id}"]`).click(); await p.waitForTimeout(250);
+    const m = await measure();
+    assert.equal(m.theme, id === 'graphit' ? null : id, `${id}: Attribut am <html>`);
+    assert.equal(m.kind, kind === 'light' ? 'light' : null, `${id}: hell/dunkel`);
+    assert.equal(m.metaColor, m.bg, `${id}: Farbe der Browserleiste = Grundfarbe`);
+    assert.equal(m.metaScheme, kind, `${id}: native Bedienelemente ${kind}`);
+    assert.equal(await p.locator('.theme-opt[aria-checked="true"]').getAttribute('data-id'), id);
+    assert.equal(await p.evaluate(() => localStorage.getItem('ironlog_theme')), id);
+    for (const [what, min] of [['text', 7], ['card2', 4.5], ['muted', 4.5], ['accentText', 4.5], ['button', 4.5], ['danger', 4.5], ['warn', 4.5]]) {
+      assert.ok(m[what] >= min, `${id}: Kontrast ${what} ${m[what].toFixed(2)} ≥ ${min}`);
+    }
+    accents.add(m.accent);
+  }
+  assert.equal(accents.size, 6, 'jedes Schema hat eine eigene Akzentfarbe');
+
+  // Helles Schema: bleibt nach dem Neuladen – und zwar schon, bevor die App startet (kein dunkles Aufblitzen)
+  await p.locator('.theme-opt[data-id="papier"]').click(); await p.waitForTimeout(200);
+  await p.goto(BASE, { waitUntil: 'commit' });
+  await p.waitForFunction(() => document.body !== null);
+  assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-theme')), 'papier', 'Schema steht vor dem App-Start');
+  await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  let m = await measure();
+  assert.equal(m.theme, 'papier');
+  assert.equal(m.bodyBg, 'rgb(255, 255, 255)');
+  assert.equal(m.metaColor, '#ffffff');
+  // die App selbst ist umgestellt: Karten hell, Schrift dunkel
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  const card = await p.evaluate(() => { const c = document.querySelector('#view-stats .card'); const s = getComputedStyle(c); return [s.backgroundColor, s.color]; });
+  assert.deepEqual(card, ['rgb(244, 245, 247)', 'rgb(20, 23, 28)']);
+  // unbekannter gespeicherter Wert → Standard
+  await p.evaluate(() => localStorage.setItem('ironlog_theme', 'gibtsnicht'));
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  m = await measure();
+  assert.equal(m.theme, null);
+  assert.equal(m.bodyBg, 'rgb(0, 0, 0)');
+}, { viewport: { width: 375, height: 667 }, hasTouch: true });
+
 /** EAN-13 als schwarz-weißes Bild (Daten-URL) – für den Scanner-Test mit Datei-Kamera. */
 function ean13Modules(code) {
   const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
