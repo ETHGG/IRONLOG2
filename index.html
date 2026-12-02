@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="3.3.1-ernaehrung">
+  <meta name="ironlog-build" content="3.3.2-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -2073,8 +2073,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '3.3.1';
-    const APP_BUILD = '3.3.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '3.3.2';
+    const APP_BUILD = '3.3.2-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -11823,7 +11823,9 @@
       let stopped = false;
       let loopTimer = 0;
       let zxControls = null;
+      let hintTimer = 0;
       const stop = () => {
+        clearTimeout(hintTimer);
         stopped = true;
         clearTimeout(loopTimer);
         try { if (zxControls) zxControls.stop(); } catch (_) { /* egal */ }
@@ -11834,7 +11836,7 @@
 
       const handle = Sheets.open({
         title: 'Barcode scannen',
-        subtitle: 'Strichcode ins Feld halten',
+        subtitle: 'Strichcode ins Feld halten · etwa 15–25 cm Abstand',
         className: 'layer--scan',
         body: html`
           <div class="nscan">
@@ -11874,7 +11876,23 @@
               return;
             }
             try {
-              stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+              // Höhere Auflösung: Der Strichcode kann weiter weg sein – dort, wo die Kamera noch scharf stellt
+              stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+              // iPhone Pro (ab 13 Pro): Die normale Rückkamera stellt erst ab ca. 20 cm scharf. Die „Dual-Weitwinkel“- bzw.
+              // „Triple“-Kamera wechselt nah dran selbst auf Makro – wenn Safari sie anbietet, nehmen wir sie.
+              if (App.isIos && navigator.mediaDevices.enumerateDevices) {
+                try {
+                  const cams = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === 'videoinput');
+                  const cur = stream.getVideoTracks()[0];
+                  const curId = cur && cur.getSettings ? cur.getSettings().deviceId : '';
+                  const macro = cams.find((x) => /dual[\s-]*wi?de|dual[\s-]*weit|triple|dreifach/i.test(x.label || ''));
+                  if (macro && macro.deviceId && macro.deviceId !== curId && !stopped) {
+                    const next = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: macro.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+                    stream.getTracks().forEach((t) => t.stop());
+                    stream = next;
+                  }
+                } catch (_) { /* bei der ersten Kamera bleiben */ }
+              }
             } catch (err) {
               const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
               const wv = /;\s*wv\)/.test(navigator.userAgent);
@@ -11893,6 +11911,11 @@
             const torchBtn = el.querySelector('.nscan-torch');
             try {
               const caps = track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+              // Dauer-Autofokus und leichter Zoom (wo möglich): Man hält das Handy weiter weg, der Code bleibt trotzdem groß
+              const tune = {};
+              if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) tune.focusMode = 'continuous';
+              if (caps && caps.zoom && Number(caps.zoom.max) >= 1.5 && Number(caps.zoom.min) <= 1) tune.zoom = Math.min(2, Number(caps.zoom.max));
+              if (Object.keys(tune).length) track.applyConstraints({ advanced: [tune] }).catch(() => {});
               if (caps && caps.torch && torchBtn) {
                 torchBtn.hidden = false;
                 let on = false;
@@ -11913,7 +11936,9 @@
             try { await video.play(); } catch (_) { /* autoplay greift trotzdem */ }
             setStatus('');
 
-            // ZXing: immer verfügbar (liegt im Offline-Cache) – einzige Erkennung auf dem iPhone, sonst Rückfallebene
+            // ZXing: immer verfügbar (liegt im Offline-Cache) – einzige Erkennung auf dem iPhone, sonst Rückfallebene.
+            // Gelesen wird ein mittlerer Streifen des Kamerabilds (dort liegt der Rahmen) etwa 8× pro Sekunde, nur EAN/UPC
+            // und „gründlich“ – schneller und treffsicherer als das ganze Bild alle 0,5 s nach allen Codearten zu durchsuchen.
             let zxStarted = false;
             const startZxing = async () => {
               if (zxStarted || stopped) return;
@@ -11922,18 +11947,41 @@
                 if (!detector) setStatus('Scanner wird geladen …');
                 const mod = await loadZxing();
                 if (stopped) return;
-                const reader = new mod.BrowserMultiFormatReader();
+                const F = mod.BarcodeFormat;
+                const hints = new Map([[2 /* POSSIBLE_FORMATS */, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E]], [3 /* TRY_HARDER */, true]]);
+                const reader = new (mod.BrowserMultiFormatOneDReader || mod.BrowserMultiFormatReader)(hints);
                 if (!detector) setStatus('');
-                zxControls = await reader.decodeFromStream(stream, video, (result) => {
-                  if (!result || stopped) return;
-                  const text = String(result.getText ? result.getText() : result.text || '');
-                  if (/^\d{6,14}$/.test(text)) found(text);
-                });
-                if (stopped && zxControls) { try { zxControls.stop(); } catch (_) { /* egal */ } }
+                const canvas = document.createElement('canvas');
+                const ctx2 = canvas.getContext('2d', { willReadFrequently: true });
+                let round = 0;
+                let zxTimer = 0;
+                zxControls = { stop() { clearTimeout(zxTimer); } };
+                const scan = () => {
+                  if (stopped) return;
+                  const vw = video.videoWidth; const vh = video.videoHeight;
+                  if (vw && vh && video.readyState >= 2) {
+                    // abwechselnd breiter und engerer Streifen um die Bildmitte, auf höchstens 1280 px Breite
+                    const wide = round++ % 2 === 0;
+                    const sw = Math.round(vw * (wide ? 0.9 : 0.6)); const sh = Math.round(vh * (wide ? 0.5 : 0.32));
+                    const sx = Math.round((vw - sw) / 2); const sy = Math.round((vh - sh) / 2);
+                    const scale = Math.min(1, 1280 / sw);
+                    canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
+                    ctx2.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+                    try {
+                      const result = reader.decodeFromCanvas(canvas);
+                      const text = String(result && (result.getText ? result.getText() : result.text) || '');
+                      if (/^\d{6,14}$/.test(text)) { found(text); return; }
+                    } catch (_) { /* in diesem Bild kein Strichcode */ }
+                  }
+                  zxTimer = setTimeout(scan, 120);
+                };
+                scan();
               } catch (_) {
                 if (!detector) setStatus('Automatisches Erkennen konnte nicht geladen werden – bitte die Nummer eintippen.');
               }
             };
+            // Nach ein paar Sekunden ohne Treffer: Tipp zum Abstand (häufigster Grund – zu nah, die Kamera stellt nicht scharf)
+            hintTimer = setTimeout(() => { if (!stopped && !status.textContent) setStatus('Unscharf? Etwas weiter weg halten (15–25 cm) – oder die Nummer unten eintippen.'); }, 6000);
 
             let detector = null;
             if ('BarcodeDetector' in window) {
