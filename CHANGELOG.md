@@ -2,6 +2,28 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 3.8.1 – 02.12.2026
+Unabhängige Prüfung (Logik und Daten) – bestätigte Funde behoben:
+- **Datenverlust behoben:** Beim Bearbeiten eines Check-ins mit Unterarm/Unterschenkel links/rechts stand der Schalter
+  „links/rechts“ auf aus, und die Seitenwerte gingen beim Speichern verloren (seit 3.6.0). Jetzt bleibt alles erhalten,
+  was das Formular nicht zeigt – außer der Schalter wird bewusst umgelegt. Ein neuer Check-in übernimmt links/rechts
+  auch von Unterarm/Unterschenkel.
+- **Zielgewicht:** Ein neues Ziel auf der anderen Seite des aktuellen Gewichts (z. B. erst zunehmen auf 80, bei 76 kg
+  dann Ziel 74) galt sofort als erreicht. Jetzt beginnt die Zählung beim aktuellen Gewicht neu.
+- **Trend und Prognose bei Wiegepausen:** Die Glättung ordnet jeden Mittelwert dem Zeitpunkt zu, für den er steht.
+  Vorher waren Rate und Prognose nach Pausen verzerrt (Beispiel: „ca. 1 Woche“ statt 2 Wochen).
+- **Bestwerte:** dieselbe Übung zweimal in einer Einheit gibt nur einen Bestwert (am Satz und im Recap); Abhaken in
+  anderer Reihenfolge feiert dieselbe Leistung nicht doppelt; eine neue Höchstlast erscheint auch im Recap („neue
+  Höchstlast“); bei kleinen Lasten (z. B. 4 kg × 13 nach 4 kg × 12) zählt eine Wiederholung mehr; zwei Einheiten am
+  selben Tag: die frühere behält ihren Bestwert.
+- **Recap:** Top-Übungen sind bei mehr als fünf Übungen die mit den meisten Arbeitssätzen; bei ungespeicherten
+  Änderungen ist der Knopf „Recap-Karte“ gesperrt („Recap nach dem Speichern“), weil die Karte die gespeicherte
+  Fassung zeigt.
+- „Alles zurücksetzen“ löscht auch das Zielgewicht sofort. Hinweistexte der Prognose passen zum Stand
+  („Prognose ab 10 Tagen“, „über die letzten 12 Tage stabil“).
+- Noch offen (bewusst): Wird ein Gerät nachträglich von Pin auf kg umgestellt, vergleicht die Bestwert-Erkennung
+  die alten Pin-Zahlen mit kg.
+
 ## 3.8.0 – 02.12.2026
 - **Bestwerte live im Training:** Wird ein Satz abgehakt, der die bisherige Bestleistung an diesem Gerät schlägt,
   erscheint unter dem Satz eine Marke: „Gewichts-PR · 70 kg“ (mehr Last als je zuvor) oder „e1RM-PR · 84 kg“

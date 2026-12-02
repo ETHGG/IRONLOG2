@@ -153,6 +153,10 @@ await check('Gespeicherte Einheit bearbeiten: erste Eingabe zerstört die Karten
   assert.equal(await reps.evaluate((el) => el.isConnected), true, 'Eingabefeld bleibt erhalten');
   assert.equal(await reps.evaluate((el) => el === document.activeElement), true, 'Fokus bleibt im Feld');
   assert.equal(await reps.inputValue(), '12');
+  // ungespeicherte Änderungen: Recap erst nach dem Speichern (Karte würde sonst die alte Fassung zeigen)
+  const banner = p.locator('#view-workout .recap-banner');
+  assert.match(await banner.innerText(), /Recap nach dem Speichern/);
+  assert.equal(await banner.locator('[data-act="open-recap"]').isDisabled(), true);
 });
 
 await check('Leerer Trainingstag: Skip wird gespeichert und im Kalender markiert', async (p) => {

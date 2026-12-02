@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="3.8.0-ernaehrung">
+  <meta name="ironlog-build" content="3.8.1-ernaehrung">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -2693,8 +2693,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '3.8.0';
-    const APP_BUILD = '3.8.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '3.8.1';
+    const APP_BUILD = '3.8.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -6509,10 +6509,12 @@
             <button type="button" class="btn btn--sm btn--soft" data-act="discard-edits">Verwerfen</button>
           </div>` : ''}
 
-        ${saved && !d.editDirty && !rest && counts.total > 0 ? html`
+        ${saved && !rest && counts.total > 0 ? html`
           <div class="recap-banner" data-key="recap-banner">
-            <div class="recap-banner-text"><b>Workout-Recap bereit</b><span>Teile deine Leistungsdaten als Telemetrie-Karte</span></div>
-            <button type="button" class="btn btn--tonal btn--sm" data-act="open-recap">${icon('image')}Recap-Karte</button>
+            <div class="recap-banner-text">${d.editDirty
+              ? html`<b>Recap nach dem Speichern</b><span>Die Karte zeigt die gespeicherte Fassung – speichere zuerst deine Änderungen.</span>`
+              : html`<b>Workout-Recap bereit</b><span>Teile deine Leistungsdaten als Telemetrie-Karte</span>`}</div>
+            <button type="button" class="btn btn--tonal btn--sm" data-act="open-recap" ${d.editDirty ? raw('disabled') : ''}>${icon('image')}Recap-Karte</button>
           </div>` : ''}
 
         ${rest ? restCard(d, saved) : (d.entries.length === 0
@@ -15384,6 +15386,7 @@
     Actions['open-recap'] = () => {
       const d = S.draft;
       const sess = d && d.editingSessionId ? S.sessions.find((s) => s.id === d.editingSessionId) : null;
+      if (d && d.editDirty) { toast('Speichere zuerst deine Änderungen – der Recap zeigt die gespeicherte Einheit.', { type: 'warn' }); return; }
       if (sess) openRecapStudio(sess);
     };
     Actions['log-recap'] = (el) => {
@@ -15393,6 +15396,13 @@
 
     /* ---------- Was ist neu (Changelog) --------------------------------------------------------- */
     const CHANGELOG = [
+      { v: '3.8.1', date: '2026-12-02', items: [
+        'Check-in bearbeiten: Werte für Unterarm und Unterschenkel links/rechts gehen beim Speichern nicht mehr verloren.',
+        'Zielgewicht auf die andere Seite deines aktuellen Gewichts geändert: Es gilt nicht mehr sofort als erreicht, die Zählung beginnt neu.',
+        'Gewichtstrend und Prognose stimmen jetzt auch nach Wiegepausen.',
+        'Bestwerte: dieselbe Übung zweimal in einer Einheit zählt nur einmal; neue Höchstlast erscheint auch im Recap; bei kleinen Lasten zählt eine Wiederholung mehr.',
+        'Kleinere Korrekturen: Zurücksetzen löscht auch das Zielgewicht, Top-Übungen im Recap nach Arbeitssätzen, Recap erst nach dem Speichern von Änderungen.'
+      ] },
       { v: '3.8.0', date: '2026-12-02', items: [
         'Bestwerte live im Training: Schlägt ein abgehakter Satz deine bisherige Bestleistung an diesem Gerät, erscheint darunter eine Marke – „Gewichts-PR“ bei mehr Last, „e1RM-PR“ bei mehr geschätzter Maximalkraft – mit kurzer Animation.',
         'Gezählt wird gegen alle früheren Einheiten und die Sätze davor in derselben Übung. Die erste Einheit an einem Gerät ist der Ausgangswert.'
