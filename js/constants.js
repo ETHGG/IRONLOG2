@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.0.2';
-export const APP_BUILD = '4.0.2-luxury';
+export const APP_VERSION = '4.1.0';
+export const APP_BUILD = '4.1.0-luxury';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,16 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.1.0',
+    date: '2026-12-02',
+    items: [
+      'Neue Umfänge im Check-in: Unterarm und Unterschenkel (Waden) – entspannt und angespannt, zusammen oder links/rechts getrennt. Die Figur zeichnet sie nach deinen Maßen und färbt sie als eigene Zonen ein.',
+      'Bestwerte: werden auch bei Kommazahlen erkannt (z. B. 62,5 kg), „Gewichts-PR“ zeigt die tatsächliche Last, und dieselbe Leistung wird nur einmal gefeiert.',
+      'Recap: auf dem iPhone über das Teilen-Menü („Bild sichern“), keine doppelten Exporte, neue Höchstlast erscheint auf der Karte.',
+      'Korrekturen: Restbudget-Matcher und Mahlzeiten-Vorlagen tragen wieder ein, Zielgewicht-Richtungswechsel, Gewichtsprognose nach Wiegepausen, Scanner-Kamera geht immer aus, „Alles zurücksetzen“ löscht auch Vorlagen und Ziel.'
+    ]
+  },
   {
     v: '4.0.2',
     date: '2026-12-02',

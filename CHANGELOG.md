@@ -2,6 +2,30 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.1.0 – 02.12.2026
+Grundlage ist ab jetzt die Version 4.0.2-luxury (Walter-Schalter/ironlog-test). Dazu:
+- **Unterarm und Unterschenkel (Waden)** im Check-in – wie Oberarm und Oberschenkel entspannt und angespannt,
+  zusammen oder links/rechts getrennt. Figur, „Aktuelle Maße“, Check-in-Verlauf und Backup führen sie; ohne diese
+  Maße sieht die Figur aus wie bisher. Gleiche Schlüssel wie in IRONLOG2 3.6 (forearm*, calf*), vorhandene Werte
+  bleiben erhalten. Beim Bearbeiten eines Check-ins bleiben ausgeblendete Seitenwerte erhalten.
+- **Fehler behoben** (unabhängige Prüfung):
+  - Ernährung: „Buchen“ im Restbudget-Matcher und „Eintragen“ bei Mahlzeiten-Vorlagen brachen mit einem Fehler ab.
+  - Bestwerte: Eingaben mit Komma (62,5) wurden nicht erkannt; „Gewichts-PR“ zeigte das e1RM statt der Last;
+    dieselbe Leistung wurde mehrfach gefeiert (Wiederholung, gleiche Übung zweimal, Abhaken in anderer Reihenfolge);
+    bei kleinen Lasten zählte eine Wiederholung mehr nicht; beim Bearbeiten zählten spätere Einheiten mit; neue
+    Höchstlast fehlte im Recap; Druckwelle fehlte, wenn die Übung nach dem letzten Satz zuklappt.
+  - Recap: auf dem iPhone über das Teilen-Menü, ein Export pro Tippen, verweigertes Teilen zeigt das Bild zum
+    Gedrückt-halten; Android-App zeigt das Bild statt eines wirkungslosen Downloads; helle Farbschemata mit lesbarem
+    Akzent auf der dunklen Karte; Top-Übungen nach Arbeitssätzen; kein Recap für reine Aufwärm-Einheiten und erst
+    nach dem Speichern von Änderungen; lange Namen kürzen nicht mehr den Bestwert.
+  - Zielgewicht auf die andere Seite des aktuellen Gewichts galt sofort als erreicht; Gewichtstrend und Prognose
+    waren nach Wiegepausen verzerrt; Hinweistexte der Prognose passen zum Stand.
+  - „Alles zurücksetzen“ ließ Mahlzeiten-Vorlagen und Zielgewicht stehen.
+  - Scanner: Die zweite Kamera blieb an, wenn er beim Umschalten auf die Makrokamera geschlossen wurde.
+  - Kleine iPhones: Verlauf-Knöpfe abgeschnitten (Löschen bei Einheiten mit Recap jetzt als Symbol),
+    „Ober-/Unterschenkel“ trennt an der Wortfuge, „Nochmal eintragen“ nicht mehr angeschnitten.
+- Tests: neue Logik-, Modul- und Browser-Tests für alle Punkte.
+
 ## 4.0.2 – 02.12.2026
 - **Quiet Luxury Redesign:** Echte OLED-Tiefe mit feinen eloxierten 1px-Top-Light-Haarlinien und abgestimmten Surface-Tönen über alle 9 Farbschemata.
 - **Typografie & Satz-Tabelle:** Präzise Neo-Grotesk-Telemetrie mit durchgehenden `tabular-nums`, aufgeräumten Übungskarten, edlen Focus-States und sanften Check-Animationen.

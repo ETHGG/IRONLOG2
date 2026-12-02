@@ -48,8 +48,8 @@ describe('PWA Offline & Architektur-Integrität', () => {
 
     assert.ok(sw.includes(`const BUILD = '${APP_BUILD}'`));
     assert.ok(html.includes(`<meta name="ironlog-build" content="${APP_BUILD}">`));
-    assert.equal(APP_VERSION, '4.0.2');
-    assert.equal(APP_BUILD, '4.0.2-luxury');
+    assert.equal(APP_VERSION, '4.1.0');
+    assert.equal(APP_BUILD, '4.1.0-luxury');
   });
 
   test('Leitplanke: Kein Satzpausen- / Rest-Timer eingebaut', () => {

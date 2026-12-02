@@ -219,7 +219,7 @@ export function renderRecapCanvas(canvas, data, { style = 'oled', accent = '#3dd
       ctx.fill();
       ctx.fillStyle = '#f5f6f8';
       ctx.textAlign = 'right';
-      ctx.fillText(`${m.sets} Sätze`, W - 80, cursorY + 24);
+      ctx.fillText(`${m.sets} ${m.sets === 1 ? 'Satz' : 'Sätze'}`, W - 80, cursorY + 24);
       ctx.textAlign = 'left';
       cursorY += 46;
     });
