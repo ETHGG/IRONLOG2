@@ -11583,7 +11583,7 @@ Actions['nutri-templates'] = () => {
         if (logBtn) {
           const tpl = Nutri.templates.find((x) => x.id === logBtn.dataset.tplLog);
           if (!tpl) return;
-          const time = nowTimeStr();
+          const time = nowHHMM();
           const newEntries = tpl.items.map((it) => normNutriEntry({
             id: uid('ne'),
             date,
@@ -11661,7 +11661,7 @@ Actions['nutri-matcher'] = () => {
         if (!btn) return;
         const m = matches[Number(btn.dataset.matchIdx)];
         if (!m) return;
-        const time = nowTimeStr();
+        const time = nowHHMM();
         const add = m.items.map((it) => normNutriEntry({
           id: uid('ne'),
           date,
