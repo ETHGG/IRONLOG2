@@ -639,7 +639,7 @@ function ean13Modules(code) {
   const name = 'Barcode-Scanner: mitgelieferte Erkennung liest einen EAN-13 von der Kamera';
   const CODE = '4006381333931';
   let cam = null;
-  try {
+  if (!process.env.E2E_ONLY || name.includes(process.env.E2E_ONLY)) try {
     const helper = await browser.newPage();
     const jpegB64 = await helper.evaluate((bits) => {
       const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
@@ -748,6 +748,288 @@ await check('Unterarm und Unterschenkel: im Check-in erfassen (L/R, entspannt/an
   await top(p).locator('[data-n="measures"]').click(); await p.waitForTimeout(300);
   assert.equal(await top(p).locator('input[data-n-input="sided"]').isChecked(), true, 'Vorgabe aus dem letzten Check-in');
 }, { viewport: { width: 375, height: 667 }, hasTouch: true });
+
+/** Eine Einheit mit einem Satz abschließen (Training-Tab). */
+async function finishUnit(p) {
+  await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
+  await p.locator('.set-row input[data-field="weight"]').first().fill('60');
+  await p.locator('.set-row input[data-field="reps"]').first().fill('8');
+  await p.waitForTimeout(300);
+  await p.click('[data-act="finish"]'); await p.waitForTimeout(400);
+  const choice = top(p).locator('[data-choice="all"]');
+  if (await choice.count()) { await choice.click(); await p.waitForTimeout(400); }
+  await p.waitForTimeout(900);
+}
+/** Grober Fingerabdruck des Kartenbilds: Größe, Anteil nicht-schwarzer Punkte, Prüfsumme. */
+const cardPrint = (p) => p.evaluate(() => {
+  const c = document.querySelector('#recap-canvas');
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let lit = 0; let sum = 0;
+  for (let i = 0; i < d.length; i += 4 * 97) { if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; sum = (sum * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) >>> 0; }
+  return { w: c.width, h: c.height, lit, sum };
+});
+
+
+/** Legt eine Einheit von vor einer Woche in den Verlauf (Push: erste drei Übungen, je 60 × 8 und 60 × 7) und lädt neu. */
+async function seedLastWeek(p) {
+  await p.evaluate(() => new Promise((res, rej) => {
+    const rq = indexedDB.open('GymProgressDB', 1);
+    rq.onsuccess = () => {
+      const db = rq.result;
+      const tx = db.transaction(['splits', 'sessions', 'meta'], 'readwrite');
+      tx.objectStore('splits').getAll().onsuccess = (e) => {
+        const push = e.target.result.find((s) => /Push/.test(s.name));
+        const d = new Date(Date.now() - 7 * 864e5);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        tx.objectStore('sessions').put({ id: 'seed-vorwoche', date: iso, splitId: push.id, splitName: push.name, timestamp: d.getTime(),
+          entries: push.items.slice(0, 3).map((it) => ({ exerciseId: it.exerciseId, machineId: it.defaultMachineId, sets: [{ weight: 60, reps: 8, completed: true }, { weight: 60, reps: 7, completed: true }] })) });
+        tx.objectStore('meta').put({ key: 'seenChangelogV2', value: true });
+      };
+      tx.oncomplete = () => { db.close(); res(); };
+      tx.onerror = rej;
+    };
+    rq.onerror = rej;
+  }));
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(400);
+  await closeChangelog(p);
+}
+/** Zweite Übung des Push-Tags (drei Sätze – klappt nicht nach zwei Sätzen zu), aufgeklappt. */
+async function secondEntry(p) {
+  await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
+  const card = p.locator('#view-workout [id^="entry-"]').nth(1);
+  if (!(await card.locator('.set-row input[data-field="weight"]').first().isVisible().catch(() => false))) { await card.locator('[data-act="toggle-entry"]').first().click(); await p.waitForTimeout(400); }
+  await card.scrollIntoViewIfNeeded();
+  const sets = card.locator('.set');
+  const fill = async (k, w, r) => { await sets.nth(k).locator('input[data-field="weight"]').fill(String(w)); await sets.nth(k).locator('input[data-field="reps"]').fill(String(r)); };
+  const tick = async (k) => { await sets.nth(k).locator('.set-check').click(); };
+  return { card, sets, fill, tick };
+}
+
+
+await check('Bestwert am Satz: Marke mit der richtigen Zahl, Animation und Meldung; Wiederholung ohne zweite Marke; ohne Vorgeschichte nichts', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  // ohne Vorgeschichte: kein Bestwert, egal wie schwer
+  let e = await secondEntry(p);
+  await e.fill(0, 300, 5); await e.tick(0); await p.waitForTimeout(400);
+  assert.equal(await p.locator('.pr-badge, .pr-burst-ring, .pr-burst-label').count(), 0, 'erste Einheit ist der Ausgangswert');
+  await e.tick(0); await p.waitForTimeout(300);
+
+  await seedLastWeek(p);                                              // Vorwoche: 60 × 8 · 60 × 7
+  e = await secondEntry(p);
+  await e.fill(0, 60, 8); await e.tick(0); await p.waitForTimeout(400);
+  assert.equal(await p.locator('.pr-badge').count(), 0, 'gleiche Leistung ist kein Bestwert');
+  await e.tick(0); await p.waitForTimeout(300);
+  // mehr Wiederholungen: Marke + Animation + Meldung
+  await e.fill(0, 60, 10); await e.tick(0); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.pr-burst-ring').count(), 1, 'Druckwelle');
+  assert.match(await p.locator('.pr-burst-label').innerText(), /NEUER (BESTWERT|e1RM-PR)!/);
+  const burst = await p.evaluate(() => { const r = document.querySelector('.pr-burst-ring').getBoundingClientRect(); const c = document.querySelector('.set:has(.pr-badge) .set-check').getBoundingClientRect(); return [r.left + r.width / 2 - (c.left + c.width / 2), r.top + r.height / 2 - (c.top + c.height / 2)]; });
+  assert.ok(Math.abs(burst[0]) < 30 && Math.abs(burst[1]) < 30, `Druckwelle sitzt am Haken (${burst})`);
+  assert.match(await e.sets.nth(0).locator('.pr-badge').innerText(), /Bestwert · Pin 60 × 10/i);
+  assert.match(await p.locator('.toast').last().innerText(), /Neuer PR bei .*Pin 60 × 10/);
+  await p.waitForTimeout(1500);
+  assert.equal(await p.locator('.pr-burst-ring, .pr-burst-label').count(), 0, 'Animation räumt sich auf');
+  // derselbe Satz noch einmal: keine zweite Marke, keine Animation
+  await e.fill(1, 60, 10); await e.tick(1); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.pr-burst-ring').count(), 0);
+  assert.equal(await e.card.locator('.pr-badge').count(), 1, 'Wiederholung bekommt keine zweite Marke');
+  // schwerer als je zuvor: Stufen-PR mit der Last des Satzes
+  await e.tick(1); await p.waitForTimeout(300);
+  await e.fill(1, 65, 5); await e.tick(1); await p.waitForTimeout(300);
+  assert.match(await e.sets.nth(1).locator('.pr-badge').innerText(), /Stufen-PR · Pin 65/i);
+  assert.match(await p.locator('.toast').last().innerText(), /Pin 65 \(bisher Pin 60\)/);
+  // bleibt nach Neuladen sichtbar, ohne erneute Animation
+  await p.waitForTimeout(1300);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(500);
+  await p.click('.tab[data-tab="workout"]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.pr-badge').count(), 2, 'Marken kommen aus den Daten, nicht aus dem Moment');
+  assert.equal(await p.locator('.pr-burst-ring').count(), 0, 'beim Neuzeichnen keine Animation');
+});
+
+await check('Bestwert am Satz in kg mit Komma („62,5“), bei „Bewegung reduzieren“ ohne Animation; kleines iPhone', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await seedLastWeek(p);
+  const e = await secondEntry(p);
+  // Gerät auf kg stellen: so laufen die kg-Texte (Marke und Meldung) durch den Browser
+  await e.card.locator('[data-act="toggle-unit"]').click(); await p.waitForTimeout(2600);
+  await e.fill(0, '62,5', 8); await e.tick(0); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.pr-burst-ring, .pr-burst-label').count(), 0, 'keine Animation');
+  assert.match(await e.sets.nth(0).locator('.pr-badge').innerText(), /Gewichts-PR · 62,5 kg/i);
+  assert.match(await p.locator('.toast').last().innerText(), /Neuer PR bei .*: 62,5 kg \(bisher 60 kg\)/);
+  await p.waitForTimeout(3300);
+  await e.fill(1, 60, 12); await e.tick(1); await p.waitForTimeout(250);
+  assert.match(await e.sets.nth(1).locator('.pr-badge').innerText(), /e1RM-PR · 84 kg/i);
+  assert.match(await p.locator('.toast').last().innerText(), /84 kg e1RM \(bisher 77,6 kg\)/);
+  const fit = await e.sets.nth(0).evaluate((el) => { const b = el.querySelector('.pr-badge').getBoundingClientRect(); const s = el.getBoundingClientRect(); return b.left >= s.left && b.right <= s.right + 0.5 && document.documentElement.scrollWidth <= window.innerWidth; });
+  assert.ok(fit, 'Marke passt in die Satzzeile, nichts schiebt die Seite breiter');
+}, { viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' });
+
+await check('Workout-Recap: Karte in drei Stilen, Export als PNG, im Verlauf erreichbar; gesperrt bei ungespeicherten Änderungen', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await finishUnit(p);
+  const banner = p.locator('#view-workout .recap-banner');
+  assert.match(await banner.innerText(), /Workout-Recap bereit/);
+  await banner.locator('[data-act="open-recap"]').click(); await p.waitForTimeout(600);
+  const sheet = top(p);
+  assert.deepEqual(await sheet.locator('[data-recap-style]').allInnerTexts(), ['OLED Carbon', 'Nebula Glow', 'Telemetrie']);
+  const first = await cardPrint(p);
+  assert.deepEqual([first.w, first.h], [1080, 1350]);
+  assert.ok(first.lit > 200, 'Karte ist gezeichnet');
+  const prints = [first.sum];
+  for (const id of ['glow', 'grid']) {
+    await sheet.locator(`[data-recap-style="${id}"]`).click(); await p.waitForTimeout(350);
+    prints.push((await cardPrint(p)).sum);
+  }
+  assert.equal(new Set(prints).size, 3, 'drei verschiedene Bilder');
+  // Rechner: Download mit sprechendem Namen; ein Doppeltipp lädt nur einmal herunter
+  assert.match(await sheet.locator('[data-recap-export]').innerText(), /Recap als PNG speichern/);
+  let downloads = 0;
+  p.on('download', () => { downloads++; });
+  const [dl] = await Promise.all([p.waitForEvent('download'), sheet.locator('[data-recap-export]').dblclick()]);
+  await p.waitForTimeout(800);
+  assert.equal(downloads, 1, 'Doppeltipp: ein Download');
+  assert.match(dl.suggestedFilename(), /^ironlog-recap-\d{4}-\d{2}-\d{2}\.png$/);
+  const bytes = await readFile(await dl.path());
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'PNG-Kennung');
+  assert.equal(bytes.readUInt32BE(16), 1080); assert.equal(bytes.readUInt32BE(20), 1350);
+  await sheet.locator('[data-act="layer-close"]').click(); await p.waitForTimeout(400);
+  // ungespeicherte Änderung: Hinweis bleibt (Fokus!), Knopf gesperrt
+  await p.locator('.set-row input[data-field="reps"]').first().fill('9'); await p.waitForTimeout(400);
+  assert.match(await banner.innerText(), /Recap nach dem Speichern/);
+  assert.equal(await banner.locator('[data-act="open-recap"]').isDisabled(), true);
+  // Verlauf: Recap je Einheit
+  await p.click('.tab[data-tab="stats"]');
+  await p.click('[data-act="stats-tab"][data-v="history"]'); await p.waitForTimeout(300);
+  await p.locator('.log.is-workout [data-act="log-toggle"]').first().click(); await p.waitForTimeout(350);
+  await p.locator('.log.is-workout [data-act="log-recap"]').first().click(); await p.waitForTimeout(600);
+  assert.ok((await cardPrint(p)).lit > 200);
+}, { acceptDownloads: true });
+
+await check('Workout-Recap auf dem iPhone: Teilen-Menü statt Download, Doppeltipp und verweigertes Teilen ohne Ersatz-Download', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await finishUnit(p);
+  await p.locator('[data-act="open-recap"]').click(); await p.waitForTimeout(600);
+  const btn = top(p).locator('[data-recap-export]');
+  assert.match(await btn.innerText(), /Recap teilen oder sichern/);
+  let downloads = 0;
+  p.on('download', () => { downloads++; });
+  await btn.click(); await p.waitForTimeout(600);
+  const shared = await p.evaluate(() => window.__shared);
+  assert.ok(shared, 'Teilen-Menü wurde geöffnet');
+  assert.match(shared.name, /^ironlog-recap-\d{4}-\d{2}-\d{2}\.png$/);
+  assert.equal(shared.type, 'image/png');
+  assert.ok(shared.size > 20000);
+  assert.equal(downloads, 0, 'kein zusätzlicher Download');
+  // Abbrechen: nichts passiert
+  await p.evaluate(() => { window.__shareMode = 'abort'; });
+  await btn.click(); await p.waitForTimeout(500);
+  assert.equal(await p.locator('.toast', { hasText: /nicht möglich|heruntergeladen/ }).count(), 0);
+  assert.equal(await top(p).locator('.recap-img').count(), 0);
+  // Doppeltipp: ein Teilen-Menü
+  await p.evaluate(() => { window.__shareMode = 'slow'; window.__shareCalls = 0; });
+  await btn.click(); await btn.click(); await p.waitForTimeout(900);
+  assert.equal(await p.evaluate(() => window.__shareCalls), 1, 'nur ein Teilen-Menü');
+  // Safari lässt das Teilen nicht zu: Bild zum Gedrückt-halten statt stillem Download
+  await p.evaluate(() => { window.__shareMode = 'denied'; });
+  await btn.click(); await p.waitForTimeout(700);
+  assert.equal(downloads, 0);
+  assert.equal(await top(p).locator('.recap-img').count(), 1, 'Bild wird angezeigt');
+  assert.match(await top(p).locator('.recap-img').getAttribute('src'), /^data:image\/png;base64,iVBOR/);
+  assert.match(await top(p).locator('.recap-hint').innerText(), /gedrückt halten.*In Fotos sichern/);
+  await top(p).locator('[data-recap-style="glow"]').click(); await p.waitForTimeout(300);
+  assert.equal(await top(p).locator('.recap-img').count(), 0, 'anderer Stil: wieder die Vorschau');
+}, {
+  userAgent: IPHONE_UA, hasTouch: true,
+  initScript: () => {
+    let busy = false;
+    navigator.canShare = (d) => Boolean(d && d.files && d.files.length);
+    navigator.share = async (d) => {
+      window.__shareCalls = (window.__shareCalls || 0) + 1;
+      if (busy) throw new DOMException('Teilen läuft schon', 'InvalidStateError');
+      if (window.__shareMode === 'abort') { const e = new Error('abgebrochen'); e.name = 'AbortError'; throw e; }
+      if (window.__shareMode === 'denied') throw new DOMException('keine Geste', 'NotAllowedError');
+      if (window.__shareMode === 'slow') { busy = true; await new Promise((r) => setTimeout(r, 600)); busy = false; const e = new Error('abgebrochen'); e.name = 'AbortError'; throw e; }
+      const f = d.files[0]; window.__shared = { name: f.name, type: f.type, size: f.size };
+    };
+  }
+});
+
+await check('Workout-Recap in der Android-App: kein wirkungsloser Download, Bild zum Abfotografieren', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await finishUnit(p);
+  await p.locator('[data-act="open-recap"]').click(); await p.waitForTimeout(600);
+  const btn = top(p).locator('[data-recap-export]');
+  assert.match(await btn.innerText(), /Recap als Bild anzeigen/);
+  let downloads = 0;
+  p.on('download', () => { downloads++; });
+  await btn.click(); await p.waitForTimeout(700);
+  assert.equal(downloads, 0);
+  assert.equal(await p.locator('.toast', { hasText: /heruntergeladen/ }).count(), 0, 'keine Erfolgsmeldung für etwas, das nicht passiert');
+  assert.equal(await top(p).locator('.recap-img').count(), 1);
+  assert.match(await top(p).locator('.recap-hint').innerText(), /Bildschirmfoto/);
+}, { userAgent: WEBVIEW_UA, acceptDownloads: true });
+
+await check('Recap nur, wo es etwas zu zeigen gibt: Einheit nur mit Aufwärmsätzen ohne Recap', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
+  const first = p.locator('.set').first();
+  await first.locator('[data-act="set-menu"]').click(); await p.waitForTimeout(300);
+  await top(p).locator('[data-choice="warmup"], [data-type="warmup"], button:has-text("Aufwärm")').first().click(); await p.waitForTimeout(300);
+  await first.locator('input[data-field="weight"]').fill('20');
+  await first.locator('input[data-field="reps"]').fill('10');
+  await first.locator('.set-check').click(); await p.waitForTimeout(300);
+  await p.click('[data-act="finish"]'); await p.waitForTimeout(400);
+  const choice = top(p).locator('[data-choice="all"], [data-choice="checked"]');
+  if (await choice.count()) { await choice.first().click(); await p.waitForTimeout(400); }
+  await p.waitForTimeout(700);
+  assert.equal(await p.locator('#view-workout .recap-banner').count(), 0, 'kein Recap-Hinweis');
+  await p.click('.tab[data-tab="stats"]');
+  await p.click('[data-act="stats-tab"][data-v="history"]'); await p.waitForTimeout(300);
+  await p.locator('.log.is-workout [data-act="log-toggle"]').first().click(); await p.waitForTimeout(350);
+  assert.equal(await p.locator('.log.is-workout [data-act="log-recap"]').count(), 0, 'kein Recap im Verlauf');
+});
+
+await check('Scanner: Kamera geht aus, auch wenn er beim Umschalten auf die iPhone-Makrokamera geschlossen wird', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(200);
+  const live = () => p.evaluate(() => window.__tracks.filter((x) => x.live).map((x) => x.label));
+  await p.evaluate(() => { window.__macroDelay = 900; });
+  await p.locator('[data-act="nutri-scan"]').first().click(); await p.waitForTimeout(300);
+  await top(p).locator('[data-act="layer-close"]').click();
+  await p.waitForTimeout(1400);
+  assert.deepEqual(await live(), [], 'keine Kamera mehr an');
+  assert.deepEqual(await p.evaluate(() => window.__tracks.map((x) => x.label).sort()), ['macro', 'wide']);
+  await p.evaluate(() => { window.__macroDelay = 0; window.__tracks.length = 0; });
+  await p.locator('[data-act="nutri-scan"]').first().click(); await p.waitForTimeout(800);
+  assert.deepEqual(await live(), ['macro']);
+  await top(p).locator('[data-act="layer-close"]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(await live(), []);
+}, {
+  userAgent: IPHONE_UA, hasTouch: true,
+  initScript: () => {
+    window.__tracks = [];
+    const mk = (label) => {
+      const c = document.createElement('canvas'); c.width = 320; c.height = 240; c.getContext('2d').fillRect(0, 0, 320, 240);
+      const s = c.captureStream(5);
+      for (const tr of s.getTracks()) { const rec = { label, live: true }; window.__tracks.push(rec); const os = tr.stop.bind(tr); tr.stop = () => { rec.live = false; os(); }; tr.getSettings = () => ({ deviceId: label === 'macro' ? 'cam-macro' : 'cam-wide' }); }
+      return s;
+    };
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+      getUserMedia: (c) => new Promise((res) => { const exact = c && c.video && c.video.deviceId && c.video.deviceId.exact; setTimeout(() => res(mk(exact ? 'macro' : 'wide')), exact ? (window.__macroDelay || 0) : 0); }),
+      enumerateDevices: async () => [{ kind: 'videoinput', deviceId: 'cam-wide', label: 'Rückkamera' }, { kind: 'videoinput', deviceId: 'cam-macro', label: 'Rückseitige Dual-Weitwinkel-Kamera' }]
+    } });
+  }
+});
 
 await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Vorlagen & Matcher', async (p) => {
   await open(p);

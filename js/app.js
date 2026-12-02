@@ -26,7 +26,7 @@ import {
 } from './workout-math.js';
 import { VIZ_COLORS, vizColor, renderLineChart } from './charts.js';
 import { computeMuscleHeatmap, renderHeatmapCard } from './heatmap.js';
-import { RECAP_STYLES, buildRecapData, renderRecapCanvas, exportRecapPng } from './recap.js';
+import { RECAP_STYLES, buildRecapData, renderRecapCanvas, exportRecapPng, recapAccent } from './recap.js';
 import { normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros } from './macro-matcher.js';
 import { animateNumbers, animateRings, triggerPrBurst } from './ui-motion.js';
 
@@ -2148,8 +2148,9 @@ async function factoryReset() {
   const next = { exercises: clone(INITIAL_EXERCISES), machines: clone(INITIAL_MACHINES), splits: clone(INITIAL_SPLITS) };
   next.splits.forEach((sp, i) => { sp.order = i + 1; });
   const targets = { ...DEFAULT_VOLUME_TARGETS };
-  await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, seenChangelogV2: false });
-  Nutri.netDraft = null; Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null); Nutri.loaded = true; Nutri.touch();
+  await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], seenChangelogV2: false });
+  Nutri.netDraft = null; Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null);
+  Nutri.templates = []; Nutri.weightGoals = normWeightGoals(null); Nutri.loaded = true; Nutri.touch();
   S.exercises = next.exercises;
   S.machines = next.machines;
   S.splits = next.splits;
@@ -3256,13 +3257,15 @@ function workoutMarkup() {
         <button type="button" class="btn btn--sm btn--soft" data-act="discard-edits">Verwerfen</button>
       </div>` : ''}
 
-    ${saved && !rest && counts.total > 0 ? html`
+    ${saved && !rest && savedWorkSets(d) > 0 ? html`
       <div class="recap-banner" data-key="recap-banner">
-        <div class="recap-banner-text">
+        <div class="recap-banner-text">${d.editDirty ? html`
+          <b>Recap nach dem Speichern</b>
+          <span>Die Karte zeigt die gespeicherte Fassung – speichere zuerst deine Änderungen.</span>` : html`
           <b>Workout-Recap bereit</b>
-          <span>Teile deine Leistungsdaten als Telemetrie-Karte</span>
+          <span>Teile deine Leistungsdaten als Telemetrie-Karte</span>`}
         </div>
-        <button type="button" class="btn btn--tonal btn--sm" data-act="open-recap">${icon('image')}Recap-Karte</button>
+        <button type="button" class="btn btn--tonal btn--sm" data-act="open-recap" ${d.editDirty ? raw('disabled') : ''}>${icon('image')}Recap-Karte</button>
       </div>` : ''}
 
     ${rest ? restCard(d, saved) : (d.entries.length === 0
@@ -3429,6 +3432,34 @@ function exerciseCard(entry, i, d) {
     </article>`;
 }
 
+/**
+ * Bestwert-Vergleich für die laufende (oder bearbeitete) Einheit: nur Einheiten bis zu ihrem Datum (am selben Tag nur
+ * vorher gespeicherte), die bearbeitete Einheit tritt nicht gegen sich selbst an.
+ */
+function draftPrScope() {
+  const d = S.draft || {};
+  const own = d.editingSessionId ? S.sessions.find((x) => x.id === d.editingSessionId) : null;
+  return { excludeSessionId: d.editingSessionId || null, untilDate: d.date || null, untilTs: own ? (own.timestamp || 0) : null };
+}
+/**
+ * Abgehakte Sätze derselben Übung am selben Gerät in der laufenden Einheit, die vor diesem Eintrag stehen (dieselbe
+ * Übung kann zweimal im Plan stehen) – mit all = true alle übrigen, für „wurde das heute schon gefeiert?“.
+ */
+function draftSiblingSets(entry, all = false) {
+  const out = [];
+  for (const e of (S.draft && S.draft.entries) || []) {
+    if (e === entry) { if (all) { out.push(...e.sets); continue; } break; }
+    if (e.exerciseId === entry.exerciseId && e.machineId === entry.machineId) out.push(...e.sets);
+  }
+  return out;
+}
+/** Marke am Satz: „Gewichts-PR · 70 kg“ zeigt die Last des Satzes, „e1RM-PR · 84 kg“ das geschätzte Maximum. Pin-Geräte ohne e1RM. */
+function prChipLabel(pr, unit) {
+  if (!pr || !pr.isPR) return '';
+  if (pr.isWeightPR) return `${unit === 'pin' ? 'Stufen-PR' : 'Gewichts-PR'} · ${fmtLoad(pr.weight, unit)}`;
+  return unit === 'pin' ? `Bestwert · ${fmtLoad(pr.weight, unit)} × ${pr.reps}` : `e1RM-PR · ${fmtLoad(pr.e1rm, unit)}`;
+}
+
 function setRow(entry, s, j, chipText, unit) {
   const ghost = ghostSet(entry, j);
   const explicitP = s.partials !== null && s.partials !== undefined;
@@ -3442,7 +3473,8 @@ function setRow(entry, s, j, chipText, unit) {
     exerciseId: entry.exerciseId,
     machineId: entry.machineId,
     set: s,
-    excludeSessionId: (S.draft && S.draft.editingSessionId) || null
+    ...draftPrScope(),
+    earlierSets: draftSiblingSets(entry).concat(entry.sets.slice(0, j))
   }) : null;
 
   return html`
@@ -3462,7 +3494,7 @@ function setRow(entry, s, j, chipText, unit) {
         <button type="button" class="set-check" data-act="set-toggle" aria-pressed="${s.completed ? 'true' : 'false'}"
                 aria-label="${s.completed ? `Satz ${n} wieder öffnen` : `Satz ${n} abhaken`}">${icon('check')}</button>
       </div>
-      ${prInfo && prInfo.isPR ? html`<div style="margin-top:4px;padding-left:34px"><span class="pr-badge">${icon('trophy')}${prInfo.isWeightPR ? 'Gewichts-PR' : 'e1RM-PR'} · ${fmtNum(prInfo.e1rm, 1)} ${unitLabel(unit)}</span></div>` : ''}
+      ${prInfo && prInfo.isPR ? html`<div style="margin-top:4px;padding-left:34px"><span class="pr-badge">${icon('trophy')}${prChipLabel(prInfo, unit)}</span></div>` : ''}
       ${s.type === 'dropset' ? html`
         <div class="drops">
           ${(s.drops || []).map((dr, k) => {
@@ -3826,6 +3858,7 @@ function toggleSet(el) {
   const wasAllDone = workSetsOf(entry).length > 0 && workSetsOf(entry).every((s) => s.completed);
 
   let checkedPr = null;
+  let tapPoint = null;
   if (!set.completed) {
     const res = completeSet(entry, j);
     if (!res.ok) {
@@ -3844,13 +3877,16 @@ function toggleSet(el) {
       d.timerStartedAt = Date.now();
       syncTimerInterval();
     }
+    // gefeiert wird nur, was heute noch kein anderer abgehakter Satz dieser Übung geschafft hat (egal in welcher Reihenfolge)
     checkedPr = detectSetPR({
       sessions: S.sessions,
       exerciseId: entry.exerciseId,
       machineId: entry.machineId,
       set,
-      excludeSessionId: d.editingSessionId || null
+      ...draftPrScope(),
+      earlierSets: draftSiblingSets(entry, true)
     });
+    if (checkedPr && checkedPr.isPR) { const r = el.getBoundingClientRect(); tapPoint = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
     haptic(checkedPr && checkedPr.isPR ? 'success' : 'tap');
   } else {
     uncompleteSet(set);
@@ -3868,8 +3904,13 @@ function toggleSet(el) {
 
   if (checkedPr && checkedPr.isPR) {
     const checkBtn = document.querySelector(`#entry-${CSS.escape(entry.entryId)} [data-set="${j}"] .set-check`);
-    triggerPrBurst(checkBtn || el, checkedPr.isWeightPR ? 'GEWICHTS-PR!' : 'NEUER e1RM-PR!');
-    toast(`Neuer PR bei ${exerciseName(entry.exerciseId, entry)}: ${fmtNum(checkedPr.e1rm, 1)} ${unitLabel(unitOf(entry.machineId, entry))} e1RM`, { type: 'success', duration: 3200 });
+    const unit = unitOf(entry.machineId, entry);
+    triggerPrBurst(checkBtn, checkedPr.isWeightPR ? (unit === 'pin' ? 'STUFEN-PR!' : 'GEWICHTS-PR!') : (unit === 'pin' ? 'NEUER BESTWERT!' : 'NEUER e1RM-PR!'), tapPoint);
+    toast(checkedPr.isWeightPR
+      ? `Neuer PR bei ${exerciseName(entry.exerciseId, entry)}: ${fmtLoad(checkedPr.weight, unit)} (bisher ${fmtLoad(checkedPr.prevBestWeight, unit)})`
+      : (unit === 'pin'
+        ? `Neuer PR bei ${exerciseName(entry.exerciseId, entry)}: ${fmtLoad(checkedPr.weight, unit)} × ${checkedPr.reps}`
+        : `Neuer PR bei ${exerciseName(entry.exerciseId, entry)}: ${fmtNum(checkedPr.e1rm, 1)} kg e1RM (bisher ${fmtNum(checkedPr.prevBestE1rm, 1)} kg)`), { type: 'success', duration: 3200 });
   }
 
   if (advance) {
@@ -4979,6 +5020,7 @@ function logRow(sess) {
 /** Details eines Eintrags – werden erst beim Aufklappen aufgebaut (hält den Verlauf auch bei Jahren an Daten schnell). */
 function logBody(sess) {
   const isWorkout = isWorkoutSession(sess);
+  const hasRecap = isWorkout && sessionSummary(sess).sets > 0;
   return html`
     ${isWorkout && sess.duration > 0 ? html`<p class="hint num">Trainingsdauer: ${fmtDurationText(sess.duration)}</p>` : ''}
     ${sess.entries.map((e) => {
@@ -4997,8 +5039,11 @@ function logBody(sess) {
     })}
     <div class="btn-row" style="gap:6px">
       <button type="button" class="btn btn--tonal" style="padding:0 12px;font-size:0.875rem" data-act="log-open" data-id="${sess.id}">${icon('pencil')}${isWorkout ? 'Bearbeiten' : 'Öffnen'}</button>
-      ${isWorkout ? html`<button type="button" class="btn btn--soft" style="padding:0 12px;font-size:0.875rem" data-act="log-recap" data-id="${sess.id}">${icon('image')}Recap</button>` : ''}
-      <button type="button" class="btn btn--ghost" style="flex:0 0 auto;padding:0 10px;font-size:0.875rem;color:var(--danger)" data-act="log-delete" data-id="${sess.id}">${icon('trash')}Löschen</button>
+      ${hasRecap ? html`<button type="button" class="btn btn--soft" style="padding:0 12px;font-size:0.875rem" data-act="log-recap" data-id="${sess.id}">${icon('image')}Recap</button>` : ''}
+      ${hasRecap
+        // drei Knöpfe: „Löschen“ nur als Symbol, damit „Bearbeiten“ und „Recap“ auch auf kleinen iPhones ganz lesbar bleiben
+        ? html`<button type="button" class="btn btn--ghost log-del" style="flex:0 0 48px;padding:0;color:var(--danger)" data-act="log-delete" data-id="${sess.id}" aria-label="Einheit löschen">${icon('trash')}</button>`
+        : html`<button type="button" class="btn btn--ghost" style="flex:0 0 auto;padding:0 10px;font-size:0.875rem;color:var(--danger)" data-act="log-delete" data-id="${sess.id}">${icon('trash')}Löschen</button>`}
     </div>`;
 }
 
@@ -6686,8 +6731,12 @@ function withWeightTarget(goals, kg, weights, today) {
   if (kg === null) return { target: null, milestones: [] };
   const next = Math.round(kg * 10) / 10;
   const st = g.target ? weightGoalStatus(g, weights, today) : null;
-  const keep = Boolean(st && st.startKg !== null && !st.reached && Math.sign(next - st.startKg) === st.dir);
-  if (keep) return normWeightGoals({ target: { ...g.target, kg: next, startKg: st.startKg, startDate: st.startDate }, milestones: g.milestones });
+  if (st && st.startKg !== null && !st.reached && Math.sign(next - st.startKg) === st.dir) {
+    const kept = normWeightGoals({ target: { ...g.target, kg: next, startKg: st.startKg, startDate: st.startDate }, milestones: g.milestones });
+    // Liegt das neue Ziel schon hinter dem bisherigen Weg (z. B. von „zunehmen auf 80“ bei 76 kg auf 74), wäre es mit
+    // dem alten Start sofort „erreicht“ – dann beginnt die Zählung beim aktuellen Gewicht neu.
+    if (!weightGoalStatus(kept, weights, today).reached) return kept;
+  }
   const list = kgList(weights).filter((w) => w.date <= today);
   const latest = list.length ? list[list.length - 1] : null;
   return normWeightGoals({ target: { kg: next, setAt: today, startKg: latest ? latest.kg : null, startDate: today }, milestones: g.milestones });
@@ -6784,22 +6833,27 @@ function weightTrend(weights, today) {
   const q = Math.pow(WG.keepPerDay, step);
   const lag = (step * q) / (1 - q);                         // Nachlauf des Mittelwerts in Tagen
   let t = (rawFit.intercept - rawFit.slope * step) - lag * rawFit.slope;
+  // Der Mittelwert „gehört“ nicht zum Tag des Check-ins, sondern zu einem früheren Zeitpunkt – wie weit früher, hängt von
+  // den Abständen ab. tx führt diesen Zeitpunkt mit (derselbe Mittelwert über die Tage). Auf einer Geraden liegt (tx, t)
+  // dann bei jedem Wiege-Rhythmus exakt; vorher waren Rate und Prognose nach Wiegepausen verzerrt.
+  let tx = -step - lag;
   let prevX = -step;
   const smoothed = [];
   for (const p of pts) {
     const x = p.x - x0;
     const keep = Math.pow(WG.keepPerDay, x - prevX);
     t = keep * t + (1 - keep) * p.y;
+    tx = keep * tx + (1 - keep) * x;
     prevX = x;
-    smoothed.push({ date: p.date, x, y: t });
+    smoothed.push({ date: p.date, x: tx, at: x, y: t });
   }
   const fit = linFit(smoothed);
   const rate = fit.slope * 7;
   out.ok = true;
-  out.smoothed = smoothed.map((s) => ({ date: s.date, kg: s.y }));
+  out.smoothed = smoothed.map((s) => ({ date: s.date, kg: s.y + fit.slope * (s.at - s.x) }));
   out.ratePerWeek = rate;
   out.seRatePerWeek = Math.max(rawFit.se !== null ? rawFit.se * 7 : 0, Math.abs(rate) * 0.1, 0.03);
-  out.trendKg = t + lag * fit.slope;
+  out.trendKg = t + fit.slope * (prevX - tx);
   out.kcalPerDay = (rate / 7) * WG.kcalPerKg;
   return out;
 }
@@ -6875,11 +6929,11 @@ const fmtKgRate = (v) => `${v > 0.004 ? '+' : v < -0.004 ? '−' : '±'}${Math.a
 function forecastHint(fc, trend) {
   switch (fc.status) {
     case 'few': return {
-      short: 'Prognose ab 5 Check-ins',
+      short: trend && trend.n >= WG.minCheckins ? `Prognose ab ${WG.minSpanDays} Tagen` : `Prognose ab ${WG.minCheckins} Check-ins`,
       long: `Für eine Prognose braucht es mindestens ${WG.minCheckins} Gewichts-Check-ins über ${WG.minSpanDays} Tage. In den letzten ${WG.windowDays} Tagen: ${plural(trend ? trend.n : 0, 'Check-in', 'Check-ins')}${trend && trend.n > 1 ? ` über ${plural(trend.spanDays, 'Tag', 'Tage')}` : ''}.` };
     case 'stall': return {
       short: 'aktuell kein Fortschritt',
-      long: `Aktuell kein Fortschritt Richtung Ziel – dein Gewicht ist seit vier Wochen praktisch stabil (${fmtKgRate(trend.ratePerWeek)}).` };
+      long: `Aktuell kein Fortschritt Richtung Ziel – dein Gewicht ist über die letzten ${plural(trend.spanDays, 'Tag', 'Tage')} praktisch stabil (${fmtKgRate(trend.ratePerWeek)}).` };
     case 'wrong': return {
       short: 'Trend geht vom Ziel weg',
       long: `Aktuell kein Fortschritt Richtung Ziel – der Trend geht gerade in die andere Richtung (${fmtKgRate(trend.ratePerWeek)}).` };
@@ -9463,8 +9517,11 @@ function openScanner({ mode = 'track', date = nutriDate(), onPick = null } = {})
               const curId = cur && cur.getSettings ? cur.getSettings().deviceId : '';
               const macro = cams.find((x) => /dual[\s-]*wi?de|dual[\s-]*weit|triple|dreifach/i.test(x.label || ''));
               if (macro && macro.deviceId && macro.deviceId !== curId && !stopped) {
+                const first = stream;
                 const next = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: macro.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-                stream.getTracks().forEach((t) => t.stop());
+                // Wurde der Scanner inzwischen geschlossen, hat stop() die erste Kamera schon beendet – die zweite muss auch aus
+                if (first) first.getTracks().forEach((tr) => { try { tr.stop(); } catch (_) { /* egal */ } });
+                if (stopped) { next.getTracks().forEach((tr) => { try { tr.stop(); } catch (_) { /* egal */ } }); return; }
                 stream = next;
               }
             } catch (_) { /* bei der ersten Kamera bleiben */ }
@@ -11457,6 +11514,15 @@ async function maybeShowChangelogV2() {
    15 · IRONLOG 4.0 POWER FEATURES (Heatmap, Recap, Vorlagen, Matcher)
    ========================================================================== */
 
+/** Bild-Datei fürs Teilen-Menü des iPhones („Bild sichern“ legt die Karte in die Fotos) – null, wo das nicht geht. */
+function recapShareFile(blob, filename) {
+  if (!blob || !App.isIos || !(navigator.canShare && navigator.share)) return null;
+  try {
+    const file = new File([blob], filename, { type: 'image/png' });
+    return navigator.canShare({ files: [file] }) ? file : null;
+  } catch (_) { return null; }
+}
+
 function openRecapStudio(session) {
   if (!session) return;
   let style = 'oled';
@@ -11468,7 +11534,13 @@ function openRecapStudio(session) {
     machines: S.machines,
     kcal: energy.kcal
   });
-  const accent = (window.getComputedStyle && getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()) || '#3ddc97';
+  // Die Karte ist immer dunkel: Akzente der hellen Farbschemata werden dafür aufgehellt
+  const accent = recapAccent(window.getComputedStyle ? getComputedStyle(document.documentElement).getPropertyValue('--accent') : '');
+  const filename = `ironlog-recap-${session.date}.png`;
+  // iPhone: Teilen-Menü (zuverlässig auch in der Home-Bildschirm-App). Android-App (WebView) und iPhone ohne Bild-Teilen:
+  // das fertige Bild anzeigen – dort bewirkt ein Download nichts. Sonst wie bisher als PNG herunterladen.
+  const canShare = Boolean(recapShareFile(new Blob(['x'], { type: 'image/png' }), filename));
+  const inlineOnly = !canShare && (App.isIos || /;\s*wv\)/.test(navigator.userAgent));
 
   Sheets.open({
     title: 'Workout-Recap',
@@ -11482,11 +11554,44 @@ function openRecapStudio(session) {
         <div class="recap-preview-wrap">
           <canvas class="recap-canvas" id="recap-canvas"></canvas>
         </div>
+        <p class="recap-hint" role="status" hidden></p>
       </div>`,
-    footer: html`<button type="button" class="btn btn--primary btn--lg btn--block" data-recap-export>${icon('download')}Recap als PNG speichern</button>`,
+    footer: html`<button type="button" class="btn btn--primary btn--lg btn--block" data-recap-export>${canShare
+      ? html`${icon('share')}Recap teilen oder sichern`
+      : inlineOnly ? html`${icon('image')}Recap als Bild anzeigen` : html`${icon('download')}Recap als PNG speichern`}</button>`,
     onMount(el) {
       const canvas = el.querySelector('#recap-canvas');
-      const draw = () => renderRecapCanvas(canvas, data, { style, accent });
+      const hint = el.querySelector('.recap-hint');
+      let blob = null;                                  // fertiges Bild liegt bereit – Teilen muss direkt auf das Antippen folgen
+      let shown = null;                                 // angezeigtes Bild (Gedrückt-halten-Weg)
+      let busy = false;                                 // ein Export zur Zeit – ein Doppeltipp startet keinen zweiten
+      const hideImage = () => { if (shown) { shown.remove(); shown = null; } canvas.hidden = false; hint.hidden = true; hint.textContent = ''; };
+      const showImage = (png) => new Promise((res) => {
+        const fr = new FileReader();
+        fr.onload = () => {
+          hideImage();
+          const img = document.createElement('img');
+          img.className = 'recap-canvas recap-img';
+          img.alt = `Recap-Karte: ${data.splitTitle}`;
+          img.src = String(fr.result);                  // data:-Adresse: lässt sich auf dem iPhone in die Fotos sichern
+          canvas.hidden = true;
+          canvas.after(img);
+          shown = img;
+          hint.textContent = App.isIos
+            ? 'Bild gedrückt halten und „In Fotos sichern“ wählen.'
+            : 'Diese App kann hier keine Bilder speichern – mach ein Bildschirmfoto der Karte oder öffne IRONLOG im Browser.';
+          hint.hidden = false;
+          res();
+        };
+        fr.onerror = () => res();
+        fr.readAsDataURL(png);
+      });
+      const draw = () => {
+        hideImage();
+        renderRecapCanvas(canvas, data, { style, accent });
+        blob = null;
+        try { canvas.toBlob((b) => { blob = b; }, 'image/png'); } catch (_) { /* Export meldet den Fehler */ }
+      };
       draw();
       el.addEventListener('click', async (e) => {
         const sb = e.target.closest('[data-recap-style]');
@@ -11500,23 +11605,46 @@ function openRecapStudio(session) {
           haptic();
           return;
         }
-        if (e.target.closest('[data-recap-export]')) {
-          try {
-            await exportRecapPng(canvas, `ironlog-recap-${session.date}.png`);
-            haptic('success');
-            toast('Recap-PNG heruntergeladen', { type: 'success' });
-          } catch (_) {
-            toast('Export nicht möglich', { type: 'warn' });
+        if (!e.target.closest('[data-recap-export]') || busy) return;
+        busy = true;
+        try {
+          if (canShare || inlineOnly) {
+            const png = blob || await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('PNG-Erzeugung fehlgeschlagen'))), 'image/png'));
+            if (inlineOnly) { await showImage(png); return; }
+            try {
+              await navigator.share({ files: [recapShareFile(png, filename)], title: 'IRONLOG Workout-Recap' });
+              haptic('success');
+              toast('Recap geteilt', { type: 'success' });
+            } catch (err) {
+              // Abbrechen im Teilen-Menü: nichts tun. Jeder andere Fehler (z. B. Safari lässt das Teilen nicht zu):
+              // kein stiller Download, sondern das Bild zum Gedrückt-halten.
+              if (!err || err.name !== 'AbortError') await showImage(png);
+            }
+            return;
           }
+          await exportRecapPng(canvas, filename);
+          haptic('success');
+          toast('Recap-PNG heruntergeladen', { type: 'success' });
+        } catch (_) {
+          toast('Export nicht möglich', { type: 'warn' });
+        } finally {
+          busy = false;
         }
       });
     }
   });
 }
 
+/** Arbeitssätze der gespeicherten Fassung der geöffneten Einheit (Recap nur, wenn es etwas zu zeigen gibt). */
+function savedWorkSets(d) {
+  const sess = d && d.editingSessionId ? S.sessions.find((s) => s.id === d.editingSessionId) : null;
+  return sess ? sessionSummary(sess).sets : 0;
+}
+
 Actions['open-recap'] = () => {
   const d = S.draft;
   const sess = d && d.editingSessionId ? S.sessions.find((s) => s.id === d.editingSessionId) : null;
+  if (d && d.editDirty) { toast('Speichere zuerst deine Änderungen – der Recap zeigt die gespeicherte Einheit.', { type: 'warn' }); return; }
   if (sess) openRecapStudio(sess);
 };
 
@@ -11755,7 +11883,7 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     finishDraft, calendarMonth, upsertSession,
     html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
     normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros,
-    detectSetPR, computeMuscleHeatmap, hasSidedMeasures
+    detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets
   });
 } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

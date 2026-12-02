@@ -62,12 +62,14 @@ export function animateRings(root) {
 /**
  * Löst eine sichtbare OLED-Schockwelle + Trophy-Label über dem abgehakten Satz aus.
  */
-export function triggerPrBurst(anchorEl, label = 'NEUER PR!') {
-  if (!anchorEl || typeof document === 'undefined' || prefersReducedMotion()) return;
-  const rect = anchorEl.getBoundingClientRect();
-  if (!rect || (!rect.width && !rect.height)) return;
-  const cx = Math.round(rect.left + rect.width / 2);
-  const cy = Math.round(rect.top + rect.height / 2);
+export function triggerPrBurst(anchorEl, label = 'NEUER PR!', fallbackPoint = null) {
+  if (typeof document === 'undefined' || prefersReducedMotion()) return;
+  // Klappt die Übung nach dem letzten Satz zu, ist der Haken nicht mehr sichtbar – dann gilt die Stelle des Antippens
+  const rect = anchorEl && anchorEl.isConnected ? anchorEl.getBoundingClientRect() : null;
+  const visible = rect && (rect.width || rect.height);
+  if (!visible && !fallbackPoint) return;
+  const cx = Math.round(visible ? rect.left + rect.width / 2 : fallbackPoint.x);
+  const cy = Math.round(visible ? rect.top + rect.height / 2 : fallbackPoint.y);
 
   const ring = document.createElement('span');
   ring.className = 'pr-burst-ring';

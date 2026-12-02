@@ -1359,3 +1359,85 @@ describe('Check-in: Seitenwerte links/rechts (4.1)', () => {
     assert.equal(app.hasSidedMeasures(null), false);
   });
 });
+
+describe('Korrekturen aus der Prüfung (4.1)', () => {
+  const W = (date, kg) => ({ id: `w-${date}`, date, kg });
+  const set = (weight, reps, extra = {}) => ({ weight, reps, completed: true, type: 'normal', ...extra });
+  beforeEach(() => {
+    app.S.machines = [{ id: 'm1', exerciseId: 'ex1', name: 'Langhantel', unit: 'kg' }];
+    app.S.exercises = [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }];
+    app.S.draft = null;
+  });
+
+  test('Zielgewicht auf die andere Seite des aktuellen Gewichts: Zählung beginnt neu, nichts gilt sofort als erreicht', () => {
+    const up = [W('2026-11-01', 70), W('2026-11-10', 73), W('2026-11-20', 76)];
+    const g1 = app.withWeightTarget({ target: { kg: 80, setAt: '2026-11-01', startKg: 70, startDate: '2026-11-01' }, milestones: [] }, 74, up, TODAY);
+    same(g1.target, { kg: 74, setAt: TODAY, startKg: 76, startDate: TODAY });
+    same([app.weightGoalStatus(g1, up, TODAY).dir, app.weightGoalStatus(g1, up, TODAY).reached], [-1, false]);
+    const down = [W('2026-11-01', 90), W('2026-11-10', 87), W('2026-11-20', 85)];
+    const g2 = app.withWeightTarget({ target: { kg: 80, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' }, milestones: [] }, 87, down, TODAY);
+    same(g2.target, { kg: 87, setAt: TODAY, startKg: 85, startDate: TODAY });
+    same([app.weightGoalStatus(g2, down, TODAY).dir, app.weightGoalStatus(g2, down, TODAY).reached], [1, false]);
+    const g3 = app.withWeightTarget({ target: { kg: 80, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' }, milestones: [] }, 82, down, TODAY);
+    same(g3.target, { kg: 82, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' });
+  });
+
+  test('Trend bei unregelmäßigem Wiegen: Rate und Trendgewicht stimmen auf einer Geraden exakt', () => {
+    const line = (offsets) => app.normWeightList(offsets.map((o, i) => ({ id: `w${i}`, date: app.addDays(TODAY, -o), kg: 88 + (0.5 / 7) * o })));
+    for (const offsets of [[27, 26, 25, 24, 0], [27, 26, 25, 2, 1, 0], [25, 24, 23, 22, 21, 20, 19, 0], [27, 20, 19, 11, 3, 0]]) {
+      const tr = app.weightTrend(line(offsets), TODAY);
+      assert.equal(tr.ok, true, `${offsets}`);
+      near(tr.ratePerWeek, -0.5, 0.002, `Rate bei ${offsets}: ${tr.ratePerWeek}`);
+      near(tr.trendKg, 88, 0.01, `Trendgewicht bei ${offsets}: ${tr.trendKg}`);
+      tr.smoothed.forEach((p, i) => near(p.kg, 88 + (0.5 / 7) * offsets[i], 0.01));
+      const fc = app.weightForecast(tr, 87, -1);
+      near(fc.days.mid, 14, 0.8, `Prognose bei ${offsets}: ${fc.days && fc.days.mid}`);
+    }
+  });
+
+  test('Hinweise der Prognose passen zum Stand', () => {
+    assert.match(app.forecastHint({ status: 'few' }, { n: 7, spanDays: 6 }).short, /ab 10 Tagen/);
+    assert.match(app.forecastHint({ status: 'few' }, { n: 2, spanDays: 3 }).short, /ab 5 Check-ins/);
+    const stall = app.forecastHint({ status: 'stall' }, { n: 6, spanDays: 12, ratePerWeek: 0.01 });
+    assert.match(stall.long, /über die letzten 12 Tage/);
+    assert.doesNotMatch(stall.long, /vier Wochen/);
+  });
+
+  test('„Alles zurücksetzen“ nimmt auch Zielgewicht und Mahlzeiten-Vorlagen mit', async () => {
+    app.Nutri.weightGoals = app.normWeightGoals({ target: { kg: 80, setAt: TODAY, startKg: 90, startDate: TODAY }, milestones: [{ id: 'a', kg: 85 }] });
+    app.Nutri.templates = app.normTemplateList([{ id: 't1', name: 'Frühstück', items: [{ name: 'Quark', grams: 250, per100: { kcal: 67, protein: 12 } }] }]);
+    await app.factoryReset();
+    same(app.Nutri.weightGoals, { target: null, milestones: [] });
+    same(app.Nutri.templates, []);
+  });
+
+  test('laufende Einheit: dieselbe Übung zweimal – der zweite Eintrag sieht die Sätze des ersten; Bearbeiten ohne spätere Einheiten', () => {
+    const a = app.normSession({ id: 'a', date: '2026-11-20', splitName: 'Push', entries: [{ exerciseId: 'ex1', machineId: 'm1', sets: [set(60, 8)] }] });
+    setSessions([a]);
+    const e1 = { entryId: 'e1', exerciseId: 'ex1', machineId: 'm1', sets: [set('60', '10')] };
+    const other = { entryId: 'e3', exerciseId: 'ex2', machineId: 'm9', sets: [set('200', '10')] };
+    const e2 = { entryId: 'e2', exerciseId: 'ex1', machineId: 'm1', sets: [set('60', '10')] };
+    app.S.draft = { date: TODAY, editingSessionId: null, entries: [e1, other, e2] };
+    same(app.draftSiblingSets(e1), []);
+    assert.equal(app.draftSiblingSets(e2).length, 1);
+    assert.equal(app.draftSiblingSets(e1, true).length, 2);   // alle: eigene Sätze und die des zweiten Eintrags (der Satz selbst zählt beim Vergleich nicht)
+    const pr = (entry, s, earlier) => app.detectSetPR({ sessions: app.S.sessions, exerciseId: 'ex1', machineId: 'm1', set: s, ...app.draftPrScope(), earlierSets: earlier }).isPR;
+    assert.equal(pr(e1, e1.sets[0], app.draftSiblingSets(e1)), true);
+    assert.equal(pr(e2, e2.sets[0], app.draftSiblingSets(e2)), false);
+    // Bearbeiten einer alten Einheit: spätere zählen nicht
+    const old = app.normSession({ id: 'old', date: '2026-11-10', splitName: 'Push', entries: [{ exerciseId: 'ex1', machineId: 'm1', sets: [set(55, 8)] }] });
+    const first = app.normSession({ id: 'first', date: '2026-11-01', splitName: 'Push', entries: [{ exerciseId: 'ex1', machineId: 'm1', sets: [set(50, 8)] }] });
+    setSessions([first, old, a]);
+    app.S.draft = { date: '2026-11-10', editingSessionId: 'old', entries: [{ entryId: 'x', exerciseId: 'ex1', machineId: 'm1', sets: [set('55', '8')] }] };
+    same(app.draftPrScope().untilDate, '2026-11-10');
+    assert.equal(app.detectSetPR({ sessions: app.S.sessions, exerciseId: 'ex1', machineId: 'm1', set: set('55', '8'), ...app.draftPrScope() }).isPR, true);
+  });
+
+  test('Marke am Satz: Gewichts-PR zeigt die Last des Satzes, Pin-Geräte ohne e1RM', () => {
+    assert.equal(app.prChipLabel({ isPR: true, isWeightPR: true, weight: 70, e1rm: 78.8 }, 'kg'), 'Gewichts-PR · 70 kg');
+    assert.equal(app.prChipLabel({ isPR: true, isWeightPR: false, isE1rmPR: true, weight: 63, reps: 10, e1rm: 84 }, 'kg'), 'e1RM-PR · 84 kg');
+    assert.equal(app.prChipLabel({ isPR: true, isWeightPR: true, weight: 8 }, 'pin'), 'Stufen-PR · Pin 8');
+    assert.equal(app.prChipLabel({ isPR: true, isWeightPR: false, weight: 7, reps: 12, e1rm: 9.8 }, 'pin'), 'Bestwert · Pin 7 × 12');
+    assert.equal(app.prChipLabel({ isPR: false }, 'kg'), '');
+  });
+});

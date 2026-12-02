@@ -992,7 +992,7 @@ button.unit-toggle:active { background: var(--surface-3); transform: scale(0.96)
   box-shadow: var(--accent-sheen), 0 0 0 100vmax var(--sheet);
   -webkit-clip-path: inset(-10px -100vmax -20px -100vmax); clip-path: inset(-10px -100vmax -20px -100vmax);
 }
-.panel-body form > button[type="submit"].btn--block ~ .btn { position: relative; z-index: 4; }   /* z. B. „Löschen“ darunter bleibt über dem Abdeckstreifen */
+.panel-body form > button[type="submit"].btn--block ~ .btn, .panel-body form > button[type="submit"].btn--block ~ .btn-row { position: relative; z-index: 4; }   /* z. B. „Löschen“ darunter bleibt über dem Abdeckstreifen */
 .panel-body form > button[type="submit"].btn--block.btn--danger { box-shadow: 0 0 0 100vmax var(--sheet); }
 /* Fehlermeldung direkt über dem haftenden Knopf – sonst stünde sie außerhalb des sichtbaren Bereichs */
 .panel-body form > .form-error:not([hidden]) { position: sticky; bottom: 60px; z-index: 3; margin: 0 -20px -8px; padding: 10px 20px 8px; background: var(--sheet); }
@@ -1084,3 +1084,9 @@ body::before { content: ""; position: fixed; top: 0; right: 0; left: 0; z-index:
 .theme-name { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 2px; font-size: 0.8125rem; font-weight: 700; line-height: 1.2; }
 .theme-name .icon { flex: none; width: 15px; height: 15px; color: var(--accent); stroke-width: 3; }
 .theme-sub { padding: 0 2px; margin-top: -5px; color: var(--ink-2); font-size: 0.6875rem; font-weight: 550; line-height: 1.25; }
+
+/* Verlauf: Bearbeiten · Recap · Löschen (Symbol) passen auch auf 320 pt – dort Text ohne Symbol */
+@media (max-width: 350px) {
+  .log .btn-row .btn:not(.log-del) { padding: 0 8px !important; }
+  .log .btn-row .btn:not(.log-del) .icon { display: none; }
+}

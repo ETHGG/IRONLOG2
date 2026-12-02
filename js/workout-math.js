@@ -3,7 +3,7 @@
    ========================================================================== */
 
 import { CATEGORIES, MAX_TIMER_SEC } from './constants.js';
-import { addDays, dayIndex, mondayOf, pad2 } from './utils.js';
+import { addDays, dayIndex, mondayOf, pad2, parseNum } from './utils.js';
 
 export const isRealSet = (s) => Number(s.reps) > 0;
 export const realSets = (entry) => entry.sets.filter(isRealSet);
@@ -86,8 +86,12 @@ export function shortSplitName(name) {
 
 /* ---------- PR-Erkennung, Symmetrie & Konsistenz-Telemetrie ---------------- */
 
-/** Ermittelt historische Bestwerte (e1RM, Maximalgewicht, Satzvolumen) einer Übung an einem Gerät. */
-export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionId = null) {
+/**
+ * Ermittelt historische Bestwerte (e1RM, Maximalgewicht, Satzvolumen) einer Übung an einem Gerät.
+ * untilDate/untilTs: nur Einheiten bis zu diesem Tag (am selben Tag: nur vorher gespeicherte) – beim Bearbeiten
+ * oder Nachtragen zählen spätere Einheiten nicht mit.
+ */
+export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionId = null, untilDate = null, untilTs = null) {
   let bestE1rm = 0;
   let bestWeight = 0;
   let bestSetVolume = 0;
@@ -97,6 +101,8 @@ export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionI
   for (const sess of sessions || []) {
     if (!isWorkoutSession(sess)) continue;
     if (excludeSessionId && sess.id === excludeSessionId) continue;
+    if (untilDate && sess.date > untilDate) continue;
+    if (untilDate && untilTs !== null && sess.date === untilDate && (sess.timestamp || 0) > untilTs) continue;
     for (const entry of sess.entries) {
       if (entry.exerciseId !== exerciseId || entry.machineId !== machineId) continue;
       let hadWork = false;
@@ -117,21 +123,43 @@ export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionI
   return { bestE1rm, bestWeight, bestSetVolume, bestDate, count };
 }
 
-/** Prüft, ob ein einzelner Satz einen historischen Bestwert schlägt (setzt vorhandene Historie voraus). */
-export function detectSetPR({ sessions, exerciseId, machineId, set, excludeSessionId = null }) {
-  if (!set || !isWorkingSet(set)) return { isPR: false };
-  const w = Number(set.weight) || 0;
-  const r = Number(set.reps) || 0;
+/**
+ * e1RM-Bestwert erst ab einem spürbaren Abstand (Rundungsrauschen): 0,15 kg – bei kleinen Lasten 0,5 %, damit dort
+ * eine Wiederholung mehr zählt (z. B. 4 kg × 13 nach 4 kg × 12).
+ */
+export const e1rmBeats = (e1, best) => e1 > best + Math.min(0.15, Math.max(0, best) * 0.005) + 1e-9;
+
+/**
+ * Prüft, ob ein einzelner Satz einen historischen Bestwert schlägt (setzt vorhandene Historie voraus).
+ * Die Werte im laufenden Training stehen als Text da („62,5“) und werden wie Zahlen gelesen.
+ * earlierSets: heute schon abgehakte Sätze derselben Übung – dieselbe Leistung zählt nur einmal als Bestwert.
+ */
+export function detectSetPR({ sessions, exerciseId, machineId, set, excludeSessionId = null, untilDate = null, untilTs = null, earlierSets = [] }) {
+  const num = (v) => parseNum(v) || 0;
+  if (!set || set.type === 'warmup') return { isPR: false };
+  const w = num(set.weight);
+  const r = num(set.reps);
   if (w <= 0 || r <= 0) return { isPR: false };
 
-  const rec = exerciseRecords(sessions, exerciseId, machineId, excludeSessionId);
+  const rec = exerciseRecords(sessions, exerciseId, machineId, excludeSessionId, untilDate, untilTs);
   if (!rec.count) return { isPR: false, firstBaseline: true };
 
+  let bestE1rm = rec.bestE1rm;
+  let bestWeight = rec.bestWeight;
+  for (const s of earlierSets || []) {
+    if (!s || s === set || !s.completed || s.type === 'warmup') continue;
+    const sw = num(s.weight);
+    const sr = num(s.reps);
+    if (sw <= 0 || sr <= 0) continue;
+    bestE1rm = Math.max(bestE1rm, calcE1RM(sw, sr, s.partials));
+    bestWeight = Math.max(bestWeight, sw);
+  }
+
   const e1rm = calcE1RM(w, r, set.partials);
-  const isE1rmPR = e1rm > rec.bestE1rm + 0.15;
-  const isWeightPR = w > rec.bestWeight + 0.01;
+  const isE1rmPR = e1rmBeats(e1rm, bestE1rm);
+  const isWeightPR = w > bestWeight + 0.01;
   if (!isE1rmPR && !isWeightPR) {
-    return { isPR: false, e1rm, prevBestE1rm: rec.bestE1rm, prevBestWeight: rec.bestWeight };
+    return { isPR: false, e1rm, prevBestE1rm: bestE1rm, prevBestWeight: bestWeight };
   }
 
   return {
@@ -139,42 +167,52 @@ export function detectSetPR({ sessions, exerciseId, machineId, set, excludeSessi
     isE1rmPR,
     isWeightPR,
     e1rm: Math.round(e1rm * 10) / 10,
-    prevBestE1rm: Math.round(rec.bestE1rm * 10) / 10,
-    deltaE1rm: Math.round((e1rm - rec.bestE1rm) * 10) / 10,
+    prevBestE1rm: Math.round(bestE1rm * 10) / 10,
+    deltaE1rm: Math.round((e1rm - bestE1rm) * 10) / 10,
     weight: w,
-    prevBestWeight: rec.bestWeight
+    reps: r,
+    prevBestWeight: bestWeight
   };
 }
 
-/** Alle PRs einer gespeicherten Einheit im Vergleich zu allen zeitlich früheren Einheiten. */
+/**
+ * Alle PRs einer gespeicherten Einheit im Vergleich zu allen zeitlich früheren Einheiten (früheres Datum oder am selben
+ * Tag vorher gespeichert) – je Übung und Gerät höchstens einer, auch wenn die Übung zweimal in der Einheit steht:
+ * zuerst das e1RM (bester Satz), sonst eine neue Höchstlast. So zeigt der Recap dieselben Bestwerte wie die Marken am Satz.
+ */
 export function sessionPRs(sessions, targetSession) {
   if (!targetSession || !isWorkoutSession(targetSession)) return [];
+  const tts = targetSession.timestamp || 0;
   const prior = (sessions || []).filter((s) =>
-    s && s.id !== targetSession.id && isWorkoutSession(s) && s.date <= targetSession.date
+    s && s.id !== targetSession.id && isWorkoutSession(s)
+    && (s.date < targetSession.date || (s.date === targetSession.date && (s.timestamp || 0) <= tts))
   );
-  const prs = [];
+  const groups = new Map();
   for (const entry of targetSession.entries || []) {
-    const rec = exerciseRecords(prior, entry.exerciseId, entry.machineId, targetSession.id);
+    const key = `${entry.exerciseId}|${entry.machineId}`;
+    if (!groups.has(key)) groups.set(key, { exerciseId: entry.exerciseId, machineId: entry.machineId, sets: [] });
+    for (const s of entry.sets || []) if (isWorkingSet(s) && Number(s.weight) > 0) groups.get(key).sets.push(s);
+  }
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const prs = [];
+  for (const g of groups.values()) {
+    const rec = exerciseRecords(prior, g.exerciseId, g.machineId, targetSession.id);
     if (!rec.count) continue;
-    let bestInEntryE1 = 0;
-    let bestInEntrySet = null;
-    for (const s of entry.sets || []) {
-      if (!isWorkingSet(s)) continue;
+    let bestE1 = 0;
+    let bestSet = null;
+    let heavy = null;
+    for (const s of g.sets) {
       const e1 = calcE1RM(s.weight, s.reps, s.partials);
-      if (e1 > bestInEntryE1) { bestInEntryE1 = e1; bestInEntrySet = s; }
+      if (e1 > bestE1) { bestE1 = e1; bestSet = s; }
+      if (!heavy || Number(s.weight) > Number(heavy.weight)) heavy = s;
     }
-    if (bestInEntrySet && bestInEntryE1 > rec.bestE1rm + 0.15) {
-      prs.push({
-        exerciseId: entry.exerciseId,
-        machineId: entry.machineId,
-        weight: bestInEntrySet.weight,
-        reps: bestInEntrySet.reps,
-        e1rm: Math.round(bestInEntryE1 * 10) / 10,
-        deltaE1rm: Math.round((bestInEntryE1 - rec.bestE1rm) * 10) / 10
-      });
+    if (bestSet && e1rmBeats(bestE1, rec.bestE1rm)) {
+      prs.push({ kind: 'e1rm', exerciseId: g.exerciseId, machineId: g.machineId, weight: bestSet.weight, reps: bestSet.reps, e1rm: r1(bestE1), deltaE1rm: r1(bestE1 - rec.bestE1rm) });
+    } else if (heavy && Number(heavy.weight) > rec.bestWeight + 0.01) {
+      prs.push({ kind: 'weight', exerciseId: g.exerciseId, machineId: g.machineId, weight: heavy.weight, reps: heavy.reps, e1rm: r1(calcE1RM(heavy.weight, heavy.reps, heavy.partials)), deltaE1rm: 0, prevBestWeight: rec.bestWeight });
     }
   }
-  return prs;
+  return prs.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'e1rm' ? -1 : 1));
 }
 
 const PUSH_CATS = new Set(['Brust', 'Schultern', 'Trizeps']);
