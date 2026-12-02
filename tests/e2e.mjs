@@ -45,6 +45,8 @@ async function trainingDay(p) {
 }
 
 async function check(name, fn, ctxOptions = {}) {
+  // Einzelne Tests gezielt starten: E2E_ONLY="Gewichtsziele" npm run test:e2e
+  if (process.env.E2E_ONLY && !name.includes(process.env.E2E_ONLY)) return;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block', ...ctxOptions });
   if (ctxOptions.initScript) await ctx.addInitScript(ctxOptions.initScript);
   // Open Food Facts nie wirklich anfragen
@@ -58,6 +60,7 @@ async function check(name, fn, ctxOptions = {}) {
     results.push([true, name]);
   } catch (err) {
     results.push([false, name, err.message.split('\n')[0]]);
+    if (process.env.E2E_ONLY) console.error(err.stack);
     try { await page.screenshot({ path: join(tmpdir(), `ironlog-e2e-fehler-${results.length}.png`) }); } catch (_) { /* egal */ }
   } finally {
     await ctx.close();
@@ -468,6 +471,90 @@ await check('Kleines iPhone (375 × 667): nichts abgeschnitten, Tippflächen ≥
   assert.ok(last.inputBottom <= last.btnTop, 'letztes Feld liegt über dem Knopf');
 }, { viewport: { width: 375, height: 667 }, hasTouch: true });
 
+await check('Gewichtsziele: Ziel und Zwischenziel anlegen, Prognose in Kachel und Ansicht, bleibt nach Neuladen und Backup', async (p) => {
+  await open(p);
+  // 21 Check-ins über 40 Tage, gleichmäßig −0,07 kg/Tag (≈ −0,5 kg/Woche), Datum relativ zu heute
+  const weights = await p.evaluate(() => {
+    const iso = (d) => { const t = new Date(Date.now() - d * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+    const out = [];
+    for (let d = 40; d >= 0; d -= 2) out.push({ id: `w${d}`, date: iso(d), kg: Math.round((92.4 - (40 - d) * 0.07) * 10) / 10 });
+    return out;
+  });
+  await putMeta(p, [['seenChangelogV2', true], ['bodyWeights', weights]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  const toBody = async () => { await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(200); await p.locator('[data-act="stats-tab"][data-v="body"]').click(); await p.waitForTimeout(300); };
+  const fillKg = async (kg) => { await top(p).locator('input[name="kg"]').fill(kg); await top(p).locator('button[type=submit]').click(); await p.waitForTimeout(350); };
+  await toBody();
+  const tile = p.locator('[data-act="weight-goals"]');
+  assert.match(await tile.innerText(), /Ziel festlegen/);
+
+  // Zielgewicht festlegen
+  await tile.click(); await p.waitForTimeout(350);
+  await top(p).locator('[data-n="target"]').click(); await p.waitForTimeout(350);
+  assert.equal(await top(p).locator('input[name="kg"]').getAttribute('inputmode'), 'decimal');
+  await fillKg('82');
+  let sheet = await top(p).innerText();
+  assert.match(sheet, /Start[\s\S]*89,6 kg[\s\S]*Ziel[\s\S]*82 kg/, 'Start = aktuelles Gewicht');
+  assert.match(sheet, /Trend: −0,49 kg\/Woche/);
+  assert.match(sheet, /Zielgewicht\s+82 kg\s+noch 7,6 kg\s+ca\. \d+–\d+ Wochen/, 'Prognose als Spanne');
+  assert.match(sheet, /(Anfang|Mitte|Ende) \S+ 20\d\d/, 'voraussichtliches Datum');
+
+  // Zwischenziel: außerhalb wird abgelehnt, gültiges erscheint als nächstes Ziel
+  await top(p).locator('[data-n="add"]').click(); await p.waitForTimeout(350);
+  await fillKg('95');
+  assert.match(await top(p).locator('.form-error').innerText(), /zwischen Start \(89,6 kg\) und Ziel \(82 kg\)/);
+  await fillKg('88');
+  sheet = await top(p).innerText();
+  assert.match(sheet, /Nächstes Zwischenziel\s+88 kg\s+noch 1,6 kg\s+ca\. \d+(–\d+)? Wochen/);
+  assert.equal(await top(p).locator('.wg-row').count(), 2);
+  assert.equal(await top(p).locator('.wg-tick').count(), 1, 'Marke im Fortschrittsbalken');
+  // Quelle unter dem Info-Symbol
+  await top(p).locator('[data-n="info"]').click(); await p.waitForTimeout(200);
+  assert.match(await top(p).locator('.wg-info').innerText(), /Hall KD et al\.[\s\S]*Lancet 2011[\s\S]*Hacker’s Diet/);
+  await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(300);
+
+  // Kachel: nächstes Zwischenziel, Restabstand, ungefähre Restzeit
+  let txt = (await tile.innerText()).replace(/\s+/g, ' ');
+  assert.match(txt, /88 kg noch 1,6 kg ca\. \d+(–\d+)? Wochen/);
+  // passt auch auf ein schmales iPhone
+  assert.equal(await p.evaluate(() => { const t = document.querySelector('[data-act="weight-goals"]'); return [...t.querySelectorAll('.tgoal > span')].every((s) => s.getBoundingClientRect().right <= t.getBoundingClientRect().right + 1); }), true, 'Kachel-Text ragt nicht hinaus');
+
+  // bleibt nach Neuladen; ein neuer Check-in unter 88 kg hakt das Zwischenziel mit Datum ab
+  const today = await p.evaluate(() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; });
+  await putMeta(p, [['bodyWeights', [...weights.filter((w) => w.date !== today), { id: 'now', date: today, kg: 87.8 }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await toBody();
+  txt = (await tile.innerText()).replace(/\s+/g, ' ');
+  assert.match(txt, /82 kg noch 5,8 kg/, 'nächstes Ziel ist jetzt das Zielgewicht');
+  await tile.click(); await p.waitForTimeout(350);
+  assert.match(await top(p).locator('.wg-row.is-done').innerText(), /88 kg\s+erreicht am \d\d\.\d\d\.20\d\d/);
+
+  // Zwischenziel bearbeiten und löschen
+  await top(p).locator('.wg-row[data-n="ms"]').click(); await p.waitForTimeout(350);
+  await fillKg('86');
+  assert.match(await top(p).locator('.wg-row[data-n="ms"]').innerText(), /86 kg\s+noch 1,8 kg/);
+  await top(p).locator('.wg-row[data-n="ms"]').click(); await p.waitForTimeout(350);
+  await top(p).locator('[data-form-extra="delete"]').click(); await p.waitForTimeout(350);
+  assert.equal(await top(p).locator('.wg-row[data-n="ms"]').count(), 0);
+  await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(300);
+
+  // Backup wiederherstellen: Ziele kommen mit
+  const backup = JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: 10, exportedAt: new Date().toISOString(), data: {
+    exercises: [{ id: 'e1', name: 'Bankdrücken', muscle: 'Brust' }], machines: [{ id: 'm1', exerciseId: 'e1', name: 'Bank', unit: 'kg' }],
+    splits: [{ id: 'sp1', order: 1, name: 'Push', items: [] }], sessions: [], drafts: {}, volumeTargets: {},
+    nutrition: { foods: [], entries: [], goals: [], weights, weightGoals: { target: { kg: 80, setAt: weights[0].date, startKg: 92.4, startDate: weights[0].date }, milestones: [{ id: 'a', kg: 90 }, { id: 'b', kg: 85 }] } } } });
+  await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(200);
+  await p.click('[data-act="backup-paste"]'); await p.waitForTimeout(300);
+  await top(p).locator('textarea').fill(backup);
+  await top(p).locator('button[type=submit]').click(); await p.waitForTimeout(600);
+  await top(p).locator('[data-choice="replace"]').click(); await p.waitForTimeout(400);     // alles ersetzen (nicht nur Ernährung hinzufügen)
+  await top(p).locator('[data-confirm="yes"]').click(); await p.waitForTimeout(900);
+  await toBody();
+  txt = (await p.locator('[data-act="weight-goals"]').innerText()).replace(/\s+/g, ' ');
+  assert.match(txt, /85 kg noch 4,6 kg/, 'Ziele aus dem Backup: 90 kg ist erreicht, 85 kg das nächste');
+  assert.deepEqual(await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('weightGoals'); g.onsuccess = () => res(g.result.value.milestones.map((m) => m.kg)); }; })), [90, 85]);
+}, { viewport: { width: 375, height: 667 }, hasTouch: true });
+
 /** EAN-13 als schwarz-weißes Bild (Daten-URL) – für den Scanner-Test mit Datei-Kamera. */
 function ean13Modules(code) {
   const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
@@ -527,6 +614,7 @@ function ean13Modules(code) {
     results.push([true, name]);
   } catch (err) {
     results.push([false, name, err.message.split('\n')[0]]);
+    if (process.env.E2E_ONLY) console.error(err.stack);
   } finally {
     if (cam) await cam.close();
   }

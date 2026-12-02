@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="3.3.2-ernaehrung">
+  <meta name="ironlog-build" content="3.4.0-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1650,6 +1650,65 @@
       /* fokussierte Felder nicht hinter dem haftenden Knopf parken */
       .panel-body:has(form > button[type="submit"].btn--block) { scroll-padding-bottom: 96px; }
     }
+    /* ---------- Gewichtsziele (3.4) ---------------------------------------------------------- */
+    .tile--btn { position: relative; display: block; width: 100%; text-align: left; border-radius: 12px; transition: opacity var(--t-fast) ease; }
+    .tile--btn::after { content: ""; position: absolute; top: -8px; right: -6px; bottom: -8px; left: -8px; border-radius: 14px; }
+    .tile--btn:active { opacity: 0.6; }
+    .tile--btn > span { display: block; }
+    .bkpi .tile--btn > .tile-note { display: flex; }
+    .tile--btn > .tile-label { display: flex; align-items: center; gap: 2px; }
+    .tile-go { flex: none; width: 13px; height: 13px; color: var(--ink-3); }
+    .tile--btn > .tgoal { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 8px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 0.75rem; font-weight: 550; line-height: 1.5; }
+    .tgoal > span { white-space: nowrap; }
+    .tgoal-kg { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 750; }
+    .tgoal-kg .icon, .tgoal--empty .icon { flex: none; width: 13px; height: 13px; color: var(--accent); }
+    .tgoal-bar { flex: 1 0 100%; height: 4px; margin-bottom: 5px; border-radius: 2px; background: var(--surface-4); overflow: hidden; }
+    .tgoal-bar i { display: block; height: 100%; min-width: 3px; border-radius: 2px; background: var(--accent); }
+    .tgoal--empty { gap: 5px; color: var(--accent); font-weight: 650; }
+
+    .wg { display: flex; flex-direction: column; gap: 14px; }
+    .wg-card { padding: 14px 14px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+    .wg-ends { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 8px; }
+    .wg-ends > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .wg-ends > span:last-child { align-items: flex-end; text-align: right; }
+    .wg-ends small { color: var(--ink-2); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+    .wg-ends b { font-family: var(--font-num); font-size: 1.0625rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+    .wg-now { align-items: center; text-align: center; }
+    .wg-now b { color: var(--accent); font-size: 1.5rem; line-height: 1.1; }
+    .wg-bar { position: relative; height: 10px; margin: 12px 0 8px; border-radius: 5px; background: var(--surface-4); }
+    .wg-bar-fill { position: absolute; top: 0; bottom: 0; left: 0; min-width: 6px; border-radius: 5px; background: var(--accent) var(--accent-fill); }
+    .wg-tick { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 1.5px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface-2); }
+    .wg-prog { color: var(--ink-2); font-size: 0.8125rem; }
+    .wg-prog b { color: var(--ink); }
+    .wg-trend { color: var(--ink-2); font-size: 0.8125rem; line-height: 1.45; }
+    .wg-trend b { color: var(--ink); font-weight: 750; }
+    .wg-fcs { display: flex; flex-direction: column; gap: 8px; }
+    .wg-fc { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+    .wg-fc.is-hint { flex-direction: column; align-items: stretch; gap: 8px; }
+    .wg-fc-goal { min-width: 0; }
+    .wg-fc small { display: block; color: var(--ink-2); font-size: 0.75rem; font-weight: 650; white-space: nowrap; }
+    .wg-fc-goal b { display: block; font-family: var(--font-num); font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+    .wg-fc span { display: block; color: var(--ink-2); font-size: 0.8125rem; }
+    .wg-fc-when { flex: 0 1 auto; min-width: 0; text-align: right; }
+    .wg-fc-when b { display: block; color: var(--accent); font-size: 1rem; font-weight: 750; line-height: 1.25; }
+    .wg-fc-hint { color: var(--ink-2); font-size: 0.8125rem; line-height: 1.45; }
+    .wg-h { margin: 2px 0 6px; color: var(--ink-2); font-size: 0.75rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+    .wg-list { margin: 0 -6px 10px; }
+    .wg-list .wg-row { min-height: 58px; padding: 9px 6px; border-radius: 12px; box-shadow: none; }
+    .wg-row:active { background: var(--surface-2); }
+    .wg-row .row-end .icon { width: 16px; height: 16px; }
+    .wg-row.is-off .row-title, .wg-row.is-off .row-icon { opacity: 0.55; }
+    .wg-row .row-sub { color: var(--ink-2); }
+    .wg-tag { margin-left: 8px; padding: 2px 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--ink-2); font-family: var(--font); font-size: 0.6875rem; font-weight: 700; vertical-align: 2px; }
+    .wg-info .hint { margin-top: 6px; }
+    .wg-info b { color: var(--ink); }
+
+    .app-foot-btn { min-height: 44px; font-size: 0.75rem; }
+    .clog { display: flex; flex-direction: column; gap: 18px; }
+    .clog-v { display: flex; align-items: baseline; gap: 10px; font-size: 1.0625rem; font-weight: 800; }
+    .clog-v small { color: var(--ink-2); font-family: var(--font); font-size: 0.75rem; font-weight: 600; }
+    .clog-item ul { margin: 6px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 0.875rem; line-height: 1.5; }
+    .clog-item li + li { margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -2073,8 +2132,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '3.3.2';
-    const APP_BUILD = '3.3.2-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '3.4.0';
+    const APP_BUILD = '3.4.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -4521,7 +4580,7 @@
           sessions: S.sessions,
           drafts: S.drafts,
           volumeTargets: S.volumeTargets,
-          ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights, profile: Nutri.profile } } : {})
+          ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights, profile: Nutri.profile, weightGoals: Nutri.weightGoals } } : {})
         }
       };
     }
@@ -4591,7 +4650,9 @@
         const weights = rawWeights ? normWeightList(rawWeights) : null;
         // Größe/Geschlecht ab 2.8 – fehlt das Profil (ältere Fassung), bleibt das vorhandene unverändert
         const profile = src.nutrition.profile && typeof src.nutrition.profile === 'object' ? normBodyProfile(src.nutrition.profile) : null;
-        nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights, profile };
+        // Gewichtsziele ab 3.4 – fehlen sie (ältere Fassung), bleiben die vorhandenen unverändert
+        const weightGoals = src.nutrition.weightGoals && typeof src.nutrition.weightGoals === 'object' ? normWeightGoals(src.nutrition.weightGoals) : null;
+        nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights, profile, weightGoals };
         nutriDropped = (rawFoods.length - foods.length) + (rawEntries.length - entries.length);
       }
       const dropped =
@@ -4654,7 +4715,8 @@
       const nutriMeta = data.nutrition
         ? { nutriFoods: data.nutrition.foods, nutriLog: data.nutrition.entries, nutriGoals: data.nutrition.goals,
             ...(data.nutrition.weights ? { bodyWeights: data.nutrition.weights } : {}),
-            ...(data.nutrition.profile ? { bodyProfile: data.nutrition.profile } : {}) }
+            ...(data.nutrition.profile ? { bodyProfile: data.nutrition.profile } : {}),
+            ...(data.nutrition.weightGoals ? { weightGoals: data.nutrition.weightGoals } : {}) }
         : {};
       await Storage.replaceStores(
         { exercises: data.exercises, machines, splits: data.splits, sessions: data.sessions },
@@ -4666,6 +4728,7 @@
         Nutri.goals = data.nutrition.goals;
         if (data.nutrition.weights) Nutri.weights = data.nutrition.weights;
         if (data.nutrition.profile) Nutri.profile = data.nutrition.profile;
+        if (data.nutrition.weightGoals) Nutri.weightGoals = data.nutrition.weightGoals;
         Nutri.loaded = true;
         Nutri.touch();
       }
@@ -4758,7 +4821,7 @@
       const next = { exercises: clone(INITIAL_EXERCISES), machines: clone(INITIAL_MACHINES), splits: clone(INITIAL_SPLITS) };
       next.splits.forEach((sp, i) => { sp.order = i + 1; });
       const targets = { ...DEFAULT_VOLUME_TARGETS };
-      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, netAnalysisDraft: null, seenChangelogV2: false });
+      await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, seenChangelogV2: false });
       Nutri.netDraft = null; Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null); Nutri.loaded = true; Nutri.touch();
       S.exercises = next.exercises;
       S.machines = next.machines;
@@ -5270,7 +5333,7 @@
             <div class="field">
               <label class="field-label" for="${id}">${f.label}</label>
               <input class="input" id="${id}" name="${f.name}" type="text" value="${f.value ?? ''}" placeholder="${f.placeholder || ''}"
-                     autocomplete="off" autocapitalize="sentences" enterkeyhint="done" maxlength="${f.maxlength || 80}"
+                     autocomplete="off" autocapitalize="sentences" enterkeyhint="done" maxlength="${f.maxlength || 80}" ${f.inputmode ? raw(`inputmode="${f.inputmode}"`) : ''}
                      ${f.autofocus ? raw(`data-autofocus="${f.autofocus === 'select' ? 'select' : '1'}"`) : ''}>
               ${hint}
             </div>`;
@@ -8439,7 +8502,8 @@
 
         <p class="app-foot">
           <b>IRONLOG</b><br>
-          Version ${APP_VERSION} · ${plural(workouts, 'Einheit', 'Einheiten')} · ${plural(S.exercises.length, 'Übung', 'Übungen')} · ${plural(S.machines.length, 'Gerät', 'Geräte')} · ${plural(Nutri.foods.length, 'Lebensmittel', 'Lebensmittel')}
+          <button type="button" class="text-btn app-foot-btn" data-act="changelog">Version ${APP_VERSION} · Was ist neu?</button><br>
+          ${plural(workouts, 'Einheit', 'Einheiten')} · ${plural(S.exercises.length, 'Übung', 'Übungen')} · ${plural(S.machines.length, 'Gerät', 'Geräte')} · ${plural(Nutri.foods.length, 'Lebensmittel', 'Lebensmittel')}
         </p>`;
     }
 
@@ -9383,6 +9447,267 @@
       };
     }
 
+    /* ---------- Gewichtsziele & Prognose -------------------------------------------------------
+       Zielgewicht + Zwischenziele (meta „weightGoals“, auch im Backup).
+       Trend:    Gewichts-Check-ins der letzten 28 Tage, exponentiell geglättet (10 % je Tag wie in John Walkers
+                 „The Hacker's Diet“), Rate = Steigung der Ausgleichsgeraden durch die geglätteten Werte.
+       Prognose: vereinfachtes (linearisiertes) Modell nach Hall et al., Lancet 2011 – Grundlage des NIH Body Weight
+                 Planner. Bei gleichbleibender Ernährung lässt das Tempo nach, weil der Verbrauch mit dem Gewicht sinkt
+                 bzw. steigt (≈ 100 kJ je kg und Tag; 95 % einer Änderung nach ≈ 3 Jahren → Zeitkonstante ≈ 1 Jahr).
+                 Geeicht wird am gemessenen Trend: Er bildet die tatsächliche Energiebilanz ab, auch wenn
+                 Kalorien-Einträge fehlen. Die einfache lineare Hochrechnung wird zum Vergleich mitgeliefert.
+       Ausgabe:  immer als Spanne (aus der Streuung der Messwerte), nie als Scheingenauigkeit.
+       ------------------------------------------------------------------------------------------ */
+    const WG = {
+      windowDays: 28,          // Trendfenster
+      minCheckins: 5,          // mindestens so viele Check-ins …
+      minSpanDays: 10,         // … über mindestens so viele Tage
+      keepPerDay: 0.9,         // Glättung: je Tag bleiben 90 % des alten Trendwerts (10 % Glättung)
+      stallPerWeek: 0.1,       // darunter (kg/Woche) gilt der Trend als Stillstand
+      tauDays: 365,            // Zeitkonstante, mit der das Tempo nachlässt (Hall et al. 2011)
+      reachLimit: 0.95,        // Ziele jenseits von 95 % der erreichbaren Änderung: mit aktuellem Tempo nicht erreichbar
+      kcalPerKg: 7700
+    };
+
+    /** Zielgewicht + Zwischenziele in sauberer Form. Fehlendes/Ungültiges fällt weg. */
+    function normWeightGoals(g) {
+      const src = g && typeof g === 'object' && !Array.isArray(g) ? g : {};
+      const kgOf = (v) => { const n = parseNum(v); return n !== null && n >= WEIGHT_MIN && n <= WEIGHT_MAX ? Math.round(n * 10) / 10 : null; };
+      const t = src.target && typeof src.target === 'object' ? src.target : null;
+      const tKg = t ? kgOf(t.kg) : null;
+      const target = tKg === null ? null : {
+        kg: tKg,
+        setAt: isValidIso(t.setAt) ? t.setAt : todayIso(),
+        startKg: kgOf(t.startKg),
+        startDate: isValidIso(t.startDate) ? t.startDate : null
+      };
+      const seenKg = new Set();
+      const seenId = new Set();
+      const milestones = [];
+      for (const m of Array.isArray(src.milestones) ? src.milestones : []) {
+        const kg = m && typeof m === 'object' ? kgOf(m.kg) : null;
+        if (kg === null || seenKg.has(kg)) continue;
+        let id = typeof m.id === 'string' && m.id && !seenId.has(m.id) ? m.id : uid('wg');
+        seenKg.add(kg); seenId.add(id);
+        milestones.push({ id, kg });
+      }
+      return { target, milestones };
+    }
+
+    /**
+     * Neues bzw. geändertes Zielgewicht. Der Start (Gewicht + Datum) bestimmt Richtung und Fortschritt: Er bleibt
+     * erhalten, solange das Ziel in dieselbe Richtung zeigt und noch nicht erreicht ist – sonst beginnt die
+     * Zählung beim aktuellen Gewicht neu. kg = null löscht Ziel und Zwischenziele.
+     */
+    function withWeightTarget(goals, kg, weights, today) {
+      const g = normWeightGoals(goals);
+      if (kg === null) return { target: null, milestones: [] };
+      const next = Math.round(kg * 10) / 10;
+      const st = g.target ? weightGoalStatus(g, weights, today) : null;
+      const keep = Boolean(st && st.startKg !== null && !st.reached && Math.sign(next - st.startKg) === st.dir);
+      if (keep) return normWeightGoals({ target: { ...g.target, kg: next, startKg: st.startKg, startDate: st.startDate }, milestones: g.milestones });
+      const list = kgList(weights).filter((w) => w.date <= today);
+      const latest = list.length ? list[list.length - 1] : null;
+      return normWeightGoals({ target: { kg: next, setAt: today, startKg: latest ? latest.kg : null, startDate: today }, milestones: g.milestones });
+    }
+
+    /**
+     * Stand der Ziele: Richtung (aus Start und Ziel), Fortschritt, alle Etappen in Reihenfolge des Wegs,
+     * erreichte Etappen mit Datum (erster Check-in ab Start, der die Marke erreicht) und die nächste offene Etappe.
+     */
+    function weightGoalStatus(goals, weights, today) {
+      const g = normWeightGoals(goals);
+      const list = kgList(weights).filter((w) => w.date <= today);
+      const latest = list.length ? list[list.length - 1] : null;
+      const out = {
+        hasTarget: Boolean(g.target), targetKg: g.target ? g.target.kg : null,
+        currentKg: latest ? latest.kg : null, currentDate: latest ? latest.date : null,
+        startKg: null, startDate: null, dir: 0, progress: null, doneKg: null, totalKg: null,
+        steps: [], next: null, reached: false, reachedAt: null
+      };
+      if (!g.target) return out;
+      const t = g.target;
+      let startKg = t.startKg;
+      let startDate = t.startDate || t.setAt;
+      if (startKg === null) {                                   // Ziel wurde ohne Gewicht angelegt: der erste Check-in danach ist der Start
+        const first = list.find((w) => w.date >= startDate);
+        if (first) { startKg = first.kg; startDate = first.date; }
+      }
+      const targetStep = { id: 'target', kind: 'target', kg: t.kg, off: false, reachedAt: null, restKg: null };
+      if (startKg === null) {
+        out.steps = [targetStep];
+        out.next = targetStep;
+        return out;
+      }
+      const dir = t.kg < startKg ? -1 : 1;
+      const after = list.filter((w) => w.date >= startDate);
+      const reachedOn = (kg) => { const hit = after.find((w) => dir * (w.kg - kg) >= -1e-9); return hit ? hit.date : null; };
+      const rest = (kg) => (latest ? Math.max(0, Math.round(dir * (kg - latest.kg) * 100) / 100) : null);
+      const steps = g.milestones.map((m) => {
+        const off = !(dir * (m.kg - startKg) > 1e-9 && dir * (t.kg - m.kg) > 1e-9);   // liegt nicht zwischen Start und Ziel
+        return { id: m.id, kind: 'milestone', kg: m.kg, off, reachedAt: off ? null : reachedOn(m.kg), restKg: off ? null : rest(m.kg) };
+      }).sort((a, b) => dir * (a.kg - b.kg));
+      targetStep.reachedAt = reachedOn(t.kg);
+      targetStep.restKg = rest(t.kg);
+      steps.push(targetStep);
+      const total = Math.abs(t.kg - startKg);
+      const done = latest ? clamp(dir * (latest.kg - startKg), 0, total) : 0;
+      out.startKg = startKg;
+      out.startDate = startDate;
+      out.dir = dir;
+      out.steps = steps;
+      out.reached = Boolean(targetStep.reachedAt);
+      out.reachedAt = targetStep.reachedAt;
+      out.next = out.reached ? null : steps.find((s) => !s.off && !s.reachedAt) || null;
+      out.totalKg = total;
+      out.doneKg = out.reached ? total : done;
+      out.progress = total > 0 ? out.doneKg / total : 1;
+      return out;
+    }
+
+    /** Ausgleichsgerade: Steigung, Achsenabschnitt und Standardfehler der Steigung (null bei weniger als 3 Punkten). */
+    function linFit(points) {
+      const n = points.length;
+      if (n < 2) return null;
+      const mx = meanOf(points.map((p) => p.x));
+      const my = meanOf(points.map((p) => p.y));
+      let sxx = 0;
+      let sxy = 0;
+      for (const p of points) { sxx += (p.x - mx) * (p.x - mx); sxy += (p.x - mx) * (p.y - my); }
+      if (!(sxx > 0)) return null;
+      const slope = sxy / sxx;
+      const intercept = my - slope * mx;
+      let sse = 0;
+      for (const p of points) { const e = p.y - (intercept + slope * p.x); sse += e * e; }
+      return { slope, intercept, se: n > 2 ? Math.sqrt(sse / (n - 2) / sxx) : null, n };
+    }
+
+    /**
+     * Gewichtstrend der letzten 28 Tage. Erst glätten (exponentiell gleitender Mittelwert, zeitbewusst bei
+     * unregelmäßigem Wiegen), dann die Rate per Ausgleichsgerade über die geglätteten Werte.
+     * Der Mittelwert startet „eingeschwungen“ – sonst würde er der Entwicklung anfangs hinterherlaufen und die Rate
+     * im kurzen Fenster zu klein ausfallen. trendKg ist das geglättete Gewicht am letzten Check-in ohne diesen Nachlauf.
+     * Die Unsicherheit der Rate stammt aus der Streuung der ungeglätteten Messwerte (mindestens ±10 % bzw. ±0,03 kg/Woche).
+     */
+    function weightTrend(weights, today) {
+      const from = addDays(today, -(WG.windowDays - 1));
+      const pts = kgList(weights).filter((w) => w.date >= from && w.date <= today).map((w) => ({ date: w.date, x: dayIndex(w.date), y: w.kg }));
+      const n = pts.length;
+      const spanDays = n ? pts[n - 1].x - pts[0].x : 0;
+      const out = { ok: false, n, spanDays, from, lastDate: n ? pts[n - 1].date : null, ratePerWeek: null, seRatePerWeek: null, trendKg: null, kcalPerDay: null, smoothed: [] };
+      if (n < WG.minCheckins || spanDays < WG.minSpanDays) return out;
+      const x0 = pts[0].x;
+      const rawFit = linFit(pts.map((p) => ({ x: p.x - x0, y: p.y })));
+      const step = spanDays / (n - 1);                          // mittlerer Abstand der Check-ins in Tagen
+      const q = Math.pow(WG.keepPerDay, step);
+      const lag = (step * q) / (1 - q);                         // Nachlauf des Mittelwerts in Tagen
+      let t = (rawFit.intercept - rawFit.slope * step) - lag * rawFit.slope;
+      let prevX = -step;
+      const smoothed = [];
+      for (const p of pts) {
+        const x = p.x - x0;
+        const keep = Math.pow(WG.keepPerDay, x - prevX);
+        t = keep * t + (1 - keep) * p.y;
+        prevX = x;
+        smoothed.push({ date: p.date, x, y: t });
+      }
+      const fit = linFit(smoothed);
+      const rate = fit.slope * 7;
+      out.ok = true;
+      out.smoothed = smoothed.map((s) => ({ date: s.date, kg: s.y }));
+      out.ratePerWeek = rate;
+      out.seRatePerWeek = Math.max(rawFit.se !== null ? rawFit.se * 7 : 0, Math.abs(rate) * 0.1, 0.03);
+      out.trendKg = t + lag * fit.slope;
+      out.kcalPerDay = (rate / 7) * WG.kcalPerKg;
+      return out;
+    }
+
+    /**
+     * Tage bis zu einer Gewichtsänderung von distKg, wenn das Tempo heute kgPerDay beträgt und nach Hall et al. mit der
+     * Zeitkonstante τ abklingt: Δ(t) = v·τ·(1 − e^(−t/τ)). Unendlich, wenn das Ziel jenseits des Plateaus liegt.
+     */
+    function hallDays(distKg, kgPerDay) {
+      if (!(distKg > 0)) return 0;
+      if (!(kgPerDay > 0)) return Infinity;
+      const x = distKg / (kgPerDay * WG.tauDays);
+      return x >= WG.reachLimit ? Infinity : -WG.tauDays * Math.log(1 - x);
+    }
+
+    /**
+     * Prognose bis targetKg. status: 'ok' | 'few' (zu wenige Messungen) | 'stall' (unter 0,1 kg/Woche) |
+     * 'wrong' (Trend geht vom Ziel weg) | 'plateau' (mit aktuellem Tempo nicht erreichbar).
+     * days = { min, mid, max } ab heute (max kann unendlich sein), linearDays = einfache Hochrechnung zum Vergleich.
+     */
+    function weightForecast(trend, targetKg, today, dir = 0) {
+      const out = { status: 'few', distKg: null, towardPerWeek: null, days: null, date: null, linearDays: null, plateauKg: null };
+      if (!trend || !trend.ok || targetKg === null || targetKg === undefined) return out;
+      const d = dir || (targetKg < trend.trendKg ? -1 : 1);
+      const dist = d * (targetKg - trend.trendKg);
+      const toward = d * trend.ratePerWeek;
+      out.distKg = Math.max(0, dist);
+      out.towardPerWeek = toward;
+      if (dist <= 0) { out.status = 'ok'; out.days = { min: 0, mid: 0, max: 0 }; out.linearDays = 0; out.date = today; return out; }
+      if (Math.abs(trend.ratePerWeek) < WG.stallPerWeek) { out.status = 'stall'; return out; }
+      if (toward < 0) { out.status = 'wrong'; return out; }
+      const mid = hallDays(dist, toward / 7);
+      if (!Number.isFinite(mid)) {
+        out.status = 'plateau';
+        out.plateauKg = trend.trendKg + d * (toward / 7) * WG.tauDays;
+        return out;
+      }
+      const since = Math.max(0, dayIndex(today) - dayIndex(trend.lastDate));     // der Trend endet am letzten Check-in
+      const left = (v) => (Number.isFinite(v) ? Math.max(0, v - since) : Infinity);
+      const slow = toward - trend.seRatePerWeek;
+      out.status = 'ok';
+      out.days = { min: left(hallDays(dist, (toward + trend.seRatePerWeek) / 7)), mid: left(mid), max: slow > 0 ? left(hallDays(dist, slow / 7)) : Infinity };
+      out.linearDays = left(dist / (toward / 7));
+      out.date = addDays(today, Math.round(out.days.mid));
+      return out;
+    }
+
+    /** Spanne in Worten: „ca. 9–11 Wochen“, „ca. 7–9 Monate“, „mind. 12 Wochen“, „in den nächsten Tagen“. */
+    function fmtForecastSpan(days) {
+      if (!days) return '';
+      if (days.mid < 4) return 'in den nächsten Tagen';
+      const months = days.mid > 26 * 7;
+      const unit = months ? 30.44 : 7;
+      const name = (v) => (months ? (v === 1 ? 'Monat' : 'Monate') : (v === 1 ? 'Woche' : 'Wochen'));
+      const lo = Math.max(1, Math.round(days.min / unit));
+      if (!Number.isFinite(days.max)) return `mind. ${lo} ${name(lo)}`;
+      const hi = Math.max(lo, Math.round(days.max / unit));
+      return lo === hi ? `ca. ${lo} ${name(lo)}` : `ca. ${lo}–${hi} ${name(hi)}`;
+    }
+    /** Ungefähres Datum: nah „um den 28. Dez.“, fern „Mitte April 2027“. */
+    function fmtApproxDate(iso, today) {
+      if (!isValidIso(iso)) return '';
+      const away = dayIndex(iso) - dayIndex(today);
+      if (away < 4) return '';
+      const [y, m, day] = iso.split('-').map(Number);
+      const otherYear = y !== Number(today.slice(0, 4));
+      if (away <= 56) return `um den ${day}. ${MONTHS_SHORT[m - 1]}${otherYear ? ` ${y}` : ''}`;
+      return `${day <= 10 ? 'Anfang' : day <= 20 ? 'Mitte' : 'Ende'} ${MONTHS[m - 1]} ${y}`;
+    }
+    /** Rate mit Vorzeichen: „−0,45 kg/Woche“ */
+    const fmtKgRate = (v) => `${v > 0.004 ? '+' : v < -0.004 ? '−' : '±'}${Math.abs(v).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg/Woche`;
+    /** Kurzer und ausführlicher Hinweis, wenn es (noch) keine Prognose gibt. */
+    function forecastHint(fc, trend) {
+      switch (fc.status) {
+        case 'few': return {
+          short: 'Prognose ab 5 Check-ins',
+          long: `Für eine Prognose braucht es mindestens ${WG.minCheckins} Gewichts-Check-ins über ${WG.minSpanDays} Tage. In den letzten ${WG.windowDays} Tagen: ${plural(trend ? trend.n : 0, 'Check-in', 'Check-ins')}${trend && trend.n > 1 ? ` über ${plural(trend.spanDays, 'Tag', 'Tage')}` : ''}.` };
+        case 'stall': return {
+          short: 'aktuell kein Fortschritt',
+          long: `Aktuell kein Fortschritt Richtung Ziel – dein Gewicht ist seit vier Wochen praktisch stabil (${fmtKgRate(trend.ratePerWeek)}).` };
+        case 'wrong': return {
+          short: 'Trend geht vom Ziel weg',
+          long: `Aktuell kein Fortschritt Richtung Ziel – der Trend geht gerade in die andere Richtung (${fmtKgRate(trend.ratePerWeek)}).` };
+        case 'plateau': return {
+          short: 'Tempo reicht noch nicht',
+          long: `Mit dem aktuellen Tempo (${fmtKgRate(trend.ratePerWeek)}) wird dieses Ziel voraussichtlich nicht erreicht: Das Tempo lässt mit der Zeit nach, die Kurve flacht bei etwa ${fmtKg(fc.plateauKg, 0)} ab.` };
+        default: return { short: '', long: '' };
+      }
+    }
+
     /* ---------- Energiebilanz-Engine ---------------------------------------------------------
        Schätzt den realen Tagesverbrauch aus Gewichtstrend und gegessenen Kalorien und trennt ihn in
          Ruhe  = Grundumsatz + Alltagsbewegung + Verdauung (BMR + NEAT + TEF)
@@ -10170,7 +10495,7 @@
      * Beliebigen Import-Text lesen. Rückgabe: { ok, source, entries, foods, checkins, skipped, error }
      */
     function parseNutritionImport(text) {
-      const out = { ok: false, source: '', kind: '', entries: [], foods: [], checkins: [], goals: [], profile: null, skipped: 0, error: '' };
+      const out = { ok: false, source: '', kind: '', entries: [], foods: [], checkins: [], goals: [], profile: null, weightGoals: null, skipped: 0, error: '' };
       const t = String(text || '').trim();
       if (!t) { out.error = 'Die Datei ist leer.'; return out; }
       if (t[0] === '{' || t[0] === '[') {
@@ -10185,6 +10510,7 @@
           out.checkins = normWeightList(n.weights);
           out.goals = normGoalList(n.goals);
           out.profile = n.profile && typeof n.profile === 'object' ? normBodyProfile(n.profile) : null;
+          out.weightGoals = n.weightGoals && typeof n.weightGoals === 'object' ? normWeightGoals(n.weightGoals) : null;
           out.kind = 'ironlog';
           out.skipped = (Array.isArray(n.entries) ? n.entries.length : 0) - out.entries.length;
         } else {
@@ -10305,6 +10631,7 @@
       goals: [],
       weights: [],
       profile: { heightCm: null, sex: null },
+      weightGoals: { target: null, milestones: [] },
       netDraft: null,
       loaded: false,
       loadError: null,
@@ -10312,7 +10639,8 @@
 
       async load() {
         try {
-          const [foods, log, goals, weights, profile, netDraft] = await Promise.all([Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals'), Storage.getMeta('bodyWeights'), Storage.getMeta('bodyProfile'), Storage.getMeta('netAnalysisDraft')]);
+          const [foods, log, goals, weights, profile, netDraft, weightGoals] = await Promise.all([Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals'), Storage.getMeta('bodyWeights'), Storage.getMeta('bodyProfile'), Storage.getMeta('netAnalysisDraft'), Storage.getMeta('weightGoals')]);
+          this.weightGoals = normWeightGoals(weightGoals);
           this.netDraft = normNetDraft(netDraft);
           this.weights = normWeightList(weights);
           this.profile = normBodyProfile(profile);
@@ -10421,6 +10749,25 @@
         this.profile = apply(this.profile);
         this._persist('bodyProfile', apply);
       },
+      /** Zielgewicht setzen/ändern (kg = null löscht Ziel und Zwischenziele). */
+      setWeightTarget(kg, today = todayIso()) {
+        const weights = this.weights;
+        const apply = (cur) => withWeightTarget(cur, kg, weights, today);
+        this.weightGoals = apply(this.weightGoals);
+        this._persist('weightGoals', apply);
+      },
+      /** Zwischenziel anlegen oder ändern ({ id?, kg }). */
+      saveMilestone(m) {
+        const id = m.id || uid('wg');
+        const apply = (cur) => { const g = normWeightGoals(cur); return normWeightGoals({ target: g.target, milestones: [...g.milestones.filter((x) => x.id !== id), { id, kg: m.kg }] }); };
+        this.weightGoals = apply(this.weightGoals);
+        this._persist('weightGoals', apply);
+      },
+      deleteMilestone(id) {
+        const apply = (cur) => { const g = normWeightGoals(cur); return { target: g.target, milestones: g.milestones.filter((x) => x.id !== id) }; };
+        this.weightGoals = apply(this.weightGoals);
+        this._persist('weightGoals', apply);
+      },
       /** Ein Check-in pro Tag: ein weiterer Check-in am selben Datum ergänzt den vorhandenen (Felder überschreiben). */
       saveWeight(w) {
         const next = normWeight(w);
@@ -10461,14 +10808,19 @@
           this.goals = normGoalList(goals);
         }
         if (incoming.takeProfile && incoming.profile && !this.profile.heightCm && !this.profile.sex) this.setProfile(incoming.profile);
+        if (incoming.takeWeightGoals && incoming.weightGoals && incoming.weightGoals.target) {
+          const wg = await Storage.updateMeta('weightGoals', (stored) => (normWeightGoals(stored).target ? stored : incoming.weightGoals));
+          this.weightGoals = normWeightGoals(wg);
+        }
         this.log = dedupeById((log || []).map(normNutriEntry).filter(Boolean));
         this.foods = dedupeById((foods || []).map(normFood).filter(Boolean));
         this.weights = normWeightList(weights);
         this.touch();
       },
       async clearAll() {
-        await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, netAnalysisDraft: null });
+        await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null });
         this.netDraft = null;
+        this.weightGoals = normWeightGoals(null);
         this.weights = [];
         this.profile = normBodyProfile(null);
         this.foods = [];
@@ -12634,13 +12986,14 @@
 
       const kpis = html`
         <div class="tiles bkpi">
-          <div class="tile">
-            <p class="tile-label">Gewicht</p>
-            <p class="tile-value num">${latest.kg ? fmtNum(latest.kg.value, 1) : '–'}<small>kg</small></p>
-            <p class="tile-note num">${latest.kg
+          <button type="button" class="tile tile--btn" data-act="weight-goals" data-key="tile-weight">
+            <span class="tile-label">Gewicht${icon('chevron-right', 'tile-go')}</span>
+            <span class="tile-value num">${latest.kg ? fmtNum(latest.kg.value, 1) : '–'}<small>kg</small></span>
+            <span class="tile-note num">${latest.kg
               ? html`${deltaChip(latest.kg.delta, 'kg')} ${relativeDay(latest.kg.date) ? relativeDay(latest.kg.date).toLowerCase() : fmtDate(latest.kg.date, 'short')}`
-              : 'noch kein Wert'}</p>
-          </div>
+              : 'noch kein Wert'}</span>
+            ${weightGoalTileMarkup(weightGoalView(today))}
+          </button>
           <div class="tile">
             <p class="tile-label">${tdee.ok && tdee.trendKg !== null ? 'Trendgewicht' : 'Ø 7 Tage'}</p>
             <p class="tile-value num">${tdee.ok && tdee.trendKg !== null ? fmtNum(tdee.trendKg, 1) : st && st.avg7 !== null ? fmtNum(Math.round(st.avg7 * 10) / 10, 1) : '–'}<small>kg</small></p>
@@ -12718,6 +13071,212 @@
             text: 'Trag dein Gewicht und auf Wunsch Umfänge ein – alle Felder sind optional. Morgens nur kurz wiegen reicht.'
           })}</div>`}`;
     }
+
+    /* ---------- Gewichtsziele: Kachel-Zusatz und ausführliche Ansicht ---------------------------- */
+    /** Stand, Trend und Prognosen für die Anzeige (Kachel und Sheet rechnen identisch). */
+    function weightGoalView(today = todayIso()) {
+      const status = weightGoalStatus(Nutri.weightGoals, Nutri.weights, today);
+      const trend = weightTrend(Nutri.weights, today);
+      const fc = (step) => weightForecast(trend, step.kg, today, status.dir);
+      const target = status.steps.find((x) => x.kind === 'target') || null;
+      return { today, status, trend, fc, nextFc: status.next ? fc(status.next) : null, target, finalFc: target && !status.reached ? fc(target) : null };
+    }
+
+    /** Kompakt in der Kachel „Gewicht“: nächstes (Zwischen-)Ziel, Restabstand, ungefähre Restzeit. */
+    function weightGoalTileMarkup(v) {
+      const s = v.status;
+      if (!s.hasTarget) return html`<span class="tgoal tgoal--empty">${icon('target')}Ziel festlegen</span>`;
+      if (s.reached) return html`<span class="tgoal"><span class="tgoal-kg">${icon('check-circle')}${fmtKg(s.targetKg)} erreicht</span></span>`;
+      const n = s.next;
+      const when = v.nextFc.status === 'ok' ? fmtForecastSpan(v.nextFc.days) : forecastHint(v.nextFc, v.trend).short;
+      return html`
+        <span class="tgoal">
+          ${s.progress !== null ? html`<span class="tgoal-bar" aria-hidden="true"><i style="width:${Math.round(s.progress * 100)}%"></i></span>` : ''}
+          <span class="tgoal-kg">${icon(n.kind === 'target' ? 'flag' : 'target')}<span class="sr-only">${n.kind === 'target' ? 'Zielgewicht' : 'Nächstes Zwischenziel'} </span>${fmtKg(n.kg)}</span>
+          ${n.restKg !== null ? html`<span class="num">noch ${fmtKg(n.restKg)}</span>` : ''}
+          <span>${when}</span>
+        </span>`;
+    }
+
+    function openWeightGoals() {
+      const today = todayIso();
+      const st = { info: false };
+
+      const body = () => {
+        const v = weightGoalView(today);
+        const s = v.status;
+        const info = html`
+          <button type="button" class="${cls('info-btn info-btn--row', st.info && 'is-open')}" data-n="info" aria-expanded="${st.info ? 'true' : 'false'}">${icon('info')}<span>So wird gerechnet</span></button>
+          ${st.info ? html`
+            <div class="binfo wg-info">
+              <p class="hint"><b>Trend:</b> Gewichts-Check-ins der letzten 28 Tage, zuerst exponentiell geglättet (10 % je Tag – das Verfahren aus „The Hacker’s Diet“), damit Wasserschwankungen nicht durchschlagen. Die Rate in kg pro Woche ist die Steigung der Ausgleichsgeraden durch die geglätteten Werte. Nötig sind mindestens 5 Check-ins über 10 Tage.</p>
+              <p class="hint"><b>Prognose:</b> Eine einfache Hochrechnung („das Tempo bleibt gleich“) ist für ferne Ziele zu optimistisch: Mit dem Gewicht sinkt bzw. steigt auch der Verbrauch, das Tempo lässt nach. IRONLOG rechnet deshalb mit dem vereinfachten Modell von Hall et al., auf dem der Body Weight Planner der US-Gesundheitsinstitute (NIH) beruht – rund 24 kcal Verbrauch je kg und Tag, 95 % einer Gewichtsänderung nach etwa drei Jahren. Für nahe Ziele liefern beide Wege fast dasselbe.${v.finalFc && v.finalFc.status === 'ok' && v.finalFc.days.mid >= 14
+                ? ` Für dein Zielgewicht: einfach hochgerechnet etwa ${plural(Math.round(v.finalFc.linearDays / 7), 'Woche', 'Wochen')}, mit nachlassendem Tempo etwa ${plural(Math.round(v.finalFc.days.mid / 7), 'Woche', 'Wochen')}.` : ''}</p>
+              <p class="hint">Gemessen wird am Gewichtstrend, nicht an den Kalorien-Einträgen: Der Trend zeigt die tatsächliche Bilanz, auch wenn Einträge fehlen. Das vollständige NIH-Modell bräuchte zusätzlich Alter, Aktivität und geplante Kalorien.</p>
+              <p class="hint"><b>Spanne:</b> ergibt sich aus der Streuung deiner Messwerte. Voraussetzung ist, dass Ernährung und Bewegung so bleiben wie in den letzten vier Wochen.</p>
+              <p class="hint"><b>Quellen:</b> Hall KD et al., „Quantification of the effect of energy imbalance on bodyweight“, The Lancet 2011; 378: 826–837. · Walker J, „The Hacker’s Diet“ (fourmilab.ch/hackdiet).</p>
+            </div>` : ''}`;
+
+        if (!s.hasTarget) {
+          return html`
+            <div class="wg">
+              <p class="form-intro">Leg ein Zielgewicht fest. IRONLOG schätzt aus deinem Gewichtstrend, wann du es erreichst – Zwischenziele teilen den Weg in Etappen.</p>
+              ${s.currentKg !== null ? html`<p class="wg-trend num">Aktuell <b>${fmtKg(s.currentKg)}</b> · ${relativeDay(s.currentDate) ? relativeDay(s.currentDate).toLowerCase() : fmtDate(s.currentDate, 'short')}</p>` : ''}
+              <button type="button" class="btn btn--primary btn--lg btn--block" data-n="target">${icon('flag')}Zielgewicht festlegen</button>
+              ${info}
+            </div>`;
+        }
+
+        const pct = Math.round((s.progress || 0) * 100);
+        const pos = (kg) => (s.totalKg > 0 ? clamp((s.dir * (kg - s.startKg)) / s.totalKg, 0, 1) * 100 : 0);
+        const head = s.startKg === null
+          ? html`<div class="notice">${icon('info')}<div>Ziel: <b>${fmtKg(s.targetKg)}</b>. Trag dein Gewicht ein – ab dem ersten Check-in zählt der Fortschritt.</div></div>`
+          : html`
+            <section class="wg-card" aria-label="Fortschritt">
+              <div class="wg-ends">
+                <span><small>Start · ${fmtDate(s.startDate, 'short')}</small><b class="num">${fmtKg(s.startKg)}</b></span>
+                <span class="wg-now"><small>Aktuell</small><b class="num">${s.currentKg !== null ? fmtKg(s.currentKg) : '–'}</b></span>
+                <span><small>Ziel</small><b class="num">${fmtKg(s.targetKg)}</b></span>
+              </div>
+              <div class="wg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Fortschritt zum Zielgewicht">
+                <i class="wg-bar-fill" style="width:${pct}%"></i>
+                ${s.steps.filter((x) => x.kind === 'milestone' && !x.off).map((x) => html`<i class="wg-tick" style="left:${pos(x.kg).toFixed(1)}%"></i>`)}
+              </div>
+              <p class="wg-prog num"><b>${pct} %</b> · ${fmtKg(s.doneKg)} von ${fmtKg(s.totalKg)} ${s.dir < 0 ? 'abgenommen' : 'zugenommen'}</p>
+            </section>`;
+
+        const kcal = v.trend.ok ? Math.round(Math.abs(v.trend.kcalPerDay) / 10) * 10 : 0;
+        const trendLine = v.trend.ok
+          ? html`<p class="wg-trend num">Trend: <b>${fmtKgRate(v.trend.ratePerWeek)}</b> · ${plural(v.trend.n, 'Check-in', 'Check-ins')} in 28 Tagen${kcal >= 50 ? ` · entspricht etwa ${v.trend.kcalPerDay > 0 ? '+' : '−'}${fmtNum(kcal, 0)} kcal am Tag` : ''}</p>`
+          : '';
+
+        // Hinweise, die für alle Ziele gelten (zu wenige Messungen, Stillstand, falsche Richtung), stehen einmal oben
+        const general = !s.reached && v.nextFc && ['few', 'stall', 'wrong'].includes(v.nextFc.status) ? forecastHint(v.nextFc, v.trend) : null;
+        const fcRow = (label, step, fc) => {
+          const hint = fc.status === 'plateau' ? forecastHint(fc, v.trend) : null;
+          return html`
+            <div class="${cls('wg-fc', hint && 'is-hint')}" data-key="fc-${step.id}">
+              <div class="wg-fc-goal"><small>${label}</small><b class="num">${fmtKg(step.kg)}</b>${step.restKg !== null ? html`<span class="num">noch ${fmtKg(step.restKg)}</span>` : ''}</div>
+              ${hint ? html`<p class="wg-fc-hint">${hint.long}</p>`
+                : fc.status === 'ok' ? html`<div class="wg-fc-when"><b>${fmtForecastSpan(fc.days)}</b>${fmtApproxDate(fc.date, today) ? html`<span>${fmtApproxDate(fc.date, today)}</span>` : ''}</div>` : ''}
+            </div>`;
+        };
+        const forecast = s.reached
+          ? html`<div class="notice notice--success">${icon('check-circle')}<div><b>Zielgewicht erreicht</b> am ${fmtDate(s.reachedAt, 'numeric')}. Stark! Wenn du magst, leg ein neues Ziel fest.</div></div>`
+          : html`
+            ${general ? html`<div class="${cls('notice', v.nextFc.status !== 'few' && 'notice--warn')}">${icon(v.nextFc.status === 'few' ? 'info' : 'alert')}<div>${general.long}</div></div>` : ''}
+            <div class="wg-fcs">
+              ${s.next && s.next.kind === 'milestone' ? fcRow('Nächstes Zwischenziel', s.next, v.nextFc) : ''}
+              ${fcRow('Zielgewicht', v.target, v.finalFc)}
+            </div>`;
+
+        const rows = s.steps.map((x) => {
+          const fc = !x.reachedAt && !x.off && !s.reached ? v.fc(x) : null;
+          const sub = x.off ? 'liegt nicht zwischen Start und Ziel'
+            : x.reachedAt ? `erreicht am ${fmtDate(x.reachedAt, 'numeric')}`
+            : [x.restKg !== null ? `noch ${fmtKg(x.restKg)}` : '', fc && fc.status === 'ok' ? fmtForecastSpan(fc.days) : fc && fc.status === 'plateau' ? 'Tempo reicht noch nicht' : ''].filter(Boolean).join(' · ') || 'offen';
+          return html`
+            <button type="button" class="${cls('row wg-row', x.reachedAt && 'is-done', x.off && 'is-off')}" data-n="${x.kind === 'target' ? 'target' : 'ms'}" data-id="${x.id}" data-key="wg-${x.id}">
+              <span class="${cls('row-icon', x.reachedAt && 'row-icon--accent')}">${icon(x.reachedAt ? 'check' : x.kind === 'target' ? 'flag' : 'target')}</span>
+              <span class="row-text"><span class="row-title num">${fmtKg(x.kg)}${x.kind === 'target' ? html`<small class="wg-tag">Zielgewicht</small>` : ''}</span><span class="row-sub num">${sub}</span></span>
+              <span class="row-end">${icon('pencil')}</span>
+            </button>`;
+        });
+
+        return html`
+          <div class="wg">
+            ${head}
+            ${trendLine}
+            ${forecast}
+            <section aria-labelledby="wg-all">
+              <h3 class="wg-h" id="wg-all">Alle Ziele</h3>
+              <div class="wg-list">${rows}</div>
+              <button type="button" class="btn btn--soft btn--lg btn--block" data-n="add">${icon('plus')}Zwischenziel</button>
+            </section>
+            ${info}
+          </div>`;
+      };
+
+      const kgError = (kg) => (kg === null || kg < WEIGHT_MIN || kg > WEIGHT_MAX ? `Bitte ein Gewicht zwischen ${WEIGHT_MIN} und ${WEIGHT_MAX} kg eintragen.` : null);
+
+      const editTarget = async () => {
+        const s = weightGoalStatus(Nutri.weightGoals, Nutri.weights, today);
+        const res = await formSheet({
+          title: s.hasTarget ? 'Zielgewicht ändern' : 'Zielgewicht festlegen',
+          subtitle: s.currentKg !== null ? `Aktuell ${fmtKg(s.currentKg)}` : 'Noch kein Gewicht erfasst',
+          fields: [{ name: 'kg', label: 'Zielgewicht in kg', value: s.hasTarget ? numToInput(s.targetKg) : '', placeholder: 'z. B. 80', inputmode: 'decimal', required: true, autofocus: 'select', maxlength: 6,
+            hint: 'Ob Ab- oder Zunahme, ergibt sich aus deinem aktuellen Gewicht.' }],
+          extra: s.hasTarget ? html`<button type="button" class="btn btn--ghost btn--lg btn--block" style="color:var(--danger)" data-form-extra="delete">${icon('trash')}Ziel löschen</button>` : null,
+          validate: (vals) => {
+            const kg = parseNum(vals.kg);
+            if (kgError(kg)) return kgError(kg);
+            if (s.currentKg !== null && Math.abs(kg - s.currentKg) < 0.05) return 'Das Ziel entspricht deinem aktuellen Gewicht.';
+            return null;
+          }
+        });
+        if (!res) return;
+        if (res.__extra === 'delete') {
+          const ok = await confirmDialog({ title: 'Ziel löschen?', message: 'Zielgewicht und alle Zwischenziele werden entfernt. Deine Check-ins bleiben erhalten.', confirmLabel: 'Löschen', danger: true });
+          if (!ok) return;
+          Nutri.setWeightTarget(null);
+          toast('Ziel gelöscht');
+          return;
+        }
+        Nutri.setWeightTarget(parseNum(res.kg), today);
+        haptic('success');
+      };
+
+      const editMilestone = async (id, refresh) => {
+        const s = weightGoalStatus(Nutri.weightGoals, Nutri.weights, today);
+        if (s.startKg === null) { toast('Trag zuerst dein Gewicht ein – dann lassen sich Zwischenziele anlegen.', { type: 'warn' }); return; }
+        const cur = id ? Nutri.weightGoals.milestones.find((m) => m.id === id) : null;
+        if (id && !cur) return;
+        const res = await formSheet({
+          title: cur ? 'Zwischenziel ändern' : 'Zwischenziel',
+          subtitle: `Zwischen ${fmtKg(s.startKg)} (Start) und ${fmtKg(s.targetKg)} (Ziel)`,
+          fields: [{ name: 'kg', label: 'Gewicht in kg', value: cur ? numToInput(cur.kg) : '', placeholder: `z. B. ${numToInput(Math.round((s.currentKg !== null && !s.reached ? (s.currentKg + s.targetKg) / 2 : (s.startKg + s.targetKg) / 2)))}`, inputmode: 'decimal', required: true, autofocus: 'select', maxlength: 6 }],
+          extra: cur ? html`<button type="button" class="btn btn--ghost btn--lg btn--block" style="color:var(--danger)" data-form-extra="delete">${icon('trash')}Zwischenziel löschen</button>` : null,
+          validate: (vals) => {
+            const kg = parseNum(vals.kg);
+            if (kgError(kg)) return kgError(kg);
+            const r = Math.round(kg * 10) / 10;
+            if (!(s.dir * (r - s.startKg) > 1e-9 && s.dir * (s.targetKg - r) > 1e-9)) return `Das Zwischenziel muss zwischen Start (${fmtKg(s.startKg)}) und Ziel (${fmtKg(s.targetKg)}) liegen.`;
+            if (Nutri.weightGoals.milestones.some((m) => m.kg === r && (!cur || m.id !== cur.id))) return 'Dieses Zwischenziel gibt es schon.';
+            return null;
+          }
+        });
+        if (!res) return;
+        if (res.__extra === 'delete') {
+          Nutri.deleteMilestone(cur.id);
+          toast('Zwischenziel gelöscht', { action: { label: 'Rückgängig', run: () => { Nutri.saveMilestone(cur); refresh(); } } });
+          return;
+        }
+        Nutri.saveMilestone({ id: cur ? cur.id : null, kg: parseNum(res.kg) });
+        haptic('success');
+      };
+
+      Sheets.open({
+        title: 'Gewichtsziele',
+        subtitle: 'Zielgewicht, Zwischenziele und Prognose',
+        className: 'layer--tall',
+        body: body(),
+        onMount(el, handle) {
+          const refresh = () => { if (!handle.closed) handle.setBody(body()); renderView('stats'); };
+          el.addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-n]');
+            if (!b) return;
+            const k = b.dataset.n;
+            if (k === 'info') { st.info = !st.info; handle.setBody(body()); return; }
+            if (k === 'target') await editTarget();
+            else if (k === 'add') await editMilestone(null, refresh);
+            else if (k === 'ms') await editMilestone(b.dataset.id, refresh);
+            else return;
+            refresh();
+          });
+        }
+      });
+    }
+    Actions['weight-goals'] = () => openWeightGoals();
 
     Actions['body-toggle'] = (el) => toggleFold(el, S.ui.body.open, el.dataset.id);
     Actions['body-list-toggle'] = () => { S.ui.body.listOpen = !S.ui.body.listOpen; renderView('stats'); };
@@ -13087,7 +13646,7 @@
         if (!st.text.trim()) { st.result = null; return; }
         // mehrere Dateien: einzeln lesen und zusammenfassen
         const parts = st.text.split('\u0000').filter((x) => x.trim());
-        const agg = { ok: false, sources: [], entries: [], foods: [], checkins: [], goals: [], profile: null, skipped: 0, errors: [] };
+        const agg = { ok: false, sources: [], entries: [], foods: [], checkins: [], goals: [], profile: null, weightGoals: null, skipped: 0, errors: [] };
         const results = parts.map(parseNutritionImport);
         // Samsung: „nutrition“ (Summe je Mahlzeit mit Makros) und „food_intake“ (Einzelposten) beschreiben dieselben Mahlzeiten
         const hasNutrition = results.some((r) => r.ok && r.kind === 'nutrition');
@@ -13100,11 +13659,13 @@
             agg.sources.push(r.source); agg.entries.push(...r.entries); agg.foods.push(...r.foods); agg.checkins.push(...r.checkins); agg.skipped += r.skipped;
             if (r.goals && r.goals.length && !agg.goals.length) agg.goals = r.goals;
             if (r.profile && (r.profile.heightCm || r.profile.sex) && !agg.profile) agg.profile = r.profile;
+            if (r.weightGoals && r.weightGoals.target && !agg.weightGoals) agg.weightGoals = r.weightGoals;
           } else agg.errors.push(r.error);
         }
         // Ziele und Körperprofil aus einem IRONLOG-Backup: nur übernehmen, wenn hier noch keine vorhanden sind
         agg.takeGoals = agg.goals.length > 0 && Nutri.goals.length === 0;
         agg.takeProfile = Boolean(agg.profile) && !Nutri.profile.heightCm && !Nutri.profile.sex;
+        agg.takeWeightGoals = Boolean(agg.weightGoals) && !Nutri.weightGoals.target;
         agg.checkins = normWeightList(agg.checkins);
         agg.ok = agg.entries.length + agg.foods.length + agg.checkins.length > 0;
         agg.preview = agg.ok ? mergeNutritionImport({ log: Nutri.log, foods: Nutri.foods, weights: Nutri.weights }, agg) : null;
@@ -13144,6 +13705,7 @@
                 <li><span>Neue Check-ins</span><b>${fmtNum(r.preview.counts.newCheckins, 0)}</b></li>
                 ${r.goals.length ? html`<li><span>Ernährungsziele</span><b>${r.takeGoals ? 'werden übernommen' : 'bleiben unverändert'}</b></li>` : ''}
                 ${r.profile ? html`<li><span>Größe & Geschlecht</span><b>${r.takeProfile ? 'werden übernommen' : 'bleiben unverändert'}</b></li>` : ''}
+                ${r.weightGoals ? html`<li><span>Gewichtsziele</span><b>${r.takeWeightGoals ? 'werden übernommen' : 'bleiben unverändert'}</b></li>` : ''}
                 ${r.preview.counts.filledCheckins ? html`<li><span>Check-ins ergänzt</span><b>${fmtNum(r.preview.counts.filledCheckins, 0)}</b></li>` : ''}
                 ${r.range ? html`<li><span>Zeitraum</span><b class="num">${fmtDate(r.range[0], 'numeric')} – ${fmtDate(r.range[1], 'numeric')}</b></li>` : ''}
               </ul>
@@ -13154,7 +13716,7 @@
             <div class="notice notice--warn">${icon('alert')}<div class="notice-text"><b>Nichts Verwertbares gefunden</b><span>${r.errors.join(' · ') || 'Bitte Format prüfen.'}</span></div></div>`) : ''}
           <p class="form-error" role="alert" hidden></p>
           <button type="button" class="btn btn--primary btn--lg btn--block" data-n="apply" style="margin-top:14px"
-                  ${r && r.ok && ((r.preview.counts.entries + r.preview.counts.foods + r.preview.counts.newCheckins + r.preview.counts.filledCheckins) > 0 || r.takeGoals || r.takeProfile) && !st.busy ? '' : raw('disabled')}>
+                  ${r && r.ok && ((r.preview.counts.entries + r.preview.counts.foods + r.preview.counts.newCheckins + r.preview.counts.filledCheckins) > 0 || r.takeGoals || r.takeProfile || r.takeWeightGoals) && !st.busy ? '' : raw('disabled')}>
             ${st.busy ? 'Wird hinzugefügt …' : 'Hinzufügen'}
           </button>`;
       };
@@ -13620,6 +14182,43 @@
       });
     }
 
+    /* ---------- Was ist neu (Changelog) --------------------------------------------------------- */
+    const CHANGELOG = [
+      { v: '3.4.0', date: '2026-12-02', items: [
+        'Gewichtsziele: Zielgewicht und beliebig viele Zwischenziele unter Statistik › Körper – erreichte Etappen werden mit Datum abgehakt.',
+        'Prognose: ungefähre Wochen und voraussichtliches Datum bis zum nächsten Zwischenziel und zum Zielgewicht, als Spanne und mit Fortschrittsbalken.',
+        'Die Kachel „Gewicht“ zeigt das nächste Ziel, den Restabstand und die ungefähre Restzeit. Antippen öffnet alle Ziele.',
+        'Ziele werden im Backup mitgesichert.'
+      ] },
+      { v: '3.3.2', date: '2026-12-02', items: ['Barcode-Scanner liest auch leicht unscharfe Strichcodes und nutzt Autofokus und Zoom, wo das Gerät es erlaubt.'] },
+      { v: '3.3.1', date: '2026-12-02', items: ['Titel in der Kopfleiste auf dem iPhone wieder scharf.'] },
+      { v: '3.3.0', date: '2026-12-02', items: [
+        'Speichern-Knopf in langen Formularen bleibt sichtbar, auch auf kleinen iPhones.',
+        'Größere Tippflächen, keine abgeschnittenen Beschriftungen mehr, bessere Lesbarkeit.'
+      ] },
+      { v: '3.2.0', date: '2026-12-01', items: [
+        'Unabhängige Prüfung für iPhone und Samsung/Android mit zahlreichen Korrekturen.',
+        'Barcode-Erkennung funktioniert ohne Internet. Samsung-Health-Import genauer.',
+        'Geschätzter Verbrauch springt bei seltenem Wiegen nicht mehr.'
+      ] },
+      { v: '3.1.0', date: '2026-12-01', items: ['Neues Design für alle Ansichten.'] }
+    ];
+    Actions['changelog'] = () => {
+      Sheets.open({
+        title: 'Was ist neu?',
+        subtitle: `Du nutzt Version ${APP_VERSION}`,
+        className: 'layer--tall',
+        body: html`
+          <div class="clog">
+            ${CHANGELOG.map((c) => html`
+              <section class="clog-item">
+                <h3 class="clog-v num">${c.v}<small>${fmtDate(c.date, 'numeric')}</small></h3>
+                <ul>${c.items.map((t) => html`<li>${t}</li>`)}</ul>
+              </section>`)}
+          </div>`
+      });
+    };
+
     // Kleiner Diagnose-Zugang für die Browser-Konsole (nur lesend gedacht)
     window.IRONLOG = { version: APP_VERSION, build: APP_BUILD, get state() { return S; }, get storageMode() { return Storage.mode; } };
 
@@ -13638,6 +14237,7 @@
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
         weightTrendSeries, sessionEnergy, eatByDate, ENERGY, parseKcal, planDayDisplay, nutriAfter, goalGap, normNetDraft, normBodyProfile, bodyFigureModel, bodyFigureGeometry, bodyFigureZones, FIGURE_CLASSES, smoothPath, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
         parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
+        CHANGELOG, WG, normWeightGoals, withWeightTarget, weightGoalStatus, linFit, weightTrend, hallDays, weightForecast, fmtForecastSpan, fmtApproxDate, forecastHint,
         finishDraft, calendarMonth, upsertSession,
         html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion
       });
