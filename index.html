@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="3.3.0-ernaehrung">
+  <meta name="ironlog-build" content="3.3.1-ernaehrung">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -211,13 +211,21 @@
       border-bottom: 1px solid transparent;
       transition: border-color var(--t-med) ease;
     }
+    /* Milchglas liegt auf einer eigenen Ebene (::before) HINTER dem Inhalt: Safari auf dem iPhone zeichnet Text
+       in einem Element mit backdrop-filter sonst unscharf (Titel „Training“ wirkte verwaschen). */
+    .appbar::before, .tabbar::before {
+      content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1;
+      border-radius: inherit; pointer-events: none;
+    }
     @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-      .appbar {
+      .appbar { background: transparent; }
+      .appbar::before {
         background: rgba(0, 0, 0, 0.68);
         -webkit-backdrop-filter: saturate(180%) blur(20px);
         backdrop-filter: saturate(180%) blur(20px);
       }
-      .tabbar {
+      .tabbar { background: transparent; }
+      .tabbar::before {
         background: rgba(27, 30, 37, 0.72);
         -webkit-backdrop-filter: saturate(180%) blur(24px);
         backdrop-filter: saturate(180%) blur(24px);
@@ -264,9 +272,9 @@
       background: linear-gradient(to top, rgba(0, 0, 0, 0.94) 30%, rgba(0, 0, 0, 0));
     }
     .tabbar {
-      position: fixed; left: 50%; bottom: var(--tab-bottom); z-index: 30;
+      position: fixed; left: 0; right: 0; bottom: var(--tab-bottom); z-index: 30; margin: 0 auto;
       display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
-      width: min(calc(100% - 20px), 440px); padding: 5px; transform: translateX(-50%);
+      width: min(calc(100% - 20px), 440px); padding: 5px;
       border-radius: 32px; background: rgba(24, 27, 33, 0.97); border: 1px solid var(--line-2);
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
@@ -2065,8 +2073,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '3.3.0';
-    const APP_BUILD = '3.3.0-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '3.3.1';
+    const APP_BUILD = '3.3.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
