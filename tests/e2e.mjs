@@ -342,7 +342,7 @@ await check('Unterarm und Unterschenkel: im Check-in erfassen (L/R, entspannt/an
   assert.equal(await p.locator('.bfig-zones rect').count(), 4);
   assert.equal(await p.evaluate(() => { const s = document.querySelector('.bfig-svg').getBoundingClientRect(); return [...document.querySelectorAll('.bfig-svg text')].every((t) => { const r = t.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.bottom <= s.bottom + 1; }); }), true, 'Beschriftung bleibt im Bild');
   // Tabelle „Aktuelle Maße“
-  const table = (await p.locator('.bm-table').first().innerText()).replace(/\s+/g, ' ');
+  const table = (await p.locator('.bm-table').first().innerText()).replace(/\u00AD/g, '').replace(/\s+/g, ' ');   // weiche Trennstelle in „Unter­schenkel“
   assert.match(table, /Unterarm links 31 32,8 Unterarm rechts 31,5 32,4/);
   assert.match(table, /Unterschenkel links 41 42,6 Unterschenkel rechts 40,5 41/);
   // Bearbeiten: Schalter „links/rechts“ steht, die Seitenwerte sind da und überleben eine Korrektur nur des Gewichts
@@ -702,6 +702,79 @@ function ean13Modules(code) {
   return `${bits}101`;
 }
 
+await check('Workout-Recap in der Android-App ohne Brücke: kein vorgetäuschter Download, Bild zum Abfotografieren', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await finishUnit(p);
+  await p.locator('[data-act="open-recap"]').click(); await p.waitForTimeout(600);
+  const btn = top(p).locator('[data-recap-export]');
+  assert.match(await btn.innerText(), /Recap als Bild anzeigen/);
+  let downloads = 0;
+  p.on('download', () => { downloads++; });
+  await btn.click(); await p.waitForTimeout(700);
+  assert.equal(downloads, 0);
+  assert.equal(await p.locator('.toast', { hasText: /heruntergeladen/ }).count(), 0, 'keine Erfolgsmeldung für etwas, das nicht passiert');
+  assert.equal(await top(p).locator('.recap-img').count(), 1);
+  assert.match(await top(p).locator('.recap-hint').innerText(), /Bildschirmfoto/);
+}, { userAgent: WEBVIEW_UA, acceptDownloads: true });
+
+await check('Recap nur, wo es etwas zu zeigen gibt: Einheit nur mit Aufwärmsätzen ohne Recap-Knopf', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
+  const first = p.locator('.set').first();
+  await first.locator('[data-act="set-menu"]').click(); await p.waitForTimeout(300);
+  await top(p).locator('[data-choice="warmup"], [data-type="warmup"], button:has-text("Aufwärm")').first().click(); await p.waitForTimeout(300);
+  await first.locator('input[data-field="weight"]').fill('20');
+  await first.locator('input[data-field="reps"]').fill('10');
+  await first.locator('.set-check').click(); await p.waitForTimeout(300);
+  await p.click('[data-act="finish"]'); await p.waitForTimeout(400);
+  const choice = top(p).locator('[data-choice="all"], [data-choice="checked"]');
+  if (await choice.count()) { await choice.first().click(); await p.waitForTimeout(400); }
+  await p.waitForTimeout(700);
+  assert.equal(await p.locator('#view-workout .recap-banner').count(), 0, 'kein Recap-Hinweis');
+  await p.click('.tab[data-tab="stats"]');
+  await p.click('[data-act="stats-tab"][data-v="history"]'); await p.waitForTimeout(300);
+  await p.locator('.log.is-workout [data-act="log-toggle"]').first().click(); await p.waitForTimeout(350);
+  assert.equal(await p.locator('.log.is-workout [data-act="log-recap"]').count(), 0, 'kein Recap im Verlauf');
+});
+
+await check('Scanner: Kamera geht aus, auch wenn er beim Umschalten auf die iPhone-Makrokamera geschlossen wird', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(200);
+  const live = () => p.evaluate(() => window.__tracks.filter((x) => x.live).map((x) => x.label));
+  // zweite Kamera kommt erst nach 900 ms – vorher schließen
+  await p.evaluate(() => { window.__macroDelay = 900; });
+  await p.locator('[data-act="nutri-scan"]').first().click(); await p.waitForTimeout(300);
+  await top(p).locator('[data-act="layer-close"]').click();
+  await p.waitForTimeout(1400);
+  assert.deepEqual(await live(), [], 'keine Kamera mehr an');
+  assert.deepEqual(await p.evaluate(() => window.__tracks.map((x) => x.label).sort()), ['macro', 'wide']);
+  // normal: Makrokamera läuft, nach dem Schließen ist alles aus
+  await p.evaluate(() => { window.__macroDelay = 0; window.__tracks.length = 0; });
+  await p.locator('[data-act="nutri-scan"]').first().click(); await p.waitForTimeout(800);
+  assert.deepEqual(await live(), ['macro']);
+  await top(p).locator('[data-act="layer-close"]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(await live(), []);
+}, {
+  userAgent: IPHONE_UA, hasTouch: true,
+  initScript: () => {
+    window.__tracks = [];
+    const mk = (label) => {
+      const c = document.createElement('canvas'); c.width = 320; c.height = 240; c.getContext('2d').fillRect(0, 0, 320, 240);
+      const s = c.captureStream(5);
+      for (const tr of s.getTracks()) { const rec = { label, live: true }; window.__tracks.push(rec); const os = tr.stop.bind(tr); tr.stop = () => { rec.live = false; os(); }; tr.getSettings = () => ({ deviceId: label === 'macro' ? 'cam-macro' : 'cam-wide' }); }
+      return s;
+    };
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+      getUserMedia: (c) => new Promise((res) => { const exact = c && c.video && c.video.deviceId && c.video.deviceId.exact; setTimeout(() => res(mk(exact ? 'macro' : 'wide')), exact ? (window.__macroDelay || 0) : 0); }),
+      enumerateDevices: async () => [{ kind: 'videoinput', deviceId: 'cam-wide', label: 'Rückkamera' }, { kind: 'videoinput', deviceId: 'cam-macro', label: 'Rückseitige Dual-Weitwinkel-Kamera' }]
+    } });
+  }
+});
+
 /** Legt eine Einheit von vor einer Woche in den Verlauf (Push: erste drei Übungen, je 60 × 8 und 60 × 7) und lädt neu. */
 async function seedLastWeek(p) {
   await p.evaluate(() => new Promise((res, rej) => {
@@ -909,12 +982,38 @@ await check('Workout-Recap auf dem iPhone: Teilen-Menü statt Download (damit �
   await p.waitForTimeout(2600);
   await btn.click(); await p.waitForTimeout(500);
   assert.equal(await p.locator('.toast', { hasText: /nicht möglich|fehlgeschlagen/ }).count(), 0);
+  assert.equal(downloads, 0, 'auch nach Abbrechen kein Ersatz-Download');
+  assert.equal(await top(p).locator('.recap-img').count(), 0, 'nach Abbrechen kein Bild');
+  // Doppeltipp: ein Teilen-Menü, kein zweiter Weg
+  await p.evaluate(() => { window.__shareMode = 'slow'; window.__shareCalls = 0; });
+  await btn.click(); await btn.click(); await p.waitForTimeout(900);
+  assert.equal(await p.evaluate(() => window.__shareCalls), 1, 'nur ein Teilen-Menü');
+  assert.equal(downloads, 0);
+  assert.equal(await top(p).locator('.recap-img').count(), 0);
+  // Safari lässt das Teilen nicht zu (z. B. Geste abgelaufen): kein stiller Download, sondern Bild zum Gedrückt-halten
+  await p.evaluate(() => { window.__shareMode = 'denied'; });
+  await p.waitForTimeout(2600);
+  await btn.click(); await p.waitForTimeout(700);
+  assert.equal(downloads, 0);
+  assert.equal(await top(p).locator('.recap-img').count(), 1, 'Bild wird angezeigt');
+  assert.match(await top(p).locator('.recap-img').getAttribute('src'), /^data:image\/png;base64,iVBOR/);
+  assert.match(await top(p).locator('.recap-hint').innerText(), /gedrückt halten.*In Fotos sichern/);
+  assert.equal(await top(p).locator('#recap-canvas').isHidden(), true);
+  // anderer Stil: wieder die Vorschau
+  await top(p).locator('[data-recap-style="glow"]').click(); await p.waitForTimeout(300);
+  assert.equal(await top(p).locator('.recap-img').count(), 0);
+  assert.equal(await top(p).locator('.recap-hint').isHidden(), true);
 }, {
   userAgent: IPHONE_UA, hasTouch: true,
   initScript: () => {
     navigator.canShare = (d) => Boolean(d && d.files && d.files.length);
+    let open = false;
     navigator.share = async (d) => {
+      window.__shareCalls = (window.__shareCalls || 0) + 1;
+      if (open) throw new DOMException('Teilen läuft schon', 'InvalidStateError');
       if (window.__shareMode === 'abort') { const e = new Error('abgebrochen'); e.name = 'AbortError'; throw e; }
+      if (window.__shareMode === 'denied') throw new DOMException('keine Geste', 'NotAllowedError');
+      if (window.__shareMode === 'slow') { open = true; await new Promise((r) => setTimeout(r, 600)); open = false; const e = new Error('abgebrochen'); e.name = 'AbortError'; throw e; }
       const f = d.files[0]; window.__shared = { name: f.name, type: f.type, size: f.size };
     };
   }
@@ -948,7 +1047,7 @@ await check('Workout-Recap in der Android-App: Bild geht über die App-Brücke (
   const name = 'Barcode-Scanner: mitgelieferte Erkennung liest einen EAN-13 von der Kamera';
   const CODE = '4006381333931';
   let cam = null;
-  try {
+  if (!process.env.E2E_ONLY || name.includes(process.env.E2E_ONLY)) try {
     const helper = await browser.newPage();
     const jpegB64 = await helper.evaluate((bits) => {
       const c = document.createElement('canvas'); c.width = 1280; c.height = 720;

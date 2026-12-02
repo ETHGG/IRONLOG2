@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Kennung der Fassung – bitte nicht entfernen: daran erkennt sw.js die App (Offline-Start, Updates) -->
-  <meta name="ironlog-build" content="3.8.1-ernaehrung">
+  <meta name="ironlog-build" content="3.8.2-ernaehrung">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1922,7 +1922,7 @@
     .bm-row:last-child { border-bottom: 0; }
     .bm-row--single { grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr); }
     .bm-head { min-height: 24px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 0; }
-    .bm-name { font-weight: 650; line-height: 1.2; padding: 4px 0; overflow-wrap: anywhere; }
+    .bm-name { font-weight: 650; line-height: 1.2; padding: 4px 0; overflow-wrap: break-word; -webkit-hyphens: manual; hyphens: manual; }
     .bm-name small { display: block; font-size: 0.75rem; font-weight: 600; color: var(--ink-3); }
     .bm-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
     .bm-cell b { font-family: var(--font-num); font-weight: 750; }
@@ -2149,7 +2149,7 @@
       box-shadow: var(--accent-sheen), 0 0 0 100vmax var(--sheet);
       -webkit-clip-path: inset(-10px -100vmax -20px -100vmax); clip-path: inset(-10px -100vmax -20px -100vmax);
     }
-    .panel-body form > button[type="submit"].btn--block ~ .btn { position: relative; z-index: 4; }   /* z. B. „Löschen“ darunter bleibt über dem Abdeckstreifen */
+    .panel-body form > button[type="submit"].btn--block ~ .btn, .panel-body form > button[type="submit"].btn--block ~ .btn-row { position: relative; z-index: 4; }   /* z. B. „Löschen“ darunter bleibt über dem Abdeckstreifen */
     .panel-body form > button[type="submit"].btn--block.btn--danger { box-shadow: 0 0 0 100vmax var(--sheet); }
     /* Fehlermeldung direkt über dem haftenden Knopf – sonst stünde sie außerhalb des sichtbaren Bereichs */
     .panel-body form > .form-error:not([hidden]) { position: sticky; bottom: 60px; z-index: 3; margin: 0 -20px -8px; padding: 10px 20px 8px; background: var(--sheet); }
@@ -2257,8 +2257,12 @@
     }
     @supports not (aspect-ratio: 1) { .recap-preview-wrap { height: auto; } }
     .recap-canvas { display: block; width: 100%; height: auto; }
+    .recap-canvas[hidden] { display: none; }
+    .recap-img { -webkit-touch-callout: default; user-select: auto; -webkit-user-select: auto; }
+    .recap-hint { margin: 10px auto 0; max-width: 340px; color: var(--ink-2); font-size: 0.875rem; line-height: 1.4; text-align: center; }
     /* Verlauf: Bearbeiten · Recap · Löschen (nur Symbol) passen so auch auf 375 pt nebeneinander */
     .log .btn-row .log-del { flex: 0 0 48px; padding: 0; color: var(--danger); }
+    @media (max-width: 350px) { .log .btn-row .btn:not(.log-del) { padding: 0 10px; } .log .btn-row .btn:not(.log-del) .icon { display: none; } }   /* 320 pt: Text statt Symbol + Text */
     /* ---------- Bestwert am Satz (Live-PR): Marke unter der Zeile + kurze Druckwelle beim Abhaken ---------- */
     .pr-line { margin: 0; padding: 3px 4px 5px calc(var(--chip-w) + var(--set-gap) + 3px); }
     .pr-badge { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 10px; border-radius: var(--r-full); background: var(--accent-tint-2); border: 1px solid var(--accent-tint-2); border-color: color-mix(in srgb, var(--accent) 36%, transparent); color: var(--accent); color: color-mix(in srgb, var(--accent) 76%, var(--ink)); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.05em; line-height: 1.25; text-transform: uppercase; font-variant-numeric: tabular-nums; animation: pr-in 420ms var(--ease-pop) both; }
@@ -2693,8 +2697,8 @@
        Datenbanken und Backups bleiben dadurch vollständig kompatibel.
        ========================================================================== */
 
-    const APP_VERSION = '3.8.1';
-    const APP_BUILD = '3.8.1-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
+    const APP_VERSION = '3.8.2';
+    const APP_BUILD = '3.8.2-ernaehrung';        // wird beim Bauen eingesetzt; daran erkennt der Service Worker neue Fassungen
     const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
     const BACKUP_VERSION = 10;
 
@@ -6509,7 +6513,7 @@
             <button type="button" class="btn btn--sm btn--soft" data-act="discard-edits">Verwerfen</button>
           </div>` : ''}
 
-        ${saved && !rest && counts.total > 0 ? html`
+        ${saved && !rest && savedWorkSets(d) > 0 ? html`
           <div class="recap-banner" data-key="recap-banner">
             <div class="recap-banner-text">${d.editDirty
               ? html`<b>Recap nach dem Speichern</b><span>Die Karte zeigt die gespeicherte Fassung – speichere zuerst deine Änderungen.</span>`
@@ -8460,7 +8464,7 @@
         })}
         <div class="btn-row">
           <button type="button" class="btn btn--tonal" data-act="log-open" data-id="${sess.id}">${icon('pencil')}${isWorkout ? 'Bearbeiten' : 'Öffnen'}</button>
-          ${isWorkout ? html`<button type="button" class="btn btn--soft" data-act="log-recap" data-id="${sess.id}">${icon('image')}Recap</button>` : ''}
+          ${isWorkout && sessionSummary(sess).sets > 0 ? html`<button type="button" class="btn btn--soft" data-act="log-recap" data-id="${sess.id}">${icon('image')}Recap</button>` : ''}
           ${isWorkout
             ? html`<button type="button" class="btn btn--ghost log-del" data-act="log-delete" data-id="${sess.id}" aria-label="Einheit löschen">${icon('trash')}</button>`
             : html`<button type="button" class="btn btn--ghost" style="flex:0 0 auto;color:var(--danger)" data-act="log-delete" data-id="${sess.id}">${icon('trash')}Löschen</button>`}
@@ -12930,8 +12934,11 @@
                   const curId = cur && cur.getSettings ? cur.getSettings().deviceId : '';
                   const macro = cams.find((x) => /dual[\s-]*wi?de|dual[\s-]*weit|triple|dreifach/i.test(x.label || ''));
                   if (macro && macro.deviceId && macro.deviceId !== curId && !stopped) {
+                    const first = stream;
                     const next = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: macro.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-                    stream.getTracks().forEach((t) => t.stop());
+                    // Wurde der Scanner inzwischen geschlossen, hat stop() die erste Kamera schon beendet – die zweite muss auch aus
+                    if (first) first.getTracks().forEach((tr) => { try { tr.stop(); } catch (_) { /* egal */ } });
+                    if (stopped) { next.getTracks().forEach((tr) => { try { tr.stop(); } catch (_) { /* egal */ } }); return; }
                     stream = next;
                   }
                 } catch (_) { /* bei der ersten Kamera bleiben */ }
@@ -13649,7 +13656,7 @@
           const kr = `${base}${side}_r`;
           const kt = `${base}${side}_t`;
           if (values[kr] === undefined && values[kt] === undefined) continue;
-          rows.push(html`<div class="bm-row"><span class="bm-name">${label}${side ? html`<small>${side === 'L' ? 'links' : 'rechts'}</small>` : ''}</span>${cell(kr)}${cell(kt)}</div>`);
+          rows.push(html`<div class="bm-row"><span class="bm-name">${label.replace(/schenkel$/, '\u00ADschenkel')}${side ? html`<small>${side === 'L' ? 'links' : 'rechts'}</small>` : ''}</span>${cell(kr)}${cell(kt)}</div>`);
         }
       }
       if (!rows.length) return '';
@@ -15197,7 +15204,7 @@
         ['ARBEITSSÄTZE', String(data.sets)],
         ['TONNAGE', data.volumeKg > 0 ? `${fmtNum(data.volumeKg, 0)} kg` : '–'],
         ['DAUER', data.durationLabel],
-        ['ENERGIE', data.kcal > 0 ? `≈ ${fmtNum(data.kcal, 0)} kcal` : plural(data.exercises, 'Übung', 'Übungen')]
+        data.kcal > 0 ? ['ENERGIE', `≈ ${fmtNum(data.kcal, 0)} kcal`] : ['ÜBUNGEN', String(data.exercises)]
       ];
       const kw = 446;
       const kh = 148;
@@ -15233,7 +15240,10 @@
         ctx.fillStyle = '#f5f6f8';
         ctx.font = `600 24px ${FONT}`;
         const first = data.prs[0];
-        ctx.fillText(fit(`${first.name}: ${fmtNum(first.weight)} × ${first.reps} (${first.kind === 'weight' ? 'neue Höchstlast' : `+${fmtNum(first.deltaE1rm, 1)} e1RM`})`, W - 216), 108, cursorY + 82);
+        // Lange Übungsnamen werden gekürzt, nicht die Leistung dahinter
+        const val = `${fmtNum(first.weight)} × ${first.reps} (${first.kind === 'weight' ? 'neue Höchstlast' : `+${fmtNum(first.deltaE1rm, 1)} e1RM`})`;
+        const nameW = Math.max(140, W - 216 - ctx.measureText(`: ${val}`).width);
+        ctx.fillText(fit(`${fit(first.name, nameW)}: ${val}`, W - 216), 108, cursorY + 82);
         cursorY += 136;
       }
       // Muskelgruppen
@@ -15294,6 +15304,12 @@
       } catch (_) { return null; }
     }
 
+    /** Arbeitssätze der gespeicherten Fassung der gerade geöffneten Einheit (Recap nur, wenn es etwas zu zeigen gibt). */
+    function savedWorkSets(d) {
+      const sess = d && d.editingSessionId ? S.sessions.find((s) => s.id === d.editingSessionId) : null;
+      return sess ? sessionSummary(sess).sets : 0;
+    }
+
     function openRecapStudio(session) {
       if (!session) return;
       let style = RECAP_STYLES.some((s) => s.id === S.ui.recapStyle) ? S.ui.recapStyle : 'oled';
@@ -15303,6 +15319,9 @@
       const filename = `ironlog-recap-${session.date}.png`;
       const native = nativeBridge();
       const canShare = !native && Boolean(recapShareFile(new Blob(['x'], { type: 'image/png' }), filename));
+      // Wo ein Download nichts bewirkt (Android-App ohne Brücke, iPhone ohne Bild-Teilen), zeigt IRONLOG das fertige Bild
+      // groß an: auf dem iPhone gedrückt halten → „In Fotos sichern“, sonst per Bildschirmfoto.
+      const inlineOnly = !native && !canShare && (App.isIos || /;\s*wv\)/.test(navigator.userAgent));
       const idx = () => Math.max(0, RECAP_STYLES.findIndex((s) => s.id === style));
 
       Sheets.open({
@@ -15317,12 +15336,39 @@
             <div class="recap-preview-wrap">
               <canvas class="recap-canvas" id="recap-canvas" role="img" aria-label="${`Recap-Karte: ${data.splitTitle}, ${plural(data.sets, 'Arbeitssatz', 'Arbeitssätze')}${data.volumeKg ? `, ${fmtNum(data.volumeKg, 0)} kg bewegt` : ''}${data.prs.length ? `, ${plural(data.prs.length, 'neuer Bestwert', 'neue Bestwerte')}` : ''}`}"></canvas>
             </div>
+            <p class="recap-hint" role="status" hidden></p>
           </div>`,
-        footer: html`<button type="button" class="btn btn--primary btn--lg btn--block" data-recap-export>${canShare ? html`${icon('share')}Recap teilen oder sichern` : html`${icon('download')}Recap als PNG speichern`}</button>`,
+        footer: html`<button type="button" class="btn btn--primary btn--lg btn--block" data-recap-export>${canShare ? html`${icon('share')}Recap teilen oder sichern` : inlineOnly ? html`${icon('image')}Recap als Bild anzeigen` : html`${icon('download')}Recap als PNG speichern`}</button>`,
         onMount(el) {
           const canvas = el.querySelector('#recap-canvas');
           let blob = null;                                      // fertiges Bild liegt bereit – Teilen muss direkt auf das Antippen folgen
+          const hint = el.querySelector('.recap-hint');
+          let shown = null;                                     // angezeigtes Bild (Gedrückt-halten-Weg)
+          let busy = false;                                     // ein Export zur Zeit – ein Doppeltipp startet keinen zweiten
+          const hideImage = () => { if (shown) { shown.remove(); shown = null; } canvas.hidden = false; hint.hidden = true; hint.textContent = ''; };
+          const showImage = (png, text) => new Promise((res) => {
+            const fr = new FileReader();
+            fr.onload = () => {
+              hideImage();
+              const img = document.createElement('img');
+              img.className = 'recap-canvas recap-img';
+              img.alt = canvas.getAttribute('aria-label') || 'Recap-Karte';
+              img.src = String(fr.result);                      // data:-Adresse: lässt sich auf dem iPhone in die Fotos sichern
+              canvas.hidden = true;
+              canvas.after(img);
+              shown = img;
+              hint.textContent = text;
+              hint.hidden = false;
+              res();
+            };
+            fr.onerror = () => res();
+            fr.readAsDataURL(png);
+          });
+          const imageText = App.isIos
+            ? 'Bild gedrückt halten und „In Fotos sichern“ wählen.'
+            : 'Diese App kann hier keine Bilder speichern – mach ein Bildschirmfoto der Karte oder öffne IRONLOG im Browser.';
           const draw = () => {
+            hideImage();
             renderRecapCanvas(canvas, data, { style, accent });
             blob = null;
             try { canvas.toBlob((b) => { blob = b; }, 'image/png'); } catch (_) { /* Export meldet den Fehler */ }
@@ -15353,24 +15399,39 @@
               return;
             }
             if (!e.target.closest('[data-recap-export]')) return;
+            if (busy) return;
+            busy = true;
+            let release = true;
             try {
               const png = blob || await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('PNG-Erzeugung fehlgeschlagen'))), 'image/png'));
               if (native && typeof native.saveFileBase64 === 'function') {          // Android-App: „Speichern unter“ der App
                 const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = () => rej(fr.error); fr.readAsDataURL(png); });
-                nativeSaveCallback = (ok, info) => toast(ok ? `Recap gespeichert${info ? `: ${info}` : ''}` : (info === 'abgebrochen' ? 'Speichern abgebrochen' : `Speichern fehlgeschlagen${info ? `: ${info}` : ''}`), { type: ok ? 'success' : 'warn' });
-                native.saveFileBase64(filename, 'image/png', b64);
+                release = false;                                // frei erst nach der Rückmeldung der App (oder nach 10 s)
+                const guard = setTimeout(() => { busy = false; }, 10000);
+                nativeSaveCallback = (ok, info) => {
+                  clearTimeout(guard);
+                  busy = false;
+                  if (ok) toast(`Recap gespeichert${info ? `: ${info}` : ''}`, { type: 'success' });
+                  else if (info === 'abgebrochen') toast('Speichern abgebrochen');
+                  else toast(/^speichern fehlgeschlagen/i.test(info) ? info : `Speichern fehlgeschlagen${info ? `: ${info}` : ''}`, { type: 'warn' });
+                };
+                try { native.saveFileBase64(filename, 'image/png', b64); }
+                catch (err) { clearTimeout(guard); nativeSaveCallback = null; busy = false; throw err; }
                 return;
               }
+              if (inlineOnly) { await showImage(png, imageText); return; }
               const file = canShare ? recapShareFile(png, filename) : null;
               if (file) {
                 try {
                   await navigator.share({ files: [file], title: 'IRONLOG Workout-Recap' });
                   haptic('success');
                   toast('Recap geteilt', { type: 'success' });
-                  return;
                 } catch (err) {
-                  if (err && err.name === 'AbortError') return;        // Teilen-Menü geschlossen
+                  // Abbrechen im Teilen-Menü: nichts tun. Jeder andere Fehler (z. B. Safari lässt das Teilen nicht zu):
+                  // kein stiller Download, sondern das Bild zum Gedrückt-halten bzw. Speichern.
+                  if (!err || err.name !== 'AbortError') await showImage(png, imageText);
                 }
+                return;
               }
               download(png);
               haptic('success');
@@ -15378,6 +15439,8 @@
             } catch (err) {
               console.warn('[IRONLOG] Recap-Export:', err);
               toast('Export nicht möglich', { type: 'warn' });
+            } finally {
+              if (release) busy = false;
             }
           });
         }
@@ -15396,6 +15459,11 @@
 
     /* ---------- Was ist neu (Changelog) --------------------------------------------------------- */
     const CHANGELOG = [
+      { v: '3.8.2', date: '2026-12-02', items: [
+        'Recap teilen: Ein Doppeltipp öffnet nur noch ein Teilen-Menü. Klappt das Teilen nicht, zeigt IRONLOG das Bild an – auf dem iPhone gedrückt halten und „In Fotos sichern“. Keine falsche Meldung „heruntergeladen“ mehr.',
+        'Scanner: Die Kamera geht in jedem Fall aus, auch wenn er beim Umschalten auf die Makrokamera geschlossen wird.',
+        'Kleinere Korrekturen: kein Recap für Einheiten nur mit Aufwärmsätzen, Bestwert auf der Karte trotz langer Übungsnamen sichtbar, Darstellung auf sehr kleinen iPhones.'
+      ] },
       { v: '3.8.1', date: '2026-12-02', items: [
         'Check-in bearbeiten: Werte für Unterarm und Unterschenkel links/rechts gehen beim Speichern nicht mehr verloren.',
         'Zielgewicht auf die andere Seite deines aktuellen Gewichts geändert: Es gilt nicht mehr sofort als erreicht, die Zählung beginnt neu.',

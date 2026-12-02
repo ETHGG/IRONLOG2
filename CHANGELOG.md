@@ -2,6 +2,24 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 3.8.2 – 02.12.2026
+Unabhängige Prüfung (Oberfläche, iPhone, Offline) – bestätigte Funde behoben. Keine Sicherheitslücke, kein Datenverlust gefunden.
+- **Scanner:** Wurde er genau beim Umschalten auf die Makrokamera des iPhones geschlossen, blieb die zweite Kamera an.
+  Jetzt wird jede geöffnete Kamera beendet.
+- **Recap teilen/sichern:** Ein Export zur Zeit – ein Doppeltipp öffnet kein zweites Teilen-Menü und lädt nichts
+  zusätzlich herunter. Lässt Safari das Teilen nicht zu, zeigt IRONLOG das fertige Bild (gedrückt halten → „In Fotos
+  sichern“) statt eines stillen Downloads mit falscher Erfolgsmeldung. Android-App ohne Brücke und iPhone ohne
+  Bild-Teilen: „Recap als Bild anzeigen“ statt eines Downloads, der dort nichts bewirkt. Fehlermeldungen der
+  Android-App werden nicht mehr doppelt vorangestellt („Speichern fehlgeschlagen: Speichern fehlgeschlagen …“).
+- **Recap-Karte:** kein Recap für Einheiten nur mit Aufwärmsätzen; ohne Energie-Wert heißt die Kachel „Übungen“ statt
+  „Energie“; bei langen Übungsnamen wird der Name gekürzt, nicht der Bestwert.
+- **Darstellung:** 320 pt Breite – „Bearbeiten“ passt im Verlauf, „Ober-/Unterschenkel“ wird an der Wortfuge getrennt;
+  „Nochmal eintragen“ in Ernährung wird nicht mehr vom haftenden Hauptknopf angeschnitten.
+- **Tests:** Scanner-Test hält sich an `E2E_ONLY`; neue Browser-Tests für Doppeltipp, verweigertes Teilen, Android-App
+  ohne Brücke, Kamera beim Schließen während des Umschaltens, Einheit nur mit Aufwärmsätzen.
+- Bewusst unverändert: Die Online-Suche in „Eintragen“ fragt Open Food Facts nach kurzer Tipp-Pause automatisch an
+  (seit 2.3.0, wie bei Yazio).
+
 ## 3.8.1 – 02.12.2026
 Unabhängige Prüfung (Logik und Daten) – bestätigte Funde behoben:
 - **Datenverlust behoben:** Beim Bearbeiten eines Check-ins mit Unterarm/Unterschenkel links/rechts stand der Schalter
