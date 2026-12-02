@@ -2,6 +2,12 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 3.6.0 – 02.12.2026
+- **Neue Umfänge:** Unterarm und Unterschenkel im Check-in – wie Oberarm und Oberschenkel entspannt und angespannt,
+  für beide Seiten zusammen oder links/rechts getrennt. Erscheinen in „Aktuelle Maße“, im Check-in-Verlauf und im Backup.
+- **Figur:** Unterarme und Unterschenkel werden nach den Maßen gezeichnet (je Seite), beschriftet und als eigene
+  Farbzonen eingeordnet (angespannt − entspannt). Ohne diese Maße sieht die Figur aus wie bisher.
+
 ## 3.5.1 – 02.12.2026
 - Drei weitere Farbschemata aus „ironlog-test“: Rot, Gelb und Orange (Grün, Blau und Lila gab es bereits als Graphit,
   Ozean und Violett).

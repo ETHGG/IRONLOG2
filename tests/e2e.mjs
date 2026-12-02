@@ -309,6 +309,40 @@ await check('Körperprofil: Größe & Geschlecht bleiben gespeichert, Verbrauch 
   await p.waitForTimeout(400); assert.match(await p.locator('.bfig').first().textContent(), /Gewicht[\s\S]*80/);
 });
 
+await check('Unterarm und Unterschenkel: im Check-in erfassen (L/R, entspannt/angespannt), Figur zeigt Werte und Farbzonen', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true], ['bodyProfile', { heightCm: 182, sex: 'm' }]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(200);
+  await p.locator('[data-act="stats-tab"][data-v="body"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-act="body-checkin"]').first().click(); await p.waitForTimeout(350);
+  await top(p).locator('#bc-kg, input[data-n-input="kg"]').first().fill('90');
+  await top(p).locator('[data-n="measures"]').click(); await p.waitForTimeout(300);
+  // zunächst ein Wert für beide Seiten
+  for (const k of ['forearm_r', 'forearm_t', 'calf_r', 'calf_t']) assert.equal(await top(p).locator(`input[data-k="${k}"]`).count(), 1, k);
+  assert.equal(await top(p).locator('input[data-k="forearmL_r"]').count(), 0);
+  // links/rechts getrennt
+  await top(p).locator('input[data-n-input="sided"]').check(); await p.waitForTimeout(250);
+  const vals = { forearmL_r: '31', forearmL_t: '32,8', forearmR_r: '31,5', forearmR_t: '32,4', calfL_r: '41', calfL_t: '42,6', calfR_r: '40,5', calfR_t: '41' };
+  for (const [k, v] of Object.entries(vals)) await top(p).locator(`input[data-k="${k}"]`).fill(v);
+  assert.equal(await top(p).locator('input[data-k="calfL_t"]').getAttribute('aria-label'), 'Unterschenkel L angespannt in cm');
+  await top(p).locator('form > button[type="submit"]').click(); await p.waitForTimeout(500);
+  assert.equal(await p.locator('#sheet-root .layer.is-open').count(), 0, 'Check-in gespeichert');
+  // gespeichert wie die anderen Umfänge
+  const saved = await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('bodyWeights'); g.onsuccess = () => res(g.result.value[0].m); }; }));
+  assert.deepEqual(saved, { forearmL_r: 31, forearmL_t: 32.8, forearmR_r: 31.5, forearmR_t: 32.4, calfL_r: 41, calfL_t: 42.6, calfR_r: 40.5, calfR_t: 41 });
+  // Figur: Werte je Seite und vier Farbzonen (zwei Unterarme, zwei Unterschenkel)
+  const fig = (await p.locator('.bfig-svg').textContent()).replace(/\s+/g, ' ');
+  assert.match(fig, /Unterarm L 31 cm ?R 31,5 cm/);
+  assert.match(fig, /Unterschenkel L 41 cm ?R 40,5 cm/);
+  assert.equal(await p.locator('.bfig-zones rect').count(), 4);
+  assert.equal(await p.evaluate(() => { const s = document.querySelector('.bfig-svg').getBoundingClientRect(); return [...document.querySelectorAll('.bfig-svg text')].every((t) => { const r = t.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.bottom <= s.bottom + 1; }); }), true, 'Beschriftung bleibt im Bild');
+  // Tabelle „Aktuelle Maße“
+  const table = (await p.locator('.bm-table').first().innerText()).replace(/\s+/g, ' ');
+  assert.match(table, /Unterarm links 31 32,8 Unterarm rechts 31,5 32,4/);
+  assert.match(table, /Unterschenkel links 41 42,6 Unterschenkel rechts 40,5 41/);
+}, { viewport: { width: 375, height: 667 }, hasTouch: true });
+
 await check('Design 3: Fortschritts-Ringe, ⓘ-Erklärung auf Wunsch, Plan mit Wochentags-Marken', async (p) => {
   await open(p);
   await closeChangelog(p);
