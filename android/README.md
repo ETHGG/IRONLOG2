@@ -66,7 +66,6 @@ Was dann geht:
 | Funktion | Wie |
 |---|---|
 | Backup speichern | IRONLOG zeigt „Als Datei speichern“ → Android-Dialog „Speichern unter“ (Downloads, Google Drive …). Erfolg wird erst nach dem Schreiben gemeldet; schlägt das Schreiben fehl, bleibt keine leere Datei zurück. |
-| Workout-Recap speichern | Die Karte geht als PNG über `saveFileBase64(dateiname, "image/png", base64)` in denselben Dialog „Speichern unter“. Die Kotlin-Datei übergibt dafür den MIME-Typ an den Dialog – wie die ganze Datei bisher nicht kompiliert oder auf einem Gerät getestet. |
 | Barcode-Scanner | Beim ersten Scan fragt Android nach der Kamera-Berechtigung. Die Kamera bekommt nur IRONLOG selbst. |
 | Backup laden / Samsung-Health-Import | Dateiauswahl des Systems; mehrere Dateien dort, wo IRONLOG es erlaubt. |
 | Zurück-Taste / -Geste | Schließt erst das offene Fenster in der App, dann die App – auch ab Android 16. |
