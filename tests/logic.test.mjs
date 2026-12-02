@@ -1387,13 +1387,13 @@ describe('Workout-Recap (3.7)', () => {
     setSessions([...app.S.sessions, mid]);
     assert.equal(app.sessionPRs(app.S.sessions, mid).length, 1);
   });
-  test('gleiche Leistung und Rundungsrauschen (≤ 0,15 kg e1RM) sind kein Bestwert', () => {
+  test('gleiche Leistung und Rundungsrauschen (≤ 0,15 kg e1RM) sind kein e1RM-Bestwert', () => {
     const gleich = S('c', '2026-11-28', [{ weight: 82.5, reps: 8, completed: true }]);
     const knapp = S('d', '2026-11-29', [{ weight: 82.6, reps: 8, completed: true }]);
     const klar = S('e', '2026-11-30', [{ weight: 83, reps: 8, completed: true }]);
     const all = [...app.S.sessions, gleich];
     same(app.sessionPRs(all, gleich), []);
-    same(app.sessionPRs(all, knapp), []);
+    same(app.sessionPRs(all, knapp).map((x) => x.kind), ['weight']);   // kein e1RM-Bestwert, aber 82,6 kg ist eine neue Höchstlast
     assert.equal(app.sessionPRs(all, klar).length, 1);
   });
   test('Pausentag: keine Bestwerte', () => {
@@ -1547,5 +1547,160 @@ describe('Bestwerte live am Satz (3.8)', () => {
   test('Recap bleibt unverändert: exerciseRecords ohne Datumsgrenze wie bisher', () => {
     const r = app.exerciseRecords(app.S.sessions, 'ex1', 'm1', 'z');
     same([r.bestWeight, r.count], [65, 1]);
+  });
+});
+
+describe('Unabhängige Prüfung 3.8 – behobene Funde', () => {
+  const W = (date, kg) => ({ id: `w-${date}`, date, kg });
+  const set = (weight, reps, extra = {}) => ({ weight, reps, completed: true, type: 'normal', ...extra });
+  const sess = (id, date, entries, extra = {}) => app.normSession({ id, date, splitName: 'Push', entries: entries.map(([exerciseId, machineId, sets]) => ({ exerciseId, machineId, sets })), ...extra });
+  beforeEach(() => {
+    app.S.machines = [{ id: 'm1', exerciseId: 'ex1', name: 'Langhantel', unit: 'kg' }];
+    app.S.exercises = [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }];
+    app.S.draft = null;
+  });
+
+  test('Check-in: links/rechts wird auch an Unterarm und Unterschenkel erkannt', () => {
+    assert.equal(app.hasSidedMeasures({ forearmL_r: 31, waist_r: 85 }), true);
+    assert.equal(app.hasSidedMeasures({ calfR_t: 41 }), true);
+    assert.equal(app.hasSidedMeasures({ armL_r: 38 }), true);
+    assert.equal(app.hasSidedMeasures({ thighR_r: 60 }), true);
+    assert.equal(app.hasSidedMeasures({ forearm_r: 31, calf_t: 41, arm_r: 38, waist_r: 85 }), false);
+    assert.equal(app.hasSidedMeasures(null), false);
+  });
+
+  test('Zielgewicht auf die andere Seite des aktuellen Gewichts: Zählung beginnt neu, nichts gilt sofort als erreicht', () => {
+    // Aufbau 70 → 80, inzwischen 76; neues Ziel 74 (jetzt abnehmen)
+    const up = [W('2026-11-01', 70), W('2026-11-10', 73), W('2026-11-20', 76)];
+    const g1 = app.withWeightTarget({ target: { kg: 80, setAt: '2026-11-01', startKg: 70, startDate: '2026-11-01' }, milestones: [] }, 74, up, TODAY);
+    same(g1.target, { kg: 74, setAt: TODAY, startKg: 76, startDate: TODAY });
+    const s1 = app.weightGoalStatus(g1, up, TODAY);
+    same([s1.dir, s1.reached], [-1, false]);
+    // Diät 90 → 80, inzwischen 85; neues Ziel 87
+    const down = [W('2026-11-01', 90), W('2026-11-10', 87), W('2026-11-20', 85)];
+    const g2 = app.withWeightTarget({ target: { kg: 80, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' }, milestones: [] }, 87, down, TODAY);
+    same(g2.target, { kg: 87, setAt: TODAY, startKg: 85, startDate: TODAY });
+    same([app.weightGoalStatus(g2, down, TODAY).dir, app.weightGoalStatus(g2, down, TODAY).reached], [1, false]);
+    // weiter weg in derselben Richtung: Start bleibt
+    const g3 = app.withWeightTarget({ target: { kg: 80, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' }, milestones: [] }, 82, down, TODAY);
+    same(g3.target, { kg: 82, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' });
+  });
+
+  test('kleine Lasten: eine Wiederholung mehr ist ein Bestwert, Rauschen bei großen Lasten weiterhin nicht', () => {
+    const hist = (w, r) => [sess('a', '2026-11-20', [['ex1', 'm1', [set(w, r)]]])];
+    const pr = (w0, r0, w, r) => app.detectSetPR({ sessions: hist(w0, r0), exerciseId: 'ex1', machineId: 'm1', set: set(w, r) }).isPR;
+    assert.equal(pr(4, 12, 4, 13), true);
+    assert.equal(pr(3, 10, 3, 11), true);
+    assert.equal(pr(2.5, 15, 2.5, 16), true);
+    assert.equal(pr(4, 12, 4, 12), false);
+    assert.equal(pr(60, 8, 60.1, 8), true);                  // neue Höchstlast …
+    assert.equal(app.detectSetPR({ sessions: hist(60, 8), exerciseId: 'ex1', machineId: 'm1', set: set(60.1, 8) }).isE1rmPR, false);   // … aber kein e1RM-Bestwert
+    assert.equal(app.e1rmBeats(5.733, 5.6), true);
+    assert.equal(app.e1rmBeats(74.6, 74.5), false);
+    assert.equal(app.e1rmBeats(74.66, 74.5), true);
+    assert.equal(app.e1rmBeats(5.6, 5.6), false);
+    const s2 = sess('b', '2026-11-27', [['ex1', 'm1', [set(4, 13)]]]);
+    assert.equal(app.sessionPRs([...hist(4, 12), s2], s2).length, 1);
+  });
+
+  test('dieselbe Übung zweimal in einer Einheit: ein Bestwert, nicht zwei – im Recap und am Satz', () => {
+    const a = sess('a', '2026-11-20', [['ex1', 'm1', [set(60, 8)]]]);
+    const b = sess('b', '2026-11-27', [['ex1', 'm1', [set(60, 10)]], ['ex1', 'm1', [set(60, 10)]]]);
+    const prs = app.sessionPRs([a, b], b);
+    assert.equal(prs.length, 1);
+    same([prs[0].kind, prs[0].weight, prs[0].reps], ['e1rm', 60, 10]);
+    assert.equal(app.buildRecapData({ session: b, sessions: [a, b], exercises: app.S.exercises, machines: app.S.machines }).prs.length, 1);
+    // laufende Einheit: der zweite Eintrag sieht die Sätze des ersten
+    setSessions([a]);
+    const e1 = { entryId: 'e1', exerciseId: 'ex1', machineId: 'm1', sets: [set('60', '10')] };
+    const e2 = { entryId: 'e2', exerciseId: 'ex1', machineId: 'm1', sets: [set('60', '10')] };
+    const other = { entryId: 'e3', exerciseId: 'ex2', machineId: 'm9', sets: [set('200', '10')] };
+    app.S.draft = { date: TODAY, editingSessionId: null, entries: [e1, other, e2] };
+    same(app.draftSiblingSets(e1), []);
+    assert.equal(app.draftSiblingSets(e2).length, 1);
+    assert.equal(app.setRecordCheck(app.draftRecords(e1), e1.sets[0], app.draftSiblingSets(e1)).isPR, true);
+    assert.equal(app.setRecordCheck(app.draftRecords(e2), e2.sets[0], app.draftSiblingSets(e2)).isPR, false);
+  });
+
+  test('Abhaken in beliebiger Reihenfolge: gefeiert wird dieselbe Leistung nur einmal', () => {
+    setSessions([sess('a', '2026-11-20', [['ex1', 'm1', [set(60, 8)]]])]);
+    const s1 = set('60', '10', { completed: false });
+    const s2 = set('60', '10');
+    const e = { entryId: 'e1', exerciseId: 'ex1', machineId: 'm1', sets: [s1, s2] };
+    app.S.draft = { date: TODAY, editingSessionId: null, entries: [e] };
+    assert.equal(app.setRecordCheck(app.draftRecords(e), s2, app.draftSiblingSets(e, true)).isPR, true, 'Satz 2 zuerst abgehakt');
+    s1.completed = true;
+    assert.equal(app.setRecordCheck(app.draftRecords(e), s1, app.draftSiblingSets(e, true)).isPR, false, 'Satz 1 danach: schon geschafft');
+    const s3 = set('65', '10');
+    e.sets.push(s3);
+    assert.equal(app.setRecordCheck(app.draftRecords(e), s3, app.draftSiblingSets(e, true)).isPR, true, 'mehr ist wieder ein Bestwert');
+  });
+
+  test('neue Höchstlast erscheint auch im Recap (wie die Marke am Satz)', () => {
+    const a = sess('a', '2026-11-20', [['ex1', 'm1', [set(60, 8), set(65, 3)]]]);
+    const b = sess('b', '2026-11-27', [['ex1', 'm1', [set(70, 1)]]]);
+    const prs = app.sessionPRs([a, b], b);
+    same(prs.map((x) => [x.kind, x.weight, x.reps, x.prevBestWeight]), [['weight', 70, 1, 65]]);
+    const beides = sess('c', '2026-11-28', [['ex1', 'm1', [set(72.5, 5)]]]);
+    same(app.sessionPRs([a, b, beides], beides).map((x) => x.kind), ['e1rm']);          // e1RM geht vor, keine Doppelnennung
+  });
+
+  test('zwei Einheiten am selben Tag: die frühere behält ihren Bestwert', () => {
+    const alt = sess('a', '2026-11-20', [['ex1', 'm1', [set(75, 8)]]]);
+    const am = sess('am', '2026-11-27', [['ex1', 'm1', [set(80, 8)]]], { timestamp: 1000 });
+    const pm = sess('pm', '2026-11-27', [['ex1', 'm1', [set(85, 8)]]], { timestamp: 2000 });
+    assert.equal(app.sessionPRs([alt, am, pm], am).length, 1);
+    assert.equal(app.sessionPRs([alt, am, pm], pm).length, 1);
+    // Bearbeiten der Morgen-Einheit: die Abend-Einheit zählt nicht mit
+    setSessions([alt, am, pm]);
+    const e = { entryId: 'e1', exerciseId: 'ex1', machineId: 'm1', sets: [set('80', '8')] };
+    app.S.draft = { date: '2026-11-27', editingSessionId: 'am', entries: [e] };
+    assert.equal(app.draftRecords(e).bestWeight, 75);
+    app.S.draft = { date: '2026-11-27', editingSessionId: 'pm', entries: [e] };
+    assert.equal(app.draftRecords(e).bestWeight, 80);
+    app.S.draft = { date: '2026-11-27', editingSessionId: null, entries: [e] };      // dritte, neue Einheit am selben Tag
+    assert.equal(app.draftRecords(e).bestWeight, 85);
+  });
+
+  test('Recap: bei mehr als fünf Übungen die mit den meisten Arbeitssätzen, in der Reihenfolge der Einheit', () => {
+    const exs = Array.from({ length: 6 }, (_, i) => ({ id: `x${i}`, name: `Übung ${i}`, category: 'Brust' }));
+    const s = app.normSession({ id: 'v', date: TODAY, splitName: 'Ganzkörper', entries: exs.map((e, i) => ({ exerciseId: e.id, machineId: `mx${i}`, unit: 'kg',
+      sets: Array.from({ length: i === 5 ? 6 : (i === 0 ? 2 : 1) }, () => set(i === 5 ? 200 : 10, 10)) })) });
+    const d = app.buildRecapData({ session: s, sessions: [s], exercises: exs, machines: [] });
+    const names = d.topExercises.map((t) => t.name);
+    assert.equal(names.length, 5);
+    assert.ok(names.includes('Übung 5'), 'die Übung mit 6 Sätzen fehlt nicht');
+    assert.equal(names[0], 'Übung 0');
+    assert.equal(names[4], 'Übung 5');
+    same(Object.keys(d.topExercises[0]).sort(), ['bestLabel', 'name', 'sets', 'unit']);
+  });
+
+  test('Trend bei unregelmäßigem Wiegen: Rate und Trendgewicht stimmen auf einer Geraden exakt', () => {
+    const line = (offsets) => app.normWeightList(offsets.map((o, i) => ({ id: `w${i}`, date: app.addDays(TODAY, -o), kg: 88 + (0.5 / 7) * o })));   // −0,5 kg/Woche, heute 88,0
+    for (const offsets of [[27, 26, 25, 24, 0], [27, 26, 25, 2, 1, 0], [25, 24, 23, 22, 21, 20, 19, 0], [27, 20, 19, 11, 3, 0]]) {
+      const tr = app.weightTrend(line(offsets), TODAY);
+      assert.equal(tr.ok, true, `${offsets}`);
+      near(tr.ratePerWeek, -0.5, 0.002, `Rate bei ${offsets}: ${tr.ratePerWeek}`);
+      near(tr.trendKg, 88, 0.01, `Trendgewicht bei ${offsets}: ${tr.trendKg}`);
+      tr.smoothed.forEach((p, i) => near(p.kg, 88 + (0.5 / 7) * offsets[i], 0.01));
+      const fc = app.weightForecast(tr, 87, -1);
+      near(fc.days.mid, 14, 0.8, `Prognose bei ${offsets}: ${fc.days && fc.days.mid}`);
+    }
+  });
+
+  test('Hinweise der Prognose passen zum Stand', () => {
+    const few = app.forecastHint({ status: 'few' }, { n: 7, spanDays: 6 });
+    assert.match(few.short, /ab 10 Tagen/);
+    assert.match(app.forecastHint({ status: 'few' }, { n: 2, spanDays: 3 }).short, /ab 5 Check-ins/);
+    const stall = app.forecastHint({ status: 'stall' }, { n: 6, spanDays: 12, ratePerWeek: 0.01 });
+    assert.match(stall.long, /über die letzten 12 Tage/);
+    assert.doesNotMatch(stall.long, /vier Wochen/);
+  });
+
+  test('„Alles zurücksetzen“ nimmt auch das Zielgewicht mit', async () => {
+    app.Nutri.weightGoals = app.normWeightGoals({ target: { kg: 80, setAt: TODAY, startKg: 90, startDate: TODAY }, milestones: [{ id: 'a', kg: 85 }] });
+    await app.factoryReset();
+    same(app.Nutri.weightGoals, { target: null, milestones: [] });
+    assert.equal(app.S.sessions.length, 0);
   });
 });

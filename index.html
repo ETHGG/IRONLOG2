@@ -5383,7 +5383,7 @@
       next.splits.forEach((sp, i) => { sp.order = i + 1; });
       const targets = { ...DEFAULT_VOLUME_TARGETS };
       await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, seenChangelogV2: false });
-      Nutri.netDraft = null; Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null); Nutri.loaded = true; Nutri.touch();
+      Nutri.netDraft = null; Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null); Nutri.weightGoals = normWeightGoals(null); Nutri.loaded = true; Nutri.touch();
       S.exercises = next.exercises;
       S.machines = next.machines;
       S.splits = next.splits;
@@ -6509,7 +6509,7 @@
             <button type="button" class="btn btn--sm btn--soft" data-act="discard-edits">Verwerfen</button>
           </div>` : ''}
 
-        ${saved && !rest && counts.total > 0 ? html`
+        ${saved && !d.editDirty && !rest && counts.total > 0 ? html`
           <div class="recap-banner" data-key="recap-banner">
             <div class="recap-banner-text"><b>Workout-Recap bereit</b><span>Teile deine Leistungsdaten als Telemetrie-Karte</span></div>
             <button type="button" class="btn btn--tonal btn--sm" data-act="open-recap">${icon('image')}Recap-Karte</button>
@@ -6671,7 +6671,8 @@
                 <div class="set-rows" data-animate-children>
                   ${(() => {
                     const rec = entry.sets.some((s) => s.completed) ? draftRecords(entry) : null;   // nur suchen, wenn etwas abgehakt ist
-                    return entry.sets.map((s, j) => setRow(entry, s, j, chipTexts[j], unit, rec));
+                    const before = rec ? draftSiblingSets(entry) : [];
+                    return entry.sets.map((s, j) => setRow(entry, s, j, chipTexts[j], unit, rec, before));
                   })()}
                 </div>
               </div>
@@ -6682,7 +6683,7 @@
         </article>`;
     }
 
-    function setRow(entry, s, j, chipText, unit, rec = null) {
+    function setRow(entry, s, j, chipText, unit, rec = null, before = []) {
       const ghost = ghostSet(entry, j);
       const explicitP = s.partials !== null && s.partials !== undefined;
       const ghostP = ghost ? (Number(ghost.partials) || 0) : 0;
@@ -6690,7 +6691,7 @@
       const pState = explicitP ? (shownP > 0 ? 'is-on' : 'is-zero') : (ghostP > 0 ? 'is-ghost' : 'is-zero');
       const n = j + 1;
       const inputAttrs = raw('autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-select-on-focus');
-      const pr = s.completed && rec ? setRecordCheck(rec, s, entry.sets.slice(0, j)) : null;
+      const pr = s.completed && rec ? setRecordCheck(rec, s, before.concat(entry.sets.slice(0, j))) : null;
       const prLabel = pr && pr.isPR ? prChipLabel(pr, unit) : '';
 
       return html`
@@ -7093,7 +7094,8 @@
           d.timerStartedAt = Date.now();
           syncTimerInterval();
         }
-        checkedPr = setRecordCheck(draftRecords(entry), set, entry.sets.slice(0, j));
+        // gefeiert wird nur, was heute noch kein anderer abgehakter Satz dieser Übung geschafft hat (egal in welcher Reihenfolge)
+        checkedPr = setRecordCheck(draftRecords(entry), set, draftSiblingSets(entry, true));
         if (checkedPr.isPR) { const r = el.getBoundingClientRect(); burstAt = { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; }
         haptic(checkedPr.isPR ? 'success' : 'tap');
       } else {
@@ -9961,6 +9963,9 @@
     const BODY_SINGLE = [['neck', 'Hals']];
     const BODY_PAIRS = [['chest', 'Brust', false], ['shoulders', 'Schultern', false], ['waist', 'Taille', false], ['hip', 'Hüfte', false], ['arm', 'Oberarm', true], ['forearm', 'Unterarm', true], ['thigh', 'Oberschenkel', true], ['calf', 'Unterschenkel', true]];
     const BODY_LEGACY = { waist: 'waist_r', hip: 'hip_r' };   // bis 2.7: ein Wert → entspannt
+    /** Schlüssel eines Seitenwerts („armL_r“, „calfR_t“ …) – aus BODY_PAIRS abgeleitet, damit neue Umfänge nicht vergessen werden. */
+    const BODY_SIDED_KEY = new RegExp(`^(${BODY_PAIRS.filter((p) => p[2]).map((p) => p[0]).join('|')})[LR]_`);
+    const hasSidedMeasures = (m) => Object.keys(m || {}).some((k) => BODY_SIDED_KEY.test(k));
     const BODY_KEYS = (() => {
       const out = BODY_SINGLE.map(([k, label]) => ({ key: k, label, short: label }));
       for (const [base, label, sided] of BODY_PAIRS) {
@@ -10159,8 +10164,12 @@
       if (kg === null) return { target: null, milestones: [] };
       const next = Math.round(kg * 10) / 10;
       const st = g.target ? weightGoalStatus(g, weights, today) : null;
-      const keep = Boolean(st && st.startKg !== null && !st.reached && Math.sign(next - st.startKg) === st.dir);
-      if (keep) return normWeightGoals({ target: { ...g.target, kg: next, startKg: st.startKg, startDate: st.startDate }, milestones: g.milestones });
+      if (st && st.startKg !== null && !st.reached && Math.sign(next - st.startKg) === st.dir) {
+        const kept = normWeightGoals({ target: { ...g.target, kg: next, startKg: st.startKg, startDate: st.startDate }, milestones: g.milestones });
+        // Liegt das neue Ziel schon hinter dem bisherigen Weg (z. B. von „zunehmen auf 80“ bei 76 kg auf 74), wäre es
+        // mit dem alten Start sofort „erreicht“ – dann beginnt die Zählung beim aktuellen Gewicht neu.
+        if (!weightGoalStatus(kept, weights, today).reached) return kept;
+      }
       const list = kgList(weights).filter((w) => w.date <= today);
       const latest = list.length ? list[list.length - 1] : null;
       return normWeightGoals({ target: { kg: next, setAt: today, startKg: latest ? latest.kg : null, startDate: today }, milestones: g.milestones });
@@ -10257,22 +10266,27 @@
       const q = Math.pow(WG.keepPerDay, step);
       const lag = (step * q) / (1 - q);                         // Nachlauf des Mittelwerts in Tagen
       let t = (rawFit.intercept - rawFit.slope * step) - lag * rawFit.slope;
+      // Der Mittelwert „gehört“ nicht zum Tag des Check-ins, sondern zu einem früheren Zeitpunkt – wie weit früher, hängt
+      // von den Abständen ab. tx führt diesen Zeitpunkt mit (derselbe Mittelwert über die Tage). Auf einer Geraden liegt
+      // (tx, t) dann bei jedem Wiege-Rhythmus exakt; vorher war die Rate nach Wiegepausen verzerrt.
+      let tx = -step - lag;
       let prevX = -step;
       const smoothed = [];
       for (const p of pts) {
         const x = p.x - x0;
         const keep = Math.pow(WG.keepPerDay, x - prevX);
         t = keep * t + (1 - keep) * p.y;
+        tx = keep * tx + (1 - keep) * x;
         prevX = x;
-        smoothed.push({ date: p.date, x, y: t });
+        smoothed.push({ date: p.date, x: tx, at: x, y: t });
       }
       const fit = linFit(smoothed);
       const rate = fit.slope * 7;
       out.ok = true;
-      out.smoothed = smoothed.map((s) => ({ date: s.date, kg: s.y }));
+      out.smoothed = smoothed.map((s) => ({ date: s.date, kg: s.y + fit.slope * (s.at - s.x) }));
       out.ratePerWeek = rate;
       out.seRatePerWeek = Math.max(rawFit.se !== null ? rawFit.se * 7 : 0, Math.abs(rate) * 0.1, 0.03);
-      out.trendKg = t + lag * fit.slope;
+      out.trendKg = t + fit.slope * (prevX - tx);
       out.kcalPerDay = (rate / 7) * WG.kcalPerKg;
       return out;
     }
@@ -10348,11 +10362,11 @@
     function forecastHint(fc, trend) {
       switch (fc.status) {
         case 'few': return {
-          short: 'Prognose ab 5 Check-ins',
+          short: trend && trend.n >= WG.minCheckins ? `Prognose ab ${WG.minSpanDays} Tagen` : `Prognose ab ${WG.minCheckins} Check-ins`,
           long: `Für eine Prognose braucht es mindestens ${WG.minCheckins} Gewichts-Check-ins über ${WG.minSpanDays} Tage. In den letzten ${WG.windowDays} Tagen: ${plural(trend ? trend.n : 0, 'Check-in', 'Check-ins')}${trend && trend.n > 1 ? ` über ${plural(trend.spanDays, 'Tag', 'Tage')}` : ''}.` };
         case 'stall': return {
           short: 'aktuell kein Fortschritt',
-          long: `Aktuell kein Fortschritt Richtung Ziel – dein Gewicht ist seit vier Wochen praktisch stabil (${fmtKgRate(trend.ratePerWeek)}).` };
+          long: `Aktuell kein Fortschritt Richtung Ziel – dein Gewicht ist über die letzten ${plural(trend.spanDays, 'Tag', 'Tage')} praktisch stabil (${fmtKgRate(trend.ratePerWeek)}).` };
         case 'wrong': return {
           short: 'Trend geht vom Ziel weg',
           long: `Aktuell kein Fortschritt Richtung Ziel – der Trend geht gerade in die andere Richtung (${fmtKgRate(trend.ratePerWeek)}).` };
@@ -13983,13 +13997,14 @@
     function openCheckinSheet({ checkin = null }) {
       const today = todayIso();
       const list = Nutri.weights;
-      const lastSided = list.slice().reverse().find((c) => c.m && Object.keys(c.m).some((k) => /^(arm|thigh)[LR]_/.test(k)));
+      const lastSided = list.slice().reverse().find((c) => c.m && hasSidedMeasures(c.m));
       const st = {
         date: checkin ? checkin.date : today,
         kg: checkin && checkin.kg !== undefined ? numToInput(checkin.kg) : '',
         note: checkin ? checkin.note || '' : '',
         m: Object.fromEntries(Object.entries((checkin && checkin.m) || {}).map(([k, v]) => [k, numToInput(v)])),
-        sided: checkin ? Object.keys(checkin.m || {}).some((k) => /^(arm|thigh)[LR]_/.test(k)) : Boolean(lastSided),
+        sided: checkin ? hasSidedMeasures(checkin.m) : Boolean(lastSided),
+        sidedToggled: false,
         showMeasures: Boolean(checkin && checkin.m)
       };
       const prevOf = (key) => prevBodyValue(Nutri.weights, st.date, key);
@@ -14089,7 +14104,7 @@
           el.addEventListener('change', (e) => {
             const t = e.target;
             if (t.dataset.nInput === 'date' && isValidIso(t.value)) { st.date = t.value > today ? today : t.value; rerender(); }
-            else if (t.dataset.nInput === 'sided') { st.sided = t.checked; rerender(); }
+            else if (t.dataset.nInput === 'sided') { st.sided = t.checked; st.sidedToggled = true; rerender(); }
           });
           el.addEventListener('click', (e) => {
             const b = e.target.closest('[data-n]');
@@ -14127,8 +14142,10 @@
             }
             if (kg === null && !Object.keys(m).length) return fail('Bitte mindestens das Gewicht oder ein Maß eintragen.', '#bc-kg');
             const date = isValidIso(st.date) && st.date <= today ? st.date : today;
-            // Bearbeiten: ausgeblendete Felder des alten Check-ins bleiben erhalten, wenn die Maße gar nicht geöffnet wurden
-            const keepM = checkin && !st.showMeasures ? (checkin.m || {}) : {};
+            // Bearbeiten: Was das Formular nicht zeigt, bleibt erhalten – außer der Schalter „links/rechts“ wurde bewusst
+            // umgelegt (dann ersetzt die neue Ansicht die alte). Vorher gingen so Seitenwerte beim Korrigieren verloren.
+            const keepM = checkin && !(st.showMeasures && st.sidedToggled)
+              ? Object.fromEntries(Object.entries(checkin.m || {}).filter(([k]) => !visible.has(k))) : {};
             Nutri.saveWeight({ id: checkin ? checkin.id : uid('bw'), date, kg: kg === null ? undefined : kg, m: { ...keepM, ...m }, note: st.note, createdAt: Date.now() });
             haptic('success');
             handle.close();
@@ -14876,7 +14893,7 @@
     ];
 
     /** Bisherige Bestwerte (e1RM, Maximalgewicht, Satzvolumen) einer Übung an einem Gerät. */
-    function exerciseRecords(sessions, exerciseId, machineId, excludeSessionId = null, untilDate = null) {
+    function exerciseRecords(sessions, exerciseId, machineId, excludeSessionId = null, untilDate = null, untilTs = null) {
       let bestE1rm = 0;
       let bestWeight = 0;
       let bestSetVolume = 0;
@@ -14886,6 +14903,7 @@
         if (!sess || !Array.isArray(sess.entries) || !isWorkoutSession(sess)) continue;
         if (excludeSessionId && sess.id === excludeSessionId) continue;
         if (untilDate && sess.date > untilDate) continue;
+        if (untilDate && untilTs !== null && sess.date === untilDate && (sess.timestamp || 0) > untilTs) continue;   // später am selben Tag
         for (const entry of sess.entries) {
           if (entry.exerciseId !== exerciseId || entry.machineId !== machineId) continue;
           let hadWork = false;
@@ -14905,6 +14923,9 @@
       }
       return { bestE1rm, bestWeight, bestSetVolume, bestDate, count };
     }
+
+    /** e1RM-Bestwert erst ab einem spürbaren Abstand (Rundungsrauschen): 0,15 kg – bei kleinen Lasten 0,5 %, damit dort eine Wiederholung mehr zählt. */
+    const e1rmBeats = (e1, best) => e1 > best + Math.min(0.15, Math.max(0, best) * 0.005) + 1e-9;
 
     /**
      * Schlägt ein einzelner Satz die bisherigen Bestwerte? `rec` = exerciseRecords(…) der früheren Einheiten,
@@ -14929,7 +14950,7 @@
         bestWeight = Math.max(bestWeight, sw);
       }
       const e1rm = calcE1RM(w, reps, set.partials);
-      const isE1rmPR = e1rm > bestE1rm + 0.15;
+      const isE1rmPR = e1rmBeats(e1rm, bestE1rm);
       const isWeightPR = w > bestWeight + 0.01;
       const r1 = (v) => Math.round(v * 10) / 10;
       return { isPR: isE1rmPR || isWeightPR, isE1rmPR, isWeightPR, e1rm: r1(e1rm), prevBestE1rm: r1(bestE1rm), deltaE1rm: r1(e1rm - bestE1rm), weight: w, reps, prevBestWeight: bestWeight };
@@ -14947,8 +14968,24 @@
       if (pr.isWeightPR) return `${unit === 'pin' ? 'Stufen-PR' : 'Gewichts-PR'} · ${fmtLoad(pr.weight, unit)}`;
       return unit === 'pin' ? `Bestwert · ${fmtLoad(pr.weight, unit)} × ${pr.reps}` : `e1RM-PR · ${fmtLoad(pr.e1rm, unit)}`;
     }
-    /** Bestwerte, gegen die die laufende (oder bearbeitete) Einheit antritt. */
-    const draftRecords = (entry) => exerciseRecords(S.sessions, entry.exerciseId, entry.machineId, (S.draft && S.draft.editingSessionId) || null, (S.draft && S.draft.date) || null);
+    /** Bestwerte, gegen die die laufende (oder bearbeitete) Einheit antritt – beim Bearbeiten ohne spätere Einheiten desselben Tags. */
+    function draftRecords(entry) {
+      const d = S.draft || {};
+      const own = d.editingSessionId ? S.sessions.find((s) => s.id === d.editingSessionId) : null;
+      return exerciseRecords(S.sessions, entry.exerciseId, entry.machineId, d.editingSessionId || null, d.date || null, own ? (own.timestamp || 0) : null);
+    }
+    /**
+     * Sätze derselben Übung am selben Gerät in der laufenden Einheit, die vor diesem Eintrag stehen (dieselbe Übung kann
+     * zweimal im Plan stehen) – bzw. mit all = true alle übrigen, für die Frage „wurde das heute schon gefeiert?“.
+     */
+    function draftSiblingSets(entry, all = false) {
+      const out = [];
+      for (const e of (S.draft && S.draft.entries) || []) {
+        if (e === entry) { if (all) { out.push(...e.sets); continue; } break; }
+        if (e.exerciseId === entry.exerciseId && e.machineId === entry.machineId) out.push(...e.sets);
+      }
+      return out;
+    }
 
     /** Kurze Druckwelle + schwebende Marke über dem abgehakten Satz. Bei „Bewegung reduzieren“ entfällt beides. */
     function triggerPrBurst(point, label) {
@@ -14967,26 +15004,43 @@
       setTimeout(() => { ring.remove(); badge.remove(); }, 1250);
     }
 
-    /** Neue Bestwerte (e1RM) einer gespeicherten Einheit gegenüber allen früheren Einheiten – je Übung der beste Satz. */
+    /**
+     * Neue Bestwerte einer gespeicherten Einheit gegenüber allen früheren Einheiten – je Übung und Gerät höchstens einer
+     * (auch wenn die Übung zweimal in der Einheit steht): zuerst das e1RM (bester Satz), sonst eine neue Höchstlast.
+     * Damit zeigt der Recap dieselben Bestwerte wie die Marken am Satz. „Früher“ heißt: früheres Datum oder am selben
+     * Tag vorher gespeichert.
+     */
     function sessionPRs(sessions, targetSession) {
       if (!targetSession || !Array.isArray(targetSession.entries) || !isWorkoutSession(targetSession)) return [];
-      const prior = (sessions || []).filter((s) => s && s.id !== targetSession.id && Array.isArray(s.entries) && isWorkoutSession(s) && s.date <= targetSession.date);
-      const prs = [];
+      const tts = targetSession.timestamp || 0;
+      const prior = (sessions || []).filter((s) => s && s.id !== targetSession.id && Array.isArray(s.entries) && isWorkoutSession(s)
+        && (s.date < targetSession.date || (s.date === targetSession.date && (s.timestamp || 0) <= tts)));
+      const groups = new Map();
       for (const entry of targetSession.entries) {
-        const rec = exerciseRecords(prior, entry.exerciseId, entry.machineId, targetSession.id);
+        const key = `${entry.exerciseId}|${entry.machineId}`;
+        if (!groups.has(key)) groups.set(key, { exerciseId: entry.exerciseId, machineId: entry.machineId, sets: [] });
+        for (const s of entry.sets || []) if (isWorkingSet(s) && Number(s.weight) > 0) groups.get(key).sets.push(s);
+      }
+      const r1 = (v) => Math.round(v * 10) / 10;
+      const prs = [];
+      for (const g of groups.values()) {
+        const rec = exerciseRecords(prior, g.exerciseId, g.machineId, targetSession.id);
         if (!rec.count) continue;                               // ohne Vorgeschichte kein „Bestwert“
         let bestE1 = 0;
         let bestSet = null;
-        for (const s of entry.sets || []) {
-          if (!isWorkingSet(s)) continue;
+        let heavy = null;
+        for (const s of g.sets) {
           const e1 = calcE1RM(s.weight, s.reps, s.partials);
           if (e1 > bestE1) { bestE1 = e1; bestSet = s; }
+          if (!heavy || Number(s.weight) > Number(heavy.weight)) heavy = s;
         }
-        if (bestSet && bestE1 > rec.bestE1rm + 0.15) {
-          prs.push({ exerciseId: entry.exerciseId, machineId: entry.machineId, weight: bestSet.weight, reps: bestSet.reps, e1rm: Math.round(bestE1 * 10) / 10, deltaE1rm: Math.round((bestE1 - rec.bestE1rm) * 10) / 10 });
+        if (bestSet && e1rmBeats(bestE1, rec.bestE1rm)) {
+          prs.push({ kind: 'e1rm', exerciseId: g.exerciseId, machineId: g.machineId, weight: bestSet.weight, reps: bestSet.reps, e1rm: r1(bestE1), deltaE1rm: r1(bestE1 - rec.bestE1rm) });
+        } else if (heavy && Number(heavy.weight) > rec.bestWeight + 0.01) {
+          prs.push({ kind: 'weight', exerciseId: g.exerciseId, machineId: g.machineId, weight: heavy.weight, reps: heavy.reps, e1rm: r1(calcE1RM(heavy.weight, heavy.reps, heavy.partials)), deltaE1rm: 0, prevBestWeight: rec.bestWeight });
         }
       }
-      return prs;
+      return prs.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'e1rm' ? -1 : 1));
     }
 
     /** Alle Angaben für eine Recap-Karte: Kennzahlen, Muskelgruppen (Arbeitssätze), Bestwerte, Top-Übungen. */
@@ -15016,7 +15070,7 @@
         }
         if (entrySets > 0) {
           muscleSets.set(cat, (muscleSets.get(cat) || 0) + entrySets);
-          topExercises.push({ name: nameOf(entry.exerciseId, entry), sets: entrySets, unit,
+          topExercises.push({ name: nameOf(entry.exerciseId, entry), sets: entrySets, unit, order: topExercises.length, volume: (entry.sets || []).reduce((a, s) => a + (isWorkingSet(s) ? calcSetVolume(s) : 0), 0),
             bestLabel: bestSet ? `${fmtNum(bestSet.weight)} ${unit === 'pin' ? 'Pin' : 'kg'} × ${bestSet.reps}` : `${entrySets} Sätze` });
         }
       }
@@ -15032,7 +15086,9 @@
         kcal: Math.round(Number(kcal) || 0),
         prs,
         muscles,
-        topExercises: topExercises.slice(0, 5)
+        // mehr als fünf Übungen: die mit den meisten Arbeitssätzen (bei Gleichstand das größere Volumen), in der Reihenfolge der Einheit
+        topExercises: topExercises.slice().sort((x, y) => y.sets - x.sets || y.volume - x.volume || x.order - y.order).slice(0, 5).sort((x, y) => x.order - y.order)
+          .map(({ order, volume, ...rest }) => rest)
       };
     }
 
@@ -15175,7 +15231,7 @@
         ctx.fillStyle = '#f5f6f8';
         ctx.font = `600 24px ${FONT}`;
         const first = data.prs[0];
-        ctx.fillText(fit(`${first.name}: ${fmtNum(first.weight)} × ${first.reps} (+${fmtNum(first.deltaE1rm, 1)} e1RM)`, W - 216), 108, cursorY + 82);
+        ctx.fillText(fit(`${first.name}: ${fmtNum(first.weight)} × ${first.reps} (${first.kind === 'weight' ? 'neue Höchstlast' : `+${fmtNum(first.deltaE1rm, 1)} e1RM`})`, W - 216), 108, cursorY + 82);
         cursorY += 136;
       }
       // Muskelgruppen
@@ -15406,7 +15462,7 @@
         prevBodyValue, checkinDeltas, latestBodyValues, mergeCheckins, BODY_KEYS,
         weightTrendSeries, sessionEnergy, eatByDate, ENERGY, parseKcal, planDayDisplay, nutriAfter, goalGap, normNetDraft, normBodyProfile, bodyFigureModel, bodyFigureGeometry, bodyFigureZones, FIGURE_CLASSES, smoothPath, navyBodyFat, rfmBodyFat, hybridBodyFat, bodyAnchor, waistSteady,
         parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
-        CHANGELOG, THEMES, themeById, RECAP_STYLES, exerciseRecords, sessionPRs, buildRecapData, recapAccent, setRecordCheck, detectSetPR, prChipLabel, WG, normWeightGoals, withWeightTarget, weightGoalStatus, linFit, weightTrend, hallDays, weightForecast, fmtForecastSpan, fmtApproxDate, forecastHint,
+        CHANGELOG, THEMES, themeById, RECAP_STYLES, exerciseRecords, sessionPRs, buildRecapData, recapAccent, setRecordCheck, detectSetPR, prChipLabel, e1rmBeats, draftRecords, draftSiblingSets, hasSidedMeasures, factoryReset, WG, normWeightGoals, withWeightTarget, weightGoalStatus, linFit, weightTrend, hallDays, weightForecast, fmtForecastSpan, fmtApproxDate, forecastHint,
         finishDraft, calendarMonth, upsertSession,
         html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion
       });
