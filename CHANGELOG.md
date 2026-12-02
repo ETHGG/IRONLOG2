@@ -2,6 +2,18 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 3.8.0 – 02.12.2026
+- **Bestwerte live im Training:** Wird ein Satz abgehakt, der die bisherige Bestleistung an diesem Gerät schlägt,
+  erscheint unter dem Satz eine Marke: „Gewichts-PR · 70 kg“ (mehr Last als je zuvor) oder „e1RM-PR · 84 kg“
+  (höhere geschätzte Maximalkraft). Dazu Druckwelle und schwebende Marke am Haken, Vibration und eine kurze Meldung
+  mit dem alten Bestwert. Übernommen aus „GymTracker“ (IRONLOG 4.0).
+- Verglichen wird mit allen früheren Einheiten (beim Nachtragen: bis zu deren Datum) und mit den Sätzen davor in
+  derselben Übung – wer denselben Satz wiederholt, bekommt keine zweite Marke. Ohne Vorgeschichte gibt es keinen
+  Bestwert; Aufwärmsätze zählen nicht.
+- „Gewichts-PR“ zeigt die Last des Satzes (nicht das hochgerechnete e1RM). Pin-Geräte: „Stufen-PR · Pin 8“ bzw.
+  „Bestwert · Pin 7 × 12“, weil ein e1RM in Pin-Stufen nichts aussagt.
+- Bei „Bewegung reduzieren“ entfällt die Animation, die Marke bleibt. Reine Anzeige – gespeichert wird nichts Neues.
+
 ## 3.7.0 – 02.12.2026
 - **Workout-Recap:** jede gespeicherte Einheit als Bild (1080 × 1350) in drei Stilen – OLED Carbon, Nebula Glow,
   Telemetrie. Auf der Karte: Arbeitssätze, Tonnage, Dauer, Energie, neue Bestwerte (e1RM gegenüber allen früheren

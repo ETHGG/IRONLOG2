@@ -667,6 +667,104 @@ function ean13Modules(code) {
   return `${bits}101`;
 }
 
+/** Legt eine Einheit von vor einer Woche in den Verlauf (Push: erste drei Übungen, je 60 × 8 und 60 × 7) und lädt neu. */
+async function seedLastWeek(p) {
+  await p.evaluate(() => new Promise((res, rej) => {
+    const rq = indexedDB.open('GymProgressDB', 1);
+    rq.onsuccess = () => {
+      const db = rq.result;
+      const tx = db.transaction(['splits', 'sessions', 'meta'], 'readwrite');
+      tx.objectStore('splits').getAll().onsuccess = (e) => {
+        const push = e.target.result.find((s) => /Push/.test(s.name));
+        const d = new Date(Date.now() - 7 * 864e5);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        tx.objectStore('sessions').put({ id: 'seed-vorwoche', date: iso, splitId: push.id, splitName: push.name, timestamp: d.getTime(),
+          entries: push.items.slice(0, 3).map((it) => ({ exerciseId: it.exerciseId, machineId: it.defaultMachineId, sets: [{ weight: 60, reps: 8, completed: true }, { weight: 60, reps: 7, completed: true }] })) });
+        tx.objectStore('meta').put({ key: 'seenChangelogV2', value: true });
+      };
+      tx.oncomplete = () => { db.close(); res(); };
+      tx.onerror = rej;
+    };
+    rq.onerror = rej;
+  }));
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(400);
+  await closeChangelog(p);
+}
+/** Zweite Übung des Push-Tags (drei Sätze – klappt nicht nach zwei Sätzen zu), aufgeklappt. */
+async function secondEntry(p) {
+  await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
+  const card = p.locator('#view-workout [id^="entry-"]').nth(1);
+  if (!(await card.locator('.set-row input[data-field="weight"]').first().isVisible().catch(() => false))) { await card.locator('[data-act="toggle-entry"]').first().click(); await p.waitForTimeout(400); }
+  await card.scrollIntoViewIfNeeded();
+  const sets = card.locator('.set');
+  const fill = async (k, w, r) => { await sets.nth(k).locator('input[data-field="weight"]').fill(String(w)); await sets.nth(k).locator('input[data-field="reps"]').fill(String(r)); };
+  const tick = async (k) => { await sets.nth(k).locator('.set-check').click(); };
+  return { card, sets, fill, tick };
+}
+
+await check('Bestwert am Satz: Marke, Animation und Meldung beim Abhaken; Wiederholung ohne zweite Marke; ohne Vorgeschichte nichts', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  // ohne Vorgeschichte: kein Bestwert, egal wie schwer
+  let e = await secondEntry(p);
+  await e.fill(0, 300, 5); await e.tick(0); await p.waitForTimeout(400);
+  assert.equal(await p.locator('.pr-badge, .pr-burst-ring, .pr-burst-label').count(), 0, 'erste Einheit ist der Ausgangswert');
+  await e.tick(0); await p.waitForTimeout(300);
+
+  await seedLastWeek(p);                                              // Vorwoche: 60 × 8 · 60 × 7
+  e = await secondEntry(p);
+  // gleiche Leistung: nichts
+  await e.fill(0, 60, 8); await e.tick(0); await p.waitForTimeout(400);
+  assert.equal(await p.locator('.pr-badge').count(), 0, 'gleiche Leistung ist kein Bestwert');
+  await e.tick(0); await p.waitForTimeout(300);
+  // mehr Wiederholungen: Marke + Animation + Meldung
+  await e.fill(0, 60, 10); await e.tick(0); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.pr-burst-ring').count(), 1, 'Druckwelle');
+  assert.match(await p.locator('.pr-burst-label').innerText(), /NEUER (BESTWERT|e1RM-PR)!/);
+  const burst = await p.evaluate(() => { const r = document.querySelector('.pr-burst-ring').getBoundingClientRect(); const c = document.querySelector('.set.is-pr .set-check').getBoundingClientRect(); return [r.left + r.width / 2 - (c.left + c.width / 2), r.top + r.height / 2 - (c.top + c.height / 2)]; });
+  assert.ok(Math.abs(burst[0]) < 30 && Math.abs(burst[1]) < 30, `Druckwelle sitzt am Haken (${burst})`);
+  assert.equal(await e.sets.nth(0).locator('.pr-badge').count(), 1);
+  assert.match(await e.sets.nth(0).locator('.pr-badge').innerText(), /(Bestwert · Pin 60 × 10|e1RM-PR · 80 kg)/i);
+  assert.match(await p.locator('.toast').last().innerText(), /Neuer Bestwert bei /);
+  await p.waitForTimeout(1500);
+  assert.equal(await p.locator('.pr-burst-ring, .pr-burst-label').count(), 0, 'Animation räumt sich auf');
+  // Marke: lesbar, innerhalb der Karte, mit Pokal
+  const chip = await e.sets.nth(0).locator('.pr-badge').evaluate((el) => { const r = el.getBoundingClientRect(); const c = el.closest('[id^="entry-"]').getBoundingClientRect(); return { inside: r.left >= c.left && r.right <= c.right, font: parseFloat(getComputedStyle(el).fontSize), icon: Boolean(el.querySelector('svg')) }; });
+  assert.ok(chip.inside && chip.font >= 11 && chip.icon, JSON.stringify(chip));
+  // derselbe Satz noch einmal: keine zweite Marke, keine Animation
+  await e.fill(1, 60, 10); await e.tick(1); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.pr-burst-ring').count(), 0);
+  assert.equal(await e.card.locator('.pr-badge').count(), 1, 'Wiederholung bekommt keine zweite Marke');
+  // schwerer als je zuvor: Gewichts-/Stufen-PR mit der Last des Satzes
+  await e.tick(1); await p.waitForTimeout(300);
+  await e.fill(1, 65, 5); await e.tick(1); await p.waitForTimeout(300);
+  assert.match(await e.sets.nth(1).locator('.pr-badge').innerText(), /(Stufen-PR · Pin 65|Gewichts-PR · 65 kg)/i);
+  assert.match(await p.locator('.toast').last().innerText(), /(Pin 65 \(bisher Pin 60\)|65 kg \(bisher 60 kg\))/);
+  // Haken zurücknehmen: Marke verschwindet
+  await p.waitForTimeout(1300);
+  await e.tick(1); await p.waitForTimeout(300);
+  assert.equal(await e.card.locator('.pr-badge').count(), 1);
+  // bleibt nach Neuladen (Entwurf) und nach dem Abschließen beim Bearbeiten sichtbar
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(500);
+  await p.click('.tab[data-tab="workout"]'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.pr-badge').count(), 1, 'Marke kommt aus den Daten, nicht aus dem Moment');
+  assert.equal(await p.locator('.pr-burst-ring').count(), 0, 'beim Neuzeichnen keine Animation');
+});
+
+await check('Bestwert am Satz bei „Bewegung reduzieren“: Marke und Meldung ja, Animation nein; kleines iPhone', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await seedLastWeek(p);
+  const e = await secondEntry(p);
+  await e.fill(0, '62,5', 8); await e.tick(0); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.pr-burst-ring, .pr-burst-label').count(), 0, 'keine Animation');
+  assert.equal(await e.sets.nth(0).locator('.pr-badge').count(), 1);
+  assert.match(await p.locator('.toast').last().innerText(), /Neuer Bestwert/);
+  const fit = await e.sets.nth(0).evaluate((el) => { const b = el.querySelector('.pr-badge').getBoundingClientRect(); const s = el.getBoundingClientRect(); return b.left >= s.left && b.right <= s.right + 0.5 && document.documentElement.scrollWidth <= window.innerWidth; });
+  assert.ok(fit, 'Marke passt in die Satzzeile, nichts schiebt die Seite breiter');
+}, { viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' });
+
 /** Eine Einheit mit einem Satz abschließen (Training-Tab). */
 async function finishUnit(p) {
   await p.click('.tab[data-tab="workout"]');

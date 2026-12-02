@@ -1459,3 +1459,93 @@ describe('Workout-Recap (3.7)', () => {
     assert.ok(g > r && g > b, 'Farbton bleibt grün');
   });
 });
+
+describe('Bestwerte live am Satz (3.8)', () => {
+  const S = (id, date, sets) => app.normSession({ id, date, splitName: 'Push', entries: [{ exerciseId: 'ex1', machineId: 'm1', sets }] });
+  const set = (weight, reps, extra = {}) => ({ weight, reps, completed: true, type: 'normal', ...extra });
+  beforeEach(() => {
+    app.S.machines = [{ id: 'm1', exerciseId: 'ex1', name: 'Langhantel', unit: 'kg' }];
+    app.S.exercises = [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }];
+    setSessions([
+      S('a', '2026-11-20', [set(40, 10, { type: 'warmup' }), set(60, 8), set(65, 3)]),      // e1RM 74,5 · Höchstlast 65
+      S('z', '2026-12-10', [set(100, 5)])                                                   // liegt nach „heute“
+    ]);
+  });
+  const check = (s, opt = {}) => app.detectSetPR({ sessions: app.S.sessions, exerciseId: 'ex1', machineId: 'm1', set: s, untilDate: TODAY, ...opt });
+
+  test('mehr geschätzte Maximalkraft bei gleicher oder weniger Last: e1RM-PR', () => {
+    const pr = check(set(63, 10));
+    same([pr.isPR, pr.isE1rmPR, pr.isWeightPR, pr.e1rm, pr.prevBestE1rm, pr.deltaE1rm], [true, true, false, 84, 74.5, 9.5]);
+    assert.equal(app.prChipLabel(pr, 'kg'), 'e1RM-PR · 84 kg');
+  });
+  test('mehr Last als je zuvor: Gewichts-PR mit der Last des Satzes – auch wenn das e1RM nicht steigt', () => {
+    const pr = check(set(70, 1));
+    same([pr.isPR, pr.isE1rmPR, pr.isWeightPR, pr.weight, pr.prevBestWeight], [true, false, true, 70, 65]);
+    assert.equal(app.prChipLabel(pr, 'kg'), 'Gewichts-PR · 70 kg');
+    const beides = check(set(70, 5));
+    same([beides.isE1rmPR, beides.isWeightPR], [true, true]);
+    assert.equal(app.prChipLabel(beides, 'kg'), 'Gewichts-PR · 70 kg');
+  });
+  test('gleiche Leistung, Rundungsrauschen, Aufwärmsatz, leerer Satz: kein Bestwert', () => {
+    assert.equal(check(set(60, 8)).isPR, false);
+    assert.equal(check(set(65, 3)).isPR, false);
+    assert.equal(check(set(60.1, 8)).isPR, false);                    // +0,12 kg e1RM, keine höhere Höchstlast
+    assert.equal(check(set(120, 5, { type: 'warmup' })).isPR, false);
+    assert.equal(check(set(0, 10)).isPR, false);
+    assert.equal(check(set(80, 0)).isPR, false);
+    assert.equal(check(null).isPR, false);
+    assert.equal(app.prChipLabel(check(set(60, 8)), 'kg'), '');
+  });
+  test('ohne Vorgeschichte (erste Einheit, anderes Gerät) kein Bestwert', () => {
+    const neu = app.detectSetPR({ sessions: app.S.sessions, exerciseId: 'ex1', machineId: 'anderes', set: set(200, 5), untilDate: TODAY });
+    same([neu.isPR, neu.firstBaseline], [false, true]);
+    assert.equal(app.detectSetPR({ sessions: [], exerciseId: 'ex1', machineId: 'm1', set: set(200, 5) }).isPR, false);
+  });
+  test('spätere Einheiten zählen beim Nachtragen nicht; ohne Datumsgrenze schon', () => {
+    assert.equal(check(set(80, 5)).isPR, true);
+    assert.equal(check(set(80, 5), { untilDate: null }).isPR, false);          // 100 × 5 vom 10.12. ist besser
+    assert.equal(app.exerciseRecords(app.S.sessions, 'ex1', 'm1', null, TODAY).bestWeight, 65);
+    assert.equal(app.exerciseRecords(app.S.sessions, 'ex1', 'm1').bestWeight, 100);
+  });
+  test('bearbeitete Einheit tritt nicht gegen sich selbst an', () => {
+    const alt = S('b', '2026-11-27', [set(70, 8)]);
+    setSessions([...app.S.sessions, alt]);
+    assert.equal(check(alt.entries[0].sets[0]).isPR, false);
+    assert.equal(check(alt.entries[0].sets[0], { excludeSessionId: 'b' }).isPR, true);
+  });
+  test('Sätze davor in derselben Übung heben die Messlatte – nur abgehakte', () => {
+    const s1 = set(63, 10);
+    const s2 = set(63, 10);
+    const s3 = set(70, 5);
+    assert.equal(check(s2, { earlierSets: [s1] }).isPR, false, 'Wiederholung desselben Satzes');
+    const drop = check(s3, { earlierSets: [s1, s2] });
+    same([drop.isPR, drop.isE1rmPR, drop.isWeightPR], [true, false, true]);                 // e1RM 78,75 < 84, aber Höchstlast
+    assert.equal(check(s2, { earlierSets: [{ ...s1, completed: false }] }).isPR, true, 'offene Sätze zählen nicht');
+    assert.equal(check(s2, { earlierSets: [s2] }).isPR, true, 'der Satz selbst zählt nicht gegen sich');
+    assert.equal(check(set(64, 10), { earlierSets: [set(100, 10, { type: 'warmup' })] }).isPR, true, 'Aufwärmsätze heben nichts');
+  });
+  test('Eingaben im laufenden Training sind Text mit Komma („62,5“) – zählen wie Zahlen', () => {
+    const pr = check({ weight: '62,5', reps: '8', completed: true, type: 'normal', partials: 0 });
+    same([pr.isPR, pr.isE1rmPR, pr.isWeightPR, pr.weight, pr.reps, pr.e1rm], [true, true, false, 62.5, 8, 77.6]);
+    assert.equal(app.prChipLabel(pr, 'kg'), 'e1RM-PR · 77,6 kg');
+    assert.equal(app.prChipLabel(check({ weight: '67,5', reps: '2', completed: true, type: 'normal' }), 'kg'), 'Gewichts-PR · 67,5 kg');
+    const zwei = check({ weight: '62,5', reps: '8', completed: true, type: 'normal' }, { earlierSets: [{ weight: '62,5', reps: '8', completed: true, type: 'normal' }] });
+    assert.equal(zwei.isPR, false);
+    assert.equal(check({ weight: 'abc', reps: '8', completed: true, type: 'normal' }).isPR, false);
+  });
+  test('Partials zählen wie im übrigen e1RM', () => {
+    const ohne = check(set(60, 8));
+    const mit = check(set(60, 8, { partials: 4 }));
+    assert.equal(ohne.isPR, false);
+    assert.equal(mit.isPR, app.calcE1RM(60, 8, 4) > 74.5 + 0.15);
+  });
+  test('Pin-Geräte: Stufe bzw. Satz statt hochgerechnetem Maximum', () => {
+    assert.equal(app.prChipLabel(check(set(70, 5)), 'pin'), 'Stufen-PR · Pin 70');
+    assert.equal(app.prChipLabel(check(set(60, 12)), 'pin'), 'Bestwert · Pin 60 × 12');
+    assert.equal(app.prChipLabel(null, 'kg'), '');
+  });
+  test('Recap bleibt unverändert: exerciseRecords ohne Datumsgrenze wie bisher', () => {
+    const r = app.exerciseRecords(app.S.sessions, 'ex1', 'm1', 'z');
+    same([r.bestWeight, r.count], [65, 1]);
+  });
+});
