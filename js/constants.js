@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.1.0';
-export const APP_BUILD = '4.1.0-luxury';
+export const APP_VERSION = '4.1.1';
+export const APP_BUILD = '4.1.1-luxury';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,16 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.1.1',
+    date: '2026-12-03',
+    items: [
+      'Kalorien mit Tausenderpunkt („2.500“) werden als Tagesziel und im Schnell-Eintrag richtig gespeichert – vorher wurden daraus 3 bzw. 1,2 kcal.',
+      'Zugeklappte Übungen zeigen Kommagewichte wie 62,5 korrekt statt „–“.',
+      'Mahlzeiten-Vorlagen aus Schnell-Einträgen zeigen die richtige Summe (vorher 100-fach).',
+      'Open Food Facts: „Packung“ wird auch angeboten, wenn das Produkt keine Portionsgröße hat. Recap: Bestwerte gelöschter Übungen tragen ihren Namen.'
+    ]
+  },
   {
     v: '4.1.0',
     date: '2026-12-02',

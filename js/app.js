@@ -762,7 +762,9 @@ const fmtLoad = (weight, unit) => (unit === 'pin' ? `Pin ${fmtNum(weight)}` : `$
 /** Kompakte Satz-Notation: „82,5 × 8 +1“ */
 function fmtSetShort(s) {
   const p = Number(s.partials) > 0 ? ` +${s.partials}` : '';
-  return `${fmtNum(s.weight)} × ${fmtNum(s.reps)}${p}`;
+  // Sätze im laufenden Training stehen als Text mit Komma da („62,5“) – Number() ergäbe NaN und damit „–“
+  const n = (v) => { const x = parseNum(v); return x === null ? NaN : x; };
+  return `${fmtNum(n(s.weight))} × ${fmtNum(n(s.reps))}${p}`;
 }
 
 /* ---------- Leistungsformeln (unverändert) ---------------------------------- */
@@ -9018,7 +9020,7 @@ function openQuickAdd({ date = nutriDate(), name = '', entry = null, food = null
         const vals = {};
         for (const k of NUTRI_KEYS) {
           const rv = String(st.vals[k] || '').trim();
-          const v = rv === '' ? 0 : nonNeg(rv);
+          const v = rv === '' ? 0 : nonNeg(k === 'kcal' ? parseKcal(rv) : rv);   // wie die Vorschau: „1.200“ = 1200 kcal
           const max = k === 'kcal' ? 9000 : 1000;
           if (v === null || v > max) return fail(`${NUTRI_META[k].label}: bitte eine Zahl bis ${fmtNum(max, 0)} eintragen.`, `[data-k="${k}"]`);
           vals[k] = r1(v);
@@ -9348,7 +9350,8 @@ function offToPrefill(p, code) {
   const sq = Number(p.serving_quantity);
   if (Number.isFinite(sq) && sq > 0 && sq <= NUTRI_MAX_GRAMS) portions.push({ id: uid('por'), label: 'Portion', grams: r1(sq) });
   const pq = Number(p.product_quantity);
-  if (Number.isFinite(pq) && pq > 0 && pq <= NUTRI_MAX_GRAMS && Math.abs(pq - sq) > 0.5) portions.push({ id: uid('por'), label: 'Packung', grams: r1(pq) });
+  // Ohne Portionsangabe (sq = NaN) ergäbe Math.abs(pq - sq) > 0.5 immer false – dann fehlte auch die Packung
+  if (Number.isFinite(pq) && pq > 0 && pq <= NUTRI_MAX_GRAMS && !(portions.length && Math.abs(pq - sq) <= 0.5)) portions.push({ id: uid('por'), label: 'Packung', grams: r1(pq) });
   const name = String(p.product_name_de || p.product_name || p.generic_name || '').trim().slice(0, 80);
   const brand = String(p.brands || '').split(',')[0].trim().slice(0, 60);
   const per = {};
@@ -11190,7 +11193,8 @@ Changes['nutri-goal'] = (el) => {
   const k = el.dataset.k;
   if (!NUTRI_KEYS.includes(k)) return;
   const rawV = String(el.value || '').trim();
-  const v = rawV === '' ? null : nonNeg(rawV);
+  // Kalorien mit Tausenderpunkt („2.500“) wie überall bei kcal lesen – parseNum allein ergäbe 2,5
+  const v = rawV === '' ? null : nonNeg(k === 'kcal' ? parseKcal(rawV) : rawV);
   if (rawV !== '' && v === null) { toast('Bitte eine Zahl eintragen.', { type: 'warn' }); renderView('plan'); return; }
   const next = nextGoalFromToday();
   const isTrain = el.dataset.set === 'train';
@@ -11883,7 +11887,8 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     finishDraft, calendarMonth, upsertSession,
     html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
     normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros,
-    detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets
+    detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets,
+    fmtSetShort, offToPrefill
   });
 } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

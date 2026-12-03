@@ -865,6 +865,8 @@ await check('Bestwert am Satz in kg mit Komma („62,5“), bei „Bewegung redu
   assert.equal(await p.locator('.pr-burst-ring, .pr-burst-label').count(), 0, 'keine Animation');
   assert.match(await e.sets.nth(0).locator('.pr-badge').innerText(), /Gewichts-PR · 62,5 kg/i);
   assert.match(await p.locator('.toast').last().innerText(), /Neuer PR bei .*: 62,5 kg \(bisher 60 kg\)/);
+  // Zusammenfassung der zugeklappten Übung liest den Text mit Komma (vorher „– × 8“)
+  assert.match(await e.card.locator('.ex-sub').textContent(), /62,5 × 8/);
   await p.waitForTimeout(3300);
   await e.fill(1, 60, 12); await e.tick(1); await p.waitForTimeout(250);
   assert.match(await e.sets.nth(1).locator('.pr-badge').innerText(), /e1RM-PR · 84 kg/i);
@@ -1077,6 +1079,23 @@ await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Vorlage
   await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
   assert.ok(await p.locator('.nrow').count() >= 1);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+});
+
+await check('Kalorien mit Tausenderpunkt: Tagesziel „2.500“ und Schnell-Eintrag „1.200“ werden wie in der Vorschau gespeichert', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="plan"]'); await p.click('[data-act="plan-tab"][data-v="goals"]'); await p.waitForTimeout(250);
+  const kcal = p.locator('[data-change="nutri-goal"][data-set="base"][data-k="kcal"]');
+  await kcal.fill('2.500'); await kcal.press('Tab'); await p.waitForTimeout(300);
+  assert.equal(await kcal.inputValue(), '2500', 'Ziel 2500 kcal, nicht 3');
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="nutri-quick"]'); await p.waitForTimeout(300);
+  await top(p).locator('[data-k="kcal"]').fill('1.200'); await p.waitForTimeout(200);
+  assert.match(await top(p).locator('.nimpact-add').innerText(), /1\.200 kcal \(48 %\)/);
+  await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.nrow-end b').first().innerText(), '1.200', 'gespeichert wie angezeigt');
+  assert.match(await p.locator('.nmeter-goal').first().innerText(), /2\.500 kcal/);
 });
 
 await browser.close();

@@ -2,6 +2,17 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.1.1 – 03.12.2026
+Unabhängige Prüfung von 4.1.0 – bestätigte Fehler behoben, alle Funktionen unverändert:
+- **Kalorien mit Tausenderpunkt:** Ein Tagesziel „2.500“ wurde als 3 kcal gespeichert, ein Schnell-Eintrag „1.200“
+  als 1,2 kcal (die Vorschau zeigte 1.200). Beide lesen kcal jetzt wie überall sonst (`parseKcal`).
+- **Zugeklappte Übung:** Die Satz-Zusammenfassung zeigte bei Kommagewichten („62,5“) „– × 8“.
+- **Mahlzeiten-Vorlagen:** Vorlagen aus Schnell-Einträgen zeigten in der Liste die 100-fache Summe
+  (z. B. 70.000 kcal); das Eintragen selbst war richtig.
+- **Open Food Facts:** Produkte ohne Portionsgröße bekamen auch keine „Packung“ als Portion.
+- **Recap:** Bestwerte einer inzwischen gelöschten Übung hießen nur „Übung“.
+- Tests: ein fehlerhafter Prognose-Test korrigiert (prüft jetzt strenger); neue Tests für alle Punkte.
+
 ## 4.1.0 – 02.12.2026
 Grundlage ist ab jetzt die Version 4.0.2-luxury (Walter-Schalter/ironlog-test). Dazu:
 - **Unterarm und Unterschenkel (Waden)** im Check-in – wie Oberarm und Oberschenkel entspannt und angespannt,
