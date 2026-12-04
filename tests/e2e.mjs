@@ -605,12 +605,12 @@ await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neul
   await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
   let m = await measure();
   assert.equal(m.theme, 'papier');
-  assert.equal(m.bodyBg, 'rgb(255, 255, 255)');
-  assert.equal(m.metaColor, '#ffffff');
+  assert.equal(m.bodyBg, 'rgb(242, 243, 247)');   // Design 4.2: grauer Grund, weiße Karten
+  assert.equal(m.metaColor, '#f2f3f7');
   // die App selbst ist umgestellt: Karten hell, Schrift dunkel
   await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
   const card = await p.evaluate(() => { const c = document.querySelector('#view-stats .card'); const s = getComputedStyle(c); return [s.backgroundColor, s.color]; });
-  assert.deepEqual(card, ['rgb(244, 245, 247)', 'rgb(20, 23, 28)']);
+  assert.deepEqual(card, ['rgb(255, 255, 255)', 'rgb(20, 23, 28)']);
   // unbekannter gespeicherter Wert → Standard
   await p.evaluate(() => localStorage.setItem('ironlog_theme', 'gibtsnicht'));
   await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);

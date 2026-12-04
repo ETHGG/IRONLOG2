@@ -2,6 +2,18 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.2.0 – 04.12.2026
+Neues Design „Pulse“ – alle Funktionen, Daten und Farbschemata bleiben unverändert:
+- **Neue Datei `css/design.css`** (wird als letzte geladen): legt das neue Erscheinungsbild über die bestehenden
+  Bausteine. Markup, Klassen und JavaScript sind unverändert; Aussehen ändern = diese Datei ändern.
+- **Schrift:** Systemschrift (SF Pro auf dem iPhone, Roboto auf Android), Zahlen in SF Pro Rounded; große Titel.
+- **Flächen:** Karten ohne Rahmen, Tiefe über Tonwerte (dunkel) bzw. weiße Karten auf grauem Grund (Papier, Sand).
+- **Tab-Leiste:** schwebende Glasleiste, die Akzent-Kapsel gleitet hinter das aktive Symbol (iOS/Material 3).
+- **Training:** Woche als Band mit runden Tagen, Kopf der Einheit als Karte mit Akzent-Schein,
+  größere Satz-Felder (48 pt) und Haken (46 pt).
+- **Listen:** farbige Symbol-Kacheln wie in den Systemeinstellungen; Sheets mit 28-pt-Ecken.
+- **Schmale Geräte (≤ 360 pt):** Tab-Leiste und Titel passen sich an; geprüft bei 320, 390, 412 und 440 pt.
+
 ## 4.1.1 – 03.12.2026
 Unabhängige Prüfung von 4.1.0 – bestätigte Fehler behoben, alle Funktionen unverändert:
 - **Kalorien mit Tausenderpunkt:** Ein Tagesziel „2.500“ wurde als 3 kcal gespeichert, ein Schnell-Eintrag „1.200“

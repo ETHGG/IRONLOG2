@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.1.1';
-export const APP_BUILD = '4.1.1-luxury';
+export const APP_VERSION = '4.2.0';
+export const APP_BUILD = '4.2.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,16 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.2.0',
+    date: '2026-12-04',
+    items: [
+      'Neues Design „Pulse“: große Titel, ruhige Flächen ohne Rahmen, runde Zahlen-Schrift (SF Pro Rounded auf dem iPhone, Roboto auf Android) und eine schwebende Tab-Leiste mit Kapsel hinter dem aktiven Symbol.',
+      'Training: die Woche als ruhiges Band mit runden Tagen, der Kopf der Einheit als Karte mit Akzent-Schein, größere Eingabefelder und Haken in den Sätzen.',
+      'Listen wie in den Systemeinstellungen (farbige Symbol-Kacheln), helle Farbschemata mit grauem Grund und weißen Karten, Sheets mit runderen Ecken.',
+      'Alle Funktionen, Daten und Farbschemata bleiben unverändert.'
+    ]
+  },
   {
     v: '4.1.1',
     date: '2026-12-03',
