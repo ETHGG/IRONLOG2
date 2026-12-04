@@ -132,6 +132,11 @@ body { font-family: var(--font); letter-spacing: -0.008em; -webkit-tap-highlight
 /* Große Systemschrift (ab 4.5.0): Tab-Beschriftung wächst nur begrenzt mit (wie die iOS-Tabbar), sonst wird
    „Ernährung“ abgeschnitten. Lange Titel trennen an Silben statt mitten im Wort. */
 .session-title > span:first-child, .ex-name { -webkit-hyphens: auto; hyphens: auto; }
+/* Tab-Beschriftung zusätzlich an die Tab-Breite gekoppelt: passt auch mit breiteren Systemschriften (z. B. Samsung) */
+.tab { container-type: inline-size; }
+.tab-label { font-size: min(1em, 16cqi); }
+/* Lange Knopf-Texte brechen bei großer oder breiter Schrift um, statt über den Rand zu ragen */
+.btn--block, .npower-btn { white-space: normal; }
 body::after { height: calc(var(--tabbar-h) + var(--sab) + 40px); }
 
 /* ---------- Karten, Gruppen, Abschnitte -------------------------------------- */

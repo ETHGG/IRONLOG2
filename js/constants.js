@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.5.0';
-export const APP_BUILD = '4.5.0-pulse';
+export const APP_VERSION = '4.5.1';
+export const APP_BUILD = '4.5.1-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,14 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.5.1',
+    date: '2026-12-04',
+    items: [
+      'Tab-Leiste: die Beschriftung passt sich der Breite an und wird auch mit breiteren Systemschriften (z. B. auf Samsung-Handys) nicht abgeschnitten.',
+      'Lange Knopf-Texte wie „Restbudget-Matcher“ oder „Tag ohne Sätze abhaken“ brechen bei großer Schrift um, statt über den Bildschirmrand zu ragen.'
+    ]
+  },
   {
     v: '4.5.0',
     date: '2026-12-04',

@@ -2,6 +2,13 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.5.1 – 04.12.2026
+GitHub Actions war bei 4.5.0 rot: Der Ubuntu-Runner nutzt DejaVu Sans (deutlich breiter als SF Pro/Roboto/Inter). Die neuen Tests fanden damit:
+- **Tab-Beschriftung** „Ernährung“ abgeschnitten → `.tab { container-type: inline-size }`, `.tab-label { font-size: min(1em, 16cqi) }`
+  (bei 390 pt unverändert 11 px, bei 320 pt 9,5 statt 10 px).
+- **Knopf-Texte ragen über den Rand** („Restbudget-Matcher“ bei 320 pt, „Tag ohne Sätze abhaken“ bei 130 %) → `.btn--block, .npower-btn { white-space: normal }`.
+- Lokal nachstellbar mit einer Fontconfig, die Inter ausblendet (dann `system-ui` → DejaVu Sans); beide Schrift-Welten 41/41.
+
 ## 4.5.0 – 04.12.2026
 - **Eigene tägliche Haken** (Ernährung › Tagesstand, „+“ → Sheet „Tägliche Haken“: Vorschläge, eigener Name, Entfernen; höchstens 8).
   Creatine ist einer davon und speichert seine Tage weiter in `nutriCreatine`; neue Haken im Meta-Schlüssel `nutriHabits`
