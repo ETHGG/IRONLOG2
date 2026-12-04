@@ -555,6 +555,36 @@ await check('Gewichtsziele: Ziel und Zwischenziel anlegen, Prognose in Kachel un
   assert.deepEqual(await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('weightGoals'); g.onsuccess = () => res(g.result.value.milestones.map((m) => m.kg)); }; })), [90, 85]);
 }, { viewport: { width: 375, height: 667 }, hasTouch: true });
 
+for (const [w, h] of [[320, 640], [390, 844], [1024, 768]]) {
+  await check(`Tab-Leiste ${w}×${h}: Akzent-Kapsel sitzt bei jedem Tab mittig hinter dem Symbol`, async (p) => {
+    await open(p); await closeChangelog(p);
+    for (const tab of ['workout', 'stats', 'nutrition', 'plan', 'data']) {
+      await p.click(`.tab[data-tab="${tab}"]`); await p.waitForTimeout(450);
+      const off = await p.evaluate(() => {
+        const bar = document.querySelector('.tabbar'); const a = getComputedStyle(bar, '::after'); const br = bar.getBoundingClientRect();
+        const cap = br.left + parseFloat(getComputedStyle(bar).borderLeftWidth) + parseFloat(a.left) + new DOMMatrix(a.transform).m41 + parseFloat(a.width) / 2;
+        const ico = document.querySelector('.tab.is-active .tab-ico').getBoundingClientRect();
+        return cap - (ico.left + ico.width / 2);
+      });
+      assert.ok(Math.abs(off) <= 0.5, `${tab}: Versatz ${off.toFixed(1)} px`);
+    }
+  }, { viewport: { width: w, height: h } });
+}
+
+await check('Samsung Internet: Hinweis zum erzwungenen Dunkelmodus nur dort unter Farbschema', async (p) => {
+  await open(p); await closeChangelog(p);
+  await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(250);
+  assert.equal(await p.locator('[data-key="samsung-dark"]').count(), 0, 'Chrome: kein Hinweis');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE', serviceWorkers: 'block',
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36' });
+  try {
+    const s = await ctx.newPage();
+    await open(s); await closeChangelog(s);
+    await s.click('.tab[data-tab="data"]'); await s.waitForTimeout(250);
+    assert.equal(await s.locator('#view-data [data-key="samsung-dark"]').count(), 1, 'Samsung: Hinweis da');
+  } finally { await ctx.close(); }
+});
+
 await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neuladen, Kontraste stimmen in jedem Schema', async (p) => {
   await open(p);
   await closeChangelog(p);
@@ -585,7 +615,7 @@ await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neul
     assert.equal(m.theme, id === 'graphit' ? null : id, `${id}: Attribut am <html>`);
     assert.equal(m.kind, kind === 'light' ? 'light' : null, `${id}: hell/dunkel`);
     assert.equal(m.metaColor, m.bg, `${id}: Farbe der Browserleiste = Grundfarbe`);
-    assert.equal(m.metaScheme, kind, `${id}: native Bedienelemente ${kind}`);
+    assert.equal(m.metaScheme, `only ${kind}`, `${id}: native Bedienelemente ${kind}`);
     assert.equal(await p.locator('.theme-opt[aria-checked="true"]').getAttribute('data-id'), id);
     assert.equal(await p.evaluate(() => localStorage.getItem('ironlog_theme')), id);
     for (const [what, min] of [['text', 7], ['card2', 4.5], ['muted', 4.5], ['accentText', 4.5], ['button', 4.5], ['danger', 4.5], ['warn', 4.5]]) {
@@ -681,6 +711,45 @@ function ean13Modules(code) {
     if (process.env.E2E_ONLY) console.error(err.stack);
   } finally {
     if (cam) await cam.close();
+  }
+}
+
+{
+  // Erzwungener Dunkelmodus (Chrome „Dunkles Design für Websites“ / WebView): die App darf nicht umgefärbt werden –
+  // weder der helle Grund von „Papier“ noch der gewählte Tag in „Rot“ (Meldung von Android, 4.2.2)
+  const name = 'Erzwungener Dunkelmodus des Browsers färbt die Schemata nicht um (hell und dunkel)';
+  let fd = null;
+  if (!process.env.E2E_ONLY || name.includes(process.env.E2E_ONLY)) try {
+    fd = await chromium.launch({
+      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+      args: ['--no-sandbox', '--blink-settings=forceDarkModeEnabled=true']
+    });
+    const pixel = async (p, x, y) => {
+      const b64 = (await p.screenshot({ clip: { x, y, width: 1, height: 1 } })).toString('base64');
+      return p.evaluate(async (s) => {
+        const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode();
+        const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+        return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+      }, b64);
+    };
+    for (const [theme, expBg] of [['papier', [242, 243, 247]], ['rot', [0, 0, 0]]]) {
+      const ctx = await fd.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: 'dark', locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
+      await ctx.addInitScript((t) => localStorage.setItem('ironlog_theme', t), theme);
+      const p = await ctx.newPage();
+      await open(p); await closeChangelog(p);
+      assert.deepEqual(await pixel(p, 3, 400), expBg, `${theme}: Seitengrund unverändert`);
+      const day = await p.evaluate(() => { const r = document.querySelector('.day.is-selected .day-num').getBoundingClientRect(); return [Math.round(r.left + 4), Math.round(r.top + r.height / 2)]; });
+      const acc = await p.evaluate(() => getComputedStyle(document.querySelector('.day.is-selected .day-num')).backgroundColor.match(/\d+/g).slice(0, 3).map(Number));
+      const got = await pixel(p, ...day);
+      assert.ok(got.every((v, i) => Math.abs(v - acc[i]) <= 3), `${theme}: gewählter Tag in Akzentfarbe ${acc} (gezeichnet ${got})`);
+      await ctx.close();
+    }
+    results.push([true, name]);
+  } catch (err) {
+    results.push([false, name, err.message.split('\n')[0]]);
+    if (process.env.E2E_ONLY) console.error(err.stack);
+  } finally {
+    if (fd) await fd.close();
   }
 }
 

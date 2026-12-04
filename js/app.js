@@ -5526,7 +5526,8 @@ function applyTheme(id, { persist = false } = {}) {
   const metaColor = document.querySelector('meta[name="theme-color"]');
   if (metaColor) metaColor.setAttribute('content', (strip && strip !== 'transparent' && App.isIos && App.isStandalone ? strip : bg) || '#000000');
   const metaScheme = document.querySelector('meta[name="color-scheme"]');
-  if (metaScheme) metaScheme.setAttribute('content', t.kind);
+  // „only“: Chrome/WebView dürfen die Seite nicht selbst umfärben (Auto-Dunkelmodus, algorithmisches Abdunkeln)
+  if (metaScheme) metaScheme.setAttribute('content', `only ${t.kind}`);
   if (persist) { try { localStorage.setItem(THEME_KEY, t.id); } catch (_) { /* gilt dann nur bis zum Schließen */ } }
   return t;
 }
@@ -5684,6 +5685,11 @@ function dataMarkup() {
     <section class="data-section" aria-labelledby="sec-theme">
       <h2 class="section-title" id="sec-theme">Farbschema</h2>
       ${themePickerMarkup()}
+      ${/SamsungBrowser/i.test(navigator.userAgent) ? html`
+        <div class="notice" data-key="samsung-dark">
+          ${icon('alert')}
+          <div class="notice-text"><b>Farben sehen anders aus oder alles ist dunkel?</b><span>Samsung Internet färbt Websites im Dunkelmodus selbst um – das kann IRONLOG nicht abschalten. Abhilfe: in Samsung Internet unter Einstellungen den Punkt „Dunkelmodus für Webinhalte erzwingen“ (je nach Version unter „Seitenansicht“ oder „Dunkelmodus“) ausschalten – oder IRONLOG in Chrome öffnen.</span></div>
+        </div>` : ''}
     </section>
 
     <section class="data-section" aria-labelledby="sec-app">

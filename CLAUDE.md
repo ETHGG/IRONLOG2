@@ -26,7 +26,7 @@ Besitzer: Erik (iPhone). Ein Freund nutzt die App auf **Android** (Chrome/Samsun
 | `js/storage.js` | IndexedDB `GymProgressDB` v1 |
 | `js/utils.js`, `workout-math.js`, `charts.js`, `heatmap.js`, `recap.js`, `macro-matcher.js`, `ui-motion.js` | Hilfen, Rechnen (e1RM, PR), Diagramme, Heatmap, Recap-Bild, Restbudget-Matcher, Animationen |
 | `sw.js` | Service Worker: `BUILD` + vollständige `ASSETS`-Liste (Offline-Cache) |
-| `tests/` | `logic.test.mjs`, `features.test.mjs` (node --test), `e2e.mjs` (Playwright, echtes Chromium) |
+| `tests/` | `logic.test.mjs`, `features.test.mjs` (node --test, mit `harness.mjs`), `e2e.mjs` (Playwright, echtes Chromium). Eigene Prüfskripte als `tests/_*` (per `.gitignore` ausgeschlossen) |
 | `vendor/` | ZXing (Barcode-Scanner), lokal – keine CDNs |
 | `android/` | Hinweise/Code für die Android-Hülle – **nicht anfassen**, außer ausdrücklich gewünscht |
 
@@ -39,7 +39,7 @@ und erhält Fokus/Eingaben, Ereignisse laufen über Delegation (`data-act` → `
 3. **Offline-first:** keine CDNs, keine Web-Schriften, keine externen Skripte. Einzige Netzquelle: Open Food Facts auf Tipp.
 4. **Build-Kennung überall gleich** (Format `X.Y.Z-pulse`):
    `index.html` (meta `ironlog-build`), `js/constants.js` (`APP_VERSION` + `APP_BUILD`), `sw.js` (Kopfkommentar + `const BUILD`),
-   `package.json` (`version`), `tests/features.test.mjs` (Erwartung). Ohne neue Build-Kennung bekommen Handys mit
+   `package.json` (`version`, hier ohne „-pulse“: `X.Y.Z`), `tests/features.test.mjs` (Erwartung). Ohne neue Build-Kennung bekommen Handys mit
    installiertem Service Worker die Änderung nicht.
 5. **Neue Dateien** unter `css/` oder `js/` immer in `sw.js` → `ASSETS` eintragen (ein Test prüft das).
 6. **Zahlen aus Eingaben** immer über `parseNum` (Komma!) bzw. `parseKcal` (Tausenderpunkt), nie `Number()`.
