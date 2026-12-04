@@ -319,3 +319,27 @@ button.row:active, label.row:active { background: var(--surface-2); }
   .session-title { font-size: 1.625rem; }
   .panel .chip { padding: 0 11px; gap: 4px; }
 }
+
+/* „Rot“ ist jetzt ein klares Rot (vorher Korallrot #f56c6c – auf vielen Handys kaum von „Orange“ zu unterscheiden) */
+[data-theme="rot"] {
+  --accent: #ff3b47;
+  --accent-press: #e0242f;
+  --on-accent: #1f0404;
+  --accent-tint: rgba(255, 59, 71, 0.13);
+  --accent-tint-2: rgba(255, 59, 71, 0.24);
+  --accent-line: rgba(255, 59, 71, 0.45);
+  --accent-wash: rgba(255, 59, 71, 0.07);
+  --accent-fill: linear-gradient(180deg, #ff5a64 0%, #ff3b47 100%);
+  --accent-glow: 0 8px 22px -10px rgba(255, 59, 71, 0.55);
+  --accent-bar: linear-gradient(90deg, #e0242f, #ff6b73);
+}
+
+/* Erzwungener Dunkelmodus mancher Android-Browser (Samsung Internet, Chrome „Dunkles Design für Websites“)
+   färbt Seiten selbst um – helle Schemata würden dunkel, Akzentfarben verschoben. „only“ meldet sich davon ab. */
+:root { color-scheme: only dark; }
+[data-kind="light"] { color-scheme: only light; }
+
+/* Samsung Internet färbt Seiten nur dann NICHT selbst dunkel, wenn sie erkennbar ein eigenes dunkles Design haben */
+@media (prefers-color-scheme: dark) { :root { --system-dark: 1; } }
+/* „+0“ bei Teilwiederholungen: etwas kräftiger, damit es auf jedem Schema lesbar bleibt */
+.set-partial.is-zero { color: var(--ink-3); }

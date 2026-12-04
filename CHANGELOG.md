@@ -2,6 +2,11 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.2.2 – 04.12.2026
+- **Farbschema Rot:** klares Rot (#ff3b47) statt Korallrot – war auf Android-Handys kaum von Orange zu unterscheiden.
+- **Training:** Leere Einstellungs-Notiz wird ausgeblendet (wie früher); neu im „…“-Menü der Übung: „Einstellung notieren“.
+- **Erzwungener Dunkelmodus** (Samsung Internet, Chrome „Dunkles Design für Websites“): `color-scheme: only …` meldet die App davon ab.
+
 ## 4.2.1 – 04.12.2026
 - **Fortschrittsring:** „von 11“ ragte auf dem iPhone (SF Pro Rounded) über den Ring – Ring jetzt 84 statt 72 pt, Beschriftung kleiner.
 - **Datumszeile** über dem Titel in normaler Schreibweise statt GROSSBUCHSTABEN – bricht seltener um.

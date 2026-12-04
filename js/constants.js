@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.2.1';
-export const APP_BUILD = '4.2.1-pulse';
+export const APP_VERSION = '4.2.2';
+export const APP_BUILD = '4.2.2-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,15 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.2.2',
+    date: '2026-12-04',
+    items: [
+      'Farbschema „Rot“ ist jetzt ein klares Rot – vorher war es auf vielen Handys kaum von „Orange“ zu unterscheiden.',
+      'Training: Ohne Einstellungs-Notiz bleibt die Zeile unter dem Gerät jetzt ausgeblendet. Eine Notiz legst du über „…“ › „Einstellung notieren“ an – danach steht sie wie gewohnt unter dem Gerät.',
+      'Android: Browser mit erzwungenem Dunkelmodus (z. B. Samsung Internet) färben IRONLOG nicht mehr selbst um – helle Schemata bleiben hell, Farben bleiben echt.'
+    ]
+  },
   {
     v: '4.2.1',
     date: '2026-12-04',

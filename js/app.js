@@ -3406,9 +3406,9 @@ function exerciseCard(entry, i, d) {
                     <span>${unitLabel(unit)}</span>${icon('swap')}
                   </button>` : html`<span class="unit-toggle is-static">${unitLabel(unit)}</span>`}
               </div>
-              ${machine ? html`
-                <button type="button" class="${cls('machine-note', !machine.setupNote && 'is-empty')}" data-act="machine-note">
-                  ${icon('sliders')}<span>${machine.setupNote || 'Einstellung notieren (Sitz, Polster …)'}</span>
+              ${machine && machine.setupNote ? html`
+                <button type="button" class="machine-note" data-act="machine-note">
+                  ${icon('sliders')}<span>${machine.setupNote}</span>
                 </button>` : ''}
               ${(() => {
                 if (!last || !last.sets.length) return '';
@@ -3700,6 +3700,7 @@ Actions['entry-menu'] = async (el) => {
     actions: [
       last && { value: 'fill', label: 'Vorwerte übernehmen', icon: 'copy', hint: `Werte vom ${fmtDate(last.date, 'day')} in alle Sätze eintragen` },
       hasEx && { value: 'swap', label: 'Übung tauschen', icon: 'swap', hint: 'Nur für diese Einheit' },
+      hasMachine && !(Idx.mach(entry.machineId).setupNote) && { value: 'note', label: 'Einstellung notieren', icon: 'sliders', hint: 'Sitz, Polster … – steht dann unter dem Gerät' },
       hasMachine && { value: 'machine', label: 'Gerät bearbeiten', icon: 'sliders', hint: 'Name, Einheit (kg/Pin), Einstellung' },
       hasEx && { value: 'new-machine', label: 'Neues Gerät anlegen', icon: 'plus' },
       { separator: true },
@@ -3711,6 +3712,7 @@ Actions['entry-menu'] = async (el) => {
   if (!choice) return;
   if (choice === 'fill') fillPrevious(entry);
   else if (choice === 'swap') await swapEntryExercise(entry);
+  else if (choice === 'note') await openEditMachine(entry.machineId, { focusNote: true });
   else if (choice === 'machine') await openEditMachine(entry.machineId);
   else if (choice === 'new-machine') {
     const mach = await openCreateMachine(entry.exerciseId);
