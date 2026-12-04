@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test)",
+      "Bash(npm run test:e2e)",
+      "Bash(npm i --no-save playwright@1)",
+      "Bash(npx playwright install chromium)",
+      "Bash(node tests/*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+      "Bash(git push origin HEAD:main)",
+      "Bash(git archive*)"
+    ]
+  }
+}
