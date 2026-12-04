@@ -2,6 +2,10 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.2.1 – 04.12.2026
+- **Fortschrittsring:** „von 11“ ragte auf dem iPhone (SF Pro Rounded) über den Ring – Ring jetzt 84 statt 72 pt, Beschriftung kleiner.
+- **Datumszeile** über dem Titel in normaler Schreibweise statt GROSSBUCHSTABEN – bricht seltener um.
+
 ## 4.2.0 – 04.12.2026
 Neues Design „Pulse“ – alle Funktionen, Daten und Farbschemata bleiben unverändert:
 - **Neue Datei `css/design.css`** (wird als letzte geladen): legt das neue Erscheinungsbild über die bestehenden

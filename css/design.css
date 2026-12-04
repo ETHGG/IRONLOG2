@@ -250,8 +250,13 @@ button.row:active, label.row:active { background: var(--surface-2); }
   box-shadow: var(--card-shadow);
 }
 .session-title { font-size: 1.875rem; font-weight: 800; letter-spacing: -0.04em; }
-.session-figure { width: 76px; height: 76px; }
-.session-figure-text b { font-family: var(--font-num); font-size: 1.4375rem; font-weight: 800; }
+/* Ring größer zeichnen (das SVG skaliert mit), damit „von 11“ auch in SF Pro Rounded innen Platz hat */
+.session-figure { width: 84px; height: 84px; }
+.session-figure .ring { width: 84px; height: 84px; }
+.session-figure-text b { font-family: var(--font-num); font-size: 1.5rem; font-weight: 800; }
+.session-figure-text span { margin-top: 2px; font-size: 0.625rem; letter-spacing: 0.02em; white-space: nowrap; }
+/* Datumszeile über dem Titel in normaler Schreibweise: kürzer, bricht seltener um */
+.session-head .overline { color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; letter-spacing: -0.005em; text-transform: none; }
 .ring-track { stroke: var(--surface-2); }
 .workout-timer { border: 0; background: var(--surface); box-shadow: var(--card-shadow); font-family: var(--font-num); }
 .workout-timer.is-running { background: var(--accent-tint); box-shadow: none; }
