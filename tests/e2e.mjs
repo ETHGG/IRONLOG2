@@ -15,6 +15,10 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const { APP_BUILD } = await import('../js/constants.js');
+/** Update-Test: ist das gesetzt, liefert der Server eine „neue Version“ (andere Build-Kennung in Seite, sw.js und App). */
+let nextBuild = null;
+const BUILD_FILES = ['index.html', 'sw.js', join('js', 'constants.js')].map((f) => join(root, f));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json' };
 
 const server = createServer(async (req, res) => {
@@ -22,7 +26,8 @@ const server = createServer(async (req, res) => {
   const file = join(root, path === '/' ? 'index.html' : path);
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
   try {
-    const body = await readFile(file);
+    let body = await readFile(file);
+    if (nextBuild && BUILD_FILES.includes(file)) body = Buffer.from(body.toString('utf8').replaceAll(APP_BUILD, nextBuild));
     res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' }).end(body);
   } catch (_) { res.writeHead(404).end('nicht gefunden'); }
 });
@@ -77,6 +82,17 @@ async function closeChangelog(p) {
   const btn = p.locator('#sheet-root .layer.is-open [data-act="layer-close"]');
   for (let i = 0; i < 10 && !(await btn.count()); i++) await p.waitForTimeout(150);
   if (await btn.count()) { await btn.last().click(); await p.waitForTimeout(300); }
+}
+async function getMeta(p, key) {
+  return p.evaluate((k) => new Promise((res, rej) => {
+    const rq = indexedDB.open('GymProgressDB', 1);
+    rq.onsuccess = () => {
+      const g = rq.result.transaction(['meta']).objectStore('meta').get(k);
+      g.onsuccess = () => { rq.result.close(); res(g.result ? g.result.value : null); };
+      g.onerror = rej;
+    };
+    rq.onerror = rej;
+  }), key);
 }
 async function putMeta(p, entries) {
   await p.evaluate((list) => new Promise((res, rej) => {
@@ -219,7 +235,7 @@ await check('Backup-Export meldet keinen Erfolg, bevor er bestätigt ist', async
   await open(p);
   await closeChangelog(p);
   await p.click('.tab[data-tab="data"]');
-  await p.click('[data-act="backup-export"]'); await p.waitForTimeout(300);
+  await p.click('#view-data [data-act="backup-export"]'); await p.waitForTimeout(300);
   await top(p).locator('[data-bk="download"]').click(); await p.waitForTimeout(300);
   assert.equal(await p.locator('.toast').count(), 0);
   assert.equal(await top(p).locator('[data-bk="dl-yes"]').count(), 1);
@@ -231,7 +247,7 @@ await check('Android-App mit Brücke: Backup wird über die App gespeichert', as
   await open(p);
   await closeChangelog(p);
   await p.click('.tab[data-tab="data"]');
-  await p.click('[data-act="backup-export"]'); await p.waitForTimeout(300);
+  await p.click('#view-data [data-act="backup-export"]'); await p.waitForTimeout(300);
   assert.equal(await top(p).locator('[data-bk="download"]').count(), 0, 'kein Download-Knopf in der App');
   await top(p).locator('[data-bk="native"]').click(); await p.waitForTimeout(500);
   const saved = await p.evaluate(() => window.__savedByApp);
@@ -248,7 +264,7 @@ await check('Android-App ohne Brücke: ehrlicher Hinweis, Kopieren als Hauptweg'
   await open(p);
   await closeChangelog(p);
   await p.click('.tab[data-tab="data"]');
-  await p.click('[data-act="backup-export"]'); await p.waitForTimeout(300);
+  await p.click('#view-data [data-act="backup-export"]'); await p.waitForTimeout(300);
   assert.match(await top(p).locator('.notice').first().innerText(), /ohne Speicher-Brücke/);
   assert.equal(await top(p).locator('[data-bk="download"]').count(), 0);
   assert.match(await top(p).locator('[data-bk="copy"]').getAttribute('class'), /btn--primary/);
@@ -261,7 +277,7 @@ await check('Großes Backup in der Android-App: Kopieren in Teilen, Zusammensetz
   await putMeta(p, [['seenChangelogV2', true], ['nutriLog', entries]]);
   await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
   await p.click('.tab[data-tab="data"]');
-  await p.click('[data-act="backup-export"]'); await p.waitForTimeout(300);
+  await p.click('#view-data [data-act="backup-export"]'); await p.waitForTimeout(300);
   const partsBtn = top(p).locator('[data-bk="parts"]');
   assert.equal(await partsBtn.count(), 1, 'Teile-Knopf vorhanden');
   await partsBtn.click(); await p.waitForTimeout(200);
@@ -610,9 +626,12 @@ await check('Kontrast im gerenderten DOM: alle Bereiche in allen 9 Farbschemata 
   await p.click('[data-act="nutri-matcher"]'); await p.waitForTimeout(300);
   await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
   for (let i = 0; i < 4 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
-  // Creatine abhaken: erledigter Zustand (Tagesstand) und Abzeichen im Verlauf werden mitgemessen
-  await p.locator('[data-act="nutri-creatine"]').click(); await p.waitForTimeout(250);
-  assert.equal(await p.locator('.ncreatine.is-done').count(), 1, 'Creatine abgehakt');
+  // Haken: zweiten Haken anlegen (Raster), Creatine abhaken – erledigter Zustand und Abzeichen im Verlauf werden mitgemessen
+  await p.click('[data-act="nutri-habits"]'); await p.waitForTimeout(300);
+  await top(p).locator('[data-habit-add="Vitamin D"]').click(); await p.waitForTimeout(250);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.locator('[data-act="nutri-habit"][data-id="creatine"]').click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.nhabit.is-done').count(), 1, 'Creatine abgehakt');
   await p.click('.tab[data-tab="workout"]'); await p.waitForTimeout(250);
   await trainingDay(p);
   const w = p.locator('.set-row input[data-field="weight"]').first(); await w.fill('40');
@@ -628,7 +647,7 @@ await check('Kontrast im gerenderten DOM: alle Bereiche in allen 9 Farbschemata 
       await p.click(`.tab[data-tab="${tab}"]`); await p.waitForTimeout(250);
       if (sub) { const b = p.locator(`[data-act="${tab === 'stats' ? 'stats-tab' : 'nutri-tab'}"][data-v="${sub}"]`).first(); if (await b.count()) { await b.click(); await p.waitForTimeout(350); } }
       await p.waitForTimeout(250);
-      if (tab === 'nutrition' && sub === 'overview') { assert.equal(await p.locator('.nmetric .chip.is-selected').count(), 1, 'Metrik-Chips da'); assert.equal(await p.locator('.nlog-creatine').count(), 1, 'Creatine-Abzeichen im Verlauf'); }
+      if (tab === 'nutrition' && sub === 'overview') { assert.equal(await p.locator('.nmetric .chip.is-selected').count(), 1, 'Metrik-Chips da'); assert.equal(await p.locator('.nlog-habit').count(), 1, 'Haken-Abzeichen im Verlauf'); }
       for (const f of await p.evaluate(domContrast, `#view-${tab === 'workout' ? 'workout' : tab}`)) fails.push(`${t} ${tab}${sub ? '›' + sub : ''}: ${f}`);
       for (const f of await p.evaluate(domContrast, '.appbar')) fails.push(`${t} ${tab} Kopf: ${f}`);
       for (const f of await p.evaluate(domContrast, '.tabbar')) fails.push(`${t} Tab-Leiste: ${f}`);
@@ -1244,6 +1263,135 @@ await check('Kalorien mit Tausenderpunkt: Tagesziel „2.500“ und Schnell-Eint
   assert.equal(await p.locator('.nrow-end b').first().innerText(), '1.200', 'gespeichert wie angezeigt');
   assert.match(await p.locator('.nmeter-goal').first().innerText(), /2\.500 kcal/);
 });
+
+await check('Update auf installiertem Handy: neue Version kommt per Service Worker an, ein „Neu starten“ genügt, Daten bleiben, offline startfähig', async (p, ctx) => {
+  const NEXT = `${APP_BUILD}-next`;
+  const builds = () => p.evaluate(async () => ({
+    page: document.querySelector('meta[name="ironlog-build"]').content,
+    app: (await import(new URL('js/constants.js', location.href).href)).APP_BUILD
+  }));
+  const restartToasts = () => p.locator('#toast-root [data-toast-action]', { hasText: 'Neu starten' }).count();
+  try {
+    await open(p);
+    await p.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
+    for (let i = 0; i < 50 && !(await p.evaluate(async () => Boolean(await caches.match(new URL('./', location.href).href)))); i++) await p.waitForTimeout(100);
+    await closeChangelog(p);
+    await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
+    await p.click('[data-act="nutri-habit"][data-id="creatine"]'); await p.waitForTimeout(400);
+    assert.deepEqual(await builds(), { page: APP_BUILD, app: APP_BUILD });
+
+    // Neue Version liegt auf dem Server. Wie auf dem Handy: die App wird geöffnet und startet sofort aus dem Cache (alte Fassung) …
+    nextBuild = NEXT;
+    await p.reload(); await p.waitForSelector('html.is-ready');
+    assert.deepEqual(await builds(), { page: APP_BUILD, app: APP_BUILD }, 'Start aus dem Cache, ohne auf das Netz zu warten – Seite und Code aus einer Fassung');
+    // … und meldet im Hintergrund die neue Fassung
+    for (let i = 0; i < 100 && !(await restartToasts()); i++) await p.waitForTimeout(100);
+    assert.equal(await restartToasts(), 1, 'Hinweis „Neu starten“ erscheint');
+    await p.locator('#toast-root [data-toast-action]').click();
+    await p.waitForEvent('load'); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(1500);
+    assert.deepEqual(await builds(), { page: NEXT, app: NEXT }, 'nach einem Neustart läuft Seite UND App-Code in der neuen Fassung');
+    assert.equal(await restartToasts(), 0, 'kein zweites „Neu starten“ nötig');
+    assert.deepEqual(await getMeta(p, 'nutriCreatine'), [await p.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })], 'Daten bleiben');
+
+    // Ohne Netz startet die neue Fassung vollständig aus dem Cache
+    await ctx.setOffline(true);
+    await p.reload(); await p.waitForSelector('html.is-ready');
+    assert.deepEqual(await builds(), { page: NEXT, app: NEXT }, 'offline startfähig in der neuen Fassung');
+    await ctx.setOffline(false);
+  } finally {
+    nextBuild = null;
+  }
+}, { serviceWorkers: 'allow' });
+
+/** Große Systemschrift: Text, der über seinen Kasten hinausragt, Tabs, die abgeschnitten sind, zu kleine Tippflächen. */
+function bigTextLayout() {
+  const bad = [];
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const box = (el) => el.getBoundingClientRect();
+  const name = (el) => `${el.className} „${el.textContent.trim().slice(0, 18)}“`;
+  if (document.documentElement.scrollWidth > vw) bad.push(`Seite ${document.documentElement.scrollWidth} breiter als ${vw}`);
+  const tabs = [...document.querySelectorAll('.tabbar .tab')];
+  if (tabs.length !== 5) bad.push(`${tabs.length} statt 5 Tabs`);
+  tabs.forEach((t, i) => {
+    const r = box(t), label = t.querySelector('.tab-label');
+    if (label.scrollWidth > label.clientWidth + 0.5) bad.push(`Tab „${label.textContent}“ abgeschnitten`);
+    if (r.width < 44 || r.height < 44) bad.push(`Tab „${label.textContent}“ kleiner als 44 pt`);
+    if (r.left < 0 || r.right > vw + 0.5 || r.bottom > vh + 0.5) bad.push(`Tab „${label.textContent}“ außerhalb des Bildschirms`);
+    if (tabs[i + 1] && box(tabs[i + 1]).left < r.right - 0.5) bad.push('Tabs überlappen');
+  });
+  const v = document.querySelector('#view-workout');
+  for (const el of v.querySelectorAll('.session-title > span, .ex-name, .overline, .weekbar-label, .day, .ex-head')) {
+    if (el.scrollWidth > el.clientWidth + 1) bad.push(`${name(el)} ragt heraus`);
+  }
+  for (const el of v.querySelectorAll('.day')) { const r = box(el); if (r.left < 0 || r.right > vw) bad.push(`${name(el)} außerhalb`); }
+  const titles = v.querySelector('.session-titles'), ring = v.querySelector('.session-figure');
+  if (titles && ring && box(ring).left < box(titles).right - 0.5) bad.push('Fortschrittsring liegt über dem Titel');
+  const row = v.querySelector('.set-row');
+  if (!row) bad.push('keine Satz-Zeile');
+  else {
+    const rr = box(row);
+    for (const el of row.querySelectorAll('input, .set-check')) {
+      const r = box(el);
+      if (r.width < 44 || r.height < 44) bad.push(`${el.dataset.field || el.className} ${Math.round(r.width)}×${Math.round(r.height)} < 44 pt`);
+      if (r.left < rr.left - 0.5 || r.right > rr.right + 0.5) bad.push(`${el.dataset.field || el.className} ragt aus der Satz-Zeile`);
+      if (el.tagName === 'INPUT' && parseFloat(getComputedStyle(el).fontSize) < 16) bad.push(`${el.dataset.field} Schrift < 16 px (iPhone zoomt)`);
+    }
+  }
+  return bad;
+}
+
+await check('Große Systemschrift (130 %): Training und Tab-Leiste bei 320, 390, 412 und 440 pt – nichts abgeschnitten, nichts ragt heraus', async (p) => {
+  // Android/iOS vergrößern mit der Systemschrift die Grundschrift der Seite (1rem): 16 px × 130 % ≈ 21 px
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 21, fixed: 17 } });
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => getComputedStyle(document.documentElement).fontSize), '21px', 'Grundschrift 130 %');
+  await trainingDay(p);
+  const fails = [];
+  for (const width of [320, 390, 412, 440]) {
+    await p.setViewportSize({ width, height: 800 }); await p.waitForTimeout(350);
+    for (const f of await p.evaluate(bigTextLayout)) fails.push(`${width} pt: ${f}`);
+  }
+  assert.deepEqual(fails, []);
+});
+
+await check('Tägliche Haken: Creatine abhaken bleibt nach Neuladen, eigener Haken anlegen/abhaken/entfernen, kleines Handy', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
+  const habit = (id) => p.locator(`[data-act="nutri-habit"][data-id="${id}"]`);
+  assert.equal(await p.locator('[data-act="nutri-habit"]').count(), 1, 'ohne Anpassung nur Creatine');
+  await habit('creatine').click(); await p.waitForTimeout(300);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
+  assert.equal(await habit('creatine').getAttribute('aria-pressed'), 'true', 'Haken bleibt nach Neuladen');
+  assert.equal((await getMeta(p, 'nutriCreatine')).length, 1, 'gespeichert im bisherigen Feld');
+
+  // eigener Haken über das Formular
+  await p.click('[data-act="nutri-habits"]'); await p.waitForTimeout(300);
+  await top(p).locator('[data-habit-new]').click(); await p.waitForTimeout(300);
+  await top(p).locator('input[name="name"]').fill('Omega-3 Kapsel'); await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(300);
+  assert.equal(await top(p).locator('.tpl-row').count(), 2, 'zwei Haken im Sheet');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.nhabits.is-multi .nhabit').count(), 2, 'zwei Haken im Tagesstand');
+  const id = (await getMeta(p, 'nutriHabits')).find((h) => h.name === 'Omega-3 Kapsel').id;
+  await habit(id).click(); await p.waitForTimeout(300);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
+  assert.equal(await habit(id).getAttribute('aria-pressed'), 'true', 'eigener Haken bleibt nach Neuladen');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'nichts ragt seitlich heraus');
+
+  // entfernen (mit abgehaktem Tag → Rückfrage)
+  await p.click('[data-act="nutri-habits"]'); await p.waitForTimeout(300);
+  await top(p).locator(`[data-habit-del="${id}"]`).click(); await p.waitForTimeout(300);
+  await top(p).locator('[data-confirm="yes"]').click(); await p.waitForTimeout(300);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-act="nutri-habit"]').count(), 1, 'nur noch Creatine');
+  assert.equal((await getMeta(p, 'nutriHabits')).length, 1);
+}, { viewport: { width: 320, height: 640 } });
 
 await browser.close();
 server.close();

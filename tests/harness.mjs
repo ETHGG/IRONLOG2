@@ -122,5 +122,6 @@ export function loadApp({ now = null } = {}) {
   const ctx = vm.createContext(window);
   requireModule(join(root, 'index.html'), './js/app.js');
   if (!test.S) throw new Error('Test-Zugang wurde nicht befüllt (window.__IRONLOG_TEST__)');
+  test.localStorage = localStorage;
   return test;
 }

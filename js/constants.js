@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.4.0';
-export const APP_BUILD = '4.4.0-pulse';
+export const APP_VERSION = '4.5.0';
+export const APP_BUILD = '4.5.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -44,7 +44,7 @@ export const DEFAULT_VOLUME_TARGETS = Object.fromEntries(CATEGORIES.map((c) => [
 export const THEME_KEY = 'ironlog_theme';
 export const THEMES = [
   { id: 'graphit', name: 'Graphit', note: 'Mint auf Schwarz', kind: 'dark' },
-  { id: 'ozean', name: 'Ozean', note: 'Blau auf Nachtblau', kind: 'dark' },
+  { id: 'ozean', name: 'Ozean', note: 'Türkis auf Nachtblau', kind: 'dark' },
   { id: 'violett', name: 'Violett', note: 'Flieder auf Pflaume', kind: 'dark' },
   { id: 'limette', name: 'Limette', note: 'Neongrün auf Schwarz', kind: 'dark' },
   { id: 'rot', name: 'Rot', note: 'Rot auf Schwarz', kind: 'dark' },
@@ -56,6 +56,17 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.5.0',
+    date: '2026-12-04',
+    items: [
+      'Eigene tägliche Haken: unter Ernährung im Tagesstand mit „+“ z. B. Vitamin D, Omega-3 oder Magnesium anlegen und täglich abhaken. Creatine ist einer davon, deine bisherigen Creatine-Haken bleiben erhalten.',
+      'Im Ernährungs-Verlauf zeigt ein Abzeichen, welche Haken an einem Tag erledigt waren. Alle Haken sind im Backup enthalten.',
+      'Backup-Erinnerung: nach 14 Tagen ohne Backup erscheint im Training ein dezenter Hinweis mit „Sichern“. Das ✕ blendet ihn für 7 Tage aus.',
+      'Farbschema „Ozean“ ist jetzt türkis statt blau und lässt sich auch bei Rot-Grün-Schwäche gut von „Violett“ unterscheiden.',
+      'Große Systemschrift: die Tab-Leiste schneidet „Ernährung“ nicht mehr ab, lange Titel werden an Silben getrennt statt mitten im Wort.'
+    ]
+  },
   {
     v: '4.4.0',
     date: '2026-12-04',

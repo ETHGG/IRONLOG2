@@ -2,6 +2,21 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.5.0 – 04.12.2026
+- **Eigene tägliche Haken** (Ernährung › Tagesstand, „+“ → Sheet „Tägliche Haken“: Vorschläge, eigener Name, Entfernen; höchstens 8).
+  Creatine ist einer davon und speichert seine Tage weiter in `nutriCreatine`; neue Haken im Meta-Schlüssel `nutriHabits`
+  (`[{ id, name, days }]`, `null` = nie angepasst). IndexedDB `GymProgressDB` v1 und Stores unverändert.
+  Backup: optionales Feld `nutrition.habits`; ältere Backups ohne Feld lassen vorhandene Haken unverändert.
+  Entfernen von Creatine behält dessen Tage (erneut hinzufügen holt sie zurück). Verlauf-Abzeichen `.nlog-habit`.
+- **Backup-Erinnerung:** dezenter Hinweis im Training nach 14 Tagen ohne Backup (bzw. noch nie, seit es 14 Tage echte
+  Daten gibt; Demo zählt nicht), „Sichern“ öffnet das Backup, ✕ schweigt 7 Tage (`localStorage` `ironlog_backup_hint`).
+  Die Warnung unter Daten greift ebenfalls ab 14 statt 30 Tagen.
+- **Farbschwäche:** Ozean-Akzent `#22d3ee` (Türkis) statt `#3fa9ff` – simulierter Abstand zu Violett bei Deuteranopie ΔE 1 → 24.
+- **Große Systemschrift:** Tab-Beschriftung wächst begrenzt mit (`min(0.6875rem, 12px)`), Titel/Übungsnamen mit `hyphens: auto`.
+- **Neue Browser-Tests:** Service-Worker-Update auf installiertem Gerät (alte Fassung startet konsistent aus dem Cache,
+  „Neu starten“ bringt Seite und Code in die neue Fassung, Daten bleiben, offline startfähig); große Systemschrift 130 %
+  (Training + Tab-Leiste bei 320/390/412/440 pt); tägliche Haken (Neuladen, anlegen, entfernen, 320 pt). Neue Logik-Tests für Haken und Erinnerung.
+
 ## 4.4.0 – 04.12.2026
 Zusammenführung mit dem Stand „Gym-Tracker-main“ (4.2.3 + Daily Creatine) – alle Funktionen aus beiden Ständen bleiben:
 - **Daily Creatine:** Haken im Ernährungs-Tagesstand (`Actions['nutri-creatine']`, `Nutri.toggleCreatine/hasCreatine`),

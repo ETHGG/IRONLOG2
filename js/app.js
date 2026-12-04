@@ -1905,7 +1905,7 @@ function buildBackupPayload() {
       sessions: S.sessions,
       drafts: S.drafts,
       volumeTargets: S.volumeTargets,
-      ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights, profile: Nutri.profile, weightGoals: Nutri.weightGoals, ...(Nutri.templates.length ? { templates: Nutri.templates } : {}), ...(Nutri.creatine.length ? { creatine: Nutri.creatine } : {}) } } : {})
+      ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights, profile: Nutri.profile, weightGoals: Nutri.weightGoals, ...(Nutri.templates.length ? { templates: Nutri.templates } : {}), ...(Nutri.creatine.length ? { creatine: Nutri.creatine } : {}), ...(Nutri.habits ? { habits: Nutri.habits } : {}) } } : {})
     }
   };
 }
@@ -1981,7 +1981,9 @@ function parseBackup(jsonStr) {
     const templates = Array.isArray(src.nutrition.templates) ? normTemplateList(src.nutrition.templates) : null;
     // Daily Creatine Haken – fehlt die Liste in älteren Backups, bleibt Vorhandenes unverändert
     const creatine = Array.isArray(src.nutrition.creatine) ? normCreatineList(src.nutrition.creatine) : null;
-    nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights, profile, weightGoals, templates, creatine };
+    // Eigene Haken ab 4.5.0 – fehlen sie, bleiben die vorhandenen unverändert
+    const habits = normHabitList(src.nutrition.habits);
+    nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights, profile, weightGoals, templates, creatine, habits };
     nutriDropped = (rawFoods.length - foods.length) + (rawEntries.length - entries.length);
   }
   const dropped =
@@ -2047,7 +2049,8 @@ async function applyBackup(data) {
         ...(data.nutrition.profile ? { bodyProfile: data.nutrition.profile } : {}),
         ...(data.nutrition.weightGoals ? { weightGoals: data.nutrition.weightGoals } : {}),
         ...(data.nutrition.templates ? { nutriTemplates: data.nutrition.templates } : {}),
-        ...(data.nutrition.creatine ? { nutriCreatine: data.nutrition.creatine } : {}) }
+        ...(data.nutrition.creatine ? { nutriCreatine: data.nutrition.creatine } : {}),
+        ...(data.nutrition.habits ? { nutriHabits: data.nutrition.habits } : {}) }
     : {};
   await Storage.replaceStores(
     { exercises: data.exercises, machines, splits: data.splits, sessions: data.sessions },
@@ -2062,6 +2065,7 @@ async function applyBackup(data) {
     if (data.nutrition.weightGoals) Nutri.weightGoals = data.nutrition.weightGoals;
     if (data.nutrition.templates) Nutri.templates = data.nutrition.templates;
     if (data.nutrition.creatine) Nutri.creatine = data.nutrition.creatine;
+    if (data.nutrition.habits) Nutri.habits = data.nutrition.habits;
     Nutri.loaded = true;
     Nutri.touch();
   }
@@ -2154,9 +2158,9 @@ async function factoryReset() {
   const next = { exercises: clone(INITIAL_EXERCISES), machines: clone(INITIAL_MACHINES), splits: clone(INITIAL_SPLITS) };
   next.splits.forEach((sp, i) => { sp.order = i + 1; });
   const targets = { ...DEFAULT_VOLUME_TARGETS };
-  await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [], seenChangelogV2: false });
+  await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [], nutriHabits: null, seenChangelogV2: false });
   Nutri.netDraft = null; Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null);
-  Nutri.templates = []; Nutri.creatine = []; Nutri.weightGoals = normWeightGoals(null); Nutri.loaded = true; Nutri.touch();
+  Nutri.templates = []; Nutri.creatine = []; Nutri.habits = null; Nutri.weightGoals = normWeightGoals(null); Nutri.loaded = true; Nutri.touch();
   S.exercises = next.exercises;
   S.machines = next.machines;
   S.splits = next.splits;
@@ -3199,7 +3203,15 @@ function workoutMarkup() {
       <div class="notice-text"><b>Safari kann diese Daten löschen</b><span>Nach 7 Tagen ohne Besuch entfernt Safari Website-Daten. Leg IRONLOG auf den Home-Bildschirm oder sichere regelmäßig ein Backup.</span></div>
       <button type="button" class="btn btn--sm btn--soft" data-act="install-help">Anleitung</button>
       <button type="button" class="icon-btn" data-act="ios-hint-dismiss" aria-label="Hinweis schließen">${icon('x')}</button>
-    </div>` : '';
+    </div>` : (backupHintDue() ? html`
+    <div class="notice backup-hint" data-key="backup-hint">
+      ${icon('download')}
+      <div class="notice-text"><b>${S.lastBackupAt ? `Letztes Backup ${fmtAgo(S.lastBackupAt)}` : 'Noch kein Backup'}</b><span>Deine Daten liegen nur auf diesem Gerät.</span></div>
+      <span class="backup-hint-actions">
+        <button type="button" class="btn btn--sm btn--soft" data-act="backup-export">Sichern</button>
+        <button type="button" class="icon-btn" data-act="backup-hint-dismiss" aria-label="Später erinnern">${icon('x')}</button>
+      </span>
+    </div>` : '');
 
   syncTimerInterval();
   const elapsedSec = draftElapsedSec(d);
@@ -3297,6 +3309,19 @@ function iosTabHintDue() {
   if (!(S.sessions.length > 0 || Nutri.log.length > 0 || Nutri.weights.length > 0)) return false;
   try { return Date.now() - (Number(localStorage.getItem('ironlog_ios_tab_hint')) || 0) > 14 * DAY_MS; } catch (_) { return true; }
 }
+/** 14 Tage ohne Backup (bzw. noch nie, seit es 14 Tage echte Daten gibt) → dezenter Hinweis im Training; ✕ schweigt 7 Tage. */
+const BACKUP_HINT_DAYS = 14;
+function backupHintDue(now = Date.now()) {
+  if (Storage.mode !== 'idb') return false;
+  const first = [...S.sessions.filter((x) => !x.demo).map((x) => x.date), ...Nutri.trackedDates()].filter(isValidIso).sort()[0];
+  if (!first) return false;
+  if (now - (S.lastBackupAt || isoTs(first)) < BACKUP_HINT_DAYS * DAY_MS) return false;
+  try { return now - (Number(localStorage.getItem('ironlog_backup_hint')) || 0) > 7 * DAY_MS; } catch (_) { return true; }
+}
+Actions['backup-hint-dismiss'] = () => {
+  try { localStorage.setItem('ironlog_backup_hint', String(Date.now())); } catch (_) { /* dann erscheint der Hinweis eben wieder */ }
+  renderView('workout');
+};
 Actions['ios-hint-dismiss'] = () => {
   try { localStorage.setItem('ironlog_ios_tab_hint', String(Date.now())); } catch (_) { /* dann erscheint der Hinweis eben wieder */ }
   renderView('workout');
@@ -5584,7 +5609,7 @@ function dataMarkup() {
     : (S.sessions.length || Nutri.log.length ? 'Noch kein Backup erstellt' : 'Training, Plan, Ziele und Ernährung in einer Datei');
   // Safari löscht Website-Daten nach 7 Tagen ohne Besuch, solange die App nicht auf dem Home-Bildschirm liegt → früher erinnern
   const iosTab = App.isIos && !App.isStandalone && App.persisted !== true;
-  const backupDays = iosTab ? 7 : 30;
+  const backupDays = iosTab ? 7 : BACKUP_HINT_DAYS;
   const backupOld = (S.sessions.length > 0 || Nutri.log.length > 0) && (!S.lastBackupAt || Date.now() - S.lastBackupAt > backupDays * DAY_MS);
 
   let storageTitle = 'Speicher';
@@ -5638,7 +5663,7 @@ function dataMarkup() {
       ${backupOld ? html`
         <div class="notice notice--warn">
           ${icon('alert')}
-          <div class="notice-text"><b>${S.lastBackupAt ? `Dein letztes Backup ist über ${iosTab ? 'eine Woche' : 'einen Monat'} alt` : 'Du hast noch kein Backup'}</b><span>${iosTab
+          <div class="notice-text"><b>${S.lastBackupAt ? `Dein letztes Backup ist über ${iosTab ? 'eine Woche' : 'zwei Wochen'} alt` : 'Du hast noch kein Backup'}</b><span>${iosTab
             ? 'Safari löscht Website-Daten nach 7 Tagen ohne Besuch. Sichere ein Backup oder leg IRONLOG auf den Home-Bildschirm.'
             : 'Deine Trainings- und Ernährungsdaten liegen nur auf diesem Gerät.'}</span></div>
         </div>` : ''}
@@ -5750,7 +5775,7 @@ function dataMarkup() {
 function markBackupDone() {
   S.lastBackupAt = Date.now();
   Storage.bg(Storage.setMeta('lastBackupAt', S.lastBackupAt));
-  if (S.ui.tab === 'data') renderView('data');
+  if (S.ui.tab === 'data' || S.ui.tab === 'workout') renderView(S.ui.tab);
 }
 
 /**
@@ -7899,6 +7924,25 @@ const normCreatineList = (list) => Array.from(
   new Set((Array.isArray(list) ? list : []).filter((d) => typeof d === 'string' && isValidIso(d)))
 ).sort();
 
+/* Tägliche Haken (ab 4.5.0): [{ id, name, days }]. Creatine ist einer davon, seine Tage bleiben im alten Feld
+   „nutriCreatine“ (Backup-Feld „creatine“). null = nie angepasst → nur Creatine. */
+const CREATINE_HABIT = { id: 'creatine', name: 'Creatine' };
+const HABIT_MAX = 8;
+const HABIT_IDEAS = ['Creatine', 'Vitamin D', 'Omega-3', 'Magnesium', 'Zink', '2 L Wasser'];
+const normHabitList = (list) => {
+  if (!Array.isArray(list)) return null;
+  const seen = new Set();
+  const out = [];
+  for (const h of list) {
+    if (!h || typeof h !== 'object' || typeof h.id !== 'string' || !h.id || seen.has(h.id)) continue;
+    const name = typeof h.name === 'string' ? h.name.trim().slice(0, 30) : '';
+    if (!name) continue;
+    seen.add(h.id);
+    out.push(h.id === CREATINE_HABIT.id ? { id: h.id, name } : { id: h.id, name, days: normCreatineList(h.days) });
+  }
+  return out;
+};
+
 const Nutri = {
   foods: [],
   log: [],
@@ -7906,6 +7950,7 @@ const Nutri = {
   weights: [],
   templates: [],
   creatine: [],
+  habits: null,
   profile: { heightCm: null, sex: null },
   weightGoals: { target: null, milestones: [] },
   netDraft: null,
@@ -7915,10 +7960,11 @@ const Nutri = {
 
   async load() {
     try {
-      const [foods, log, goals, weights, profile, netDraft, weightGoals, templates, creatine] = await Promise.all([
+      const [foods, log, goals, weights, profile, netDraft, weightGoals, templates, creatine, habits] = await Promise.all([
         Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals'),
         Storage.getMeta('bodyWeights'), Storage.getMeta('bodyProfile'), Storage.getMeta('netAnalysisDraft'),
-        Storage.getMeta('weightGoals'), Storage.getMeta('nutriTemplates'), Storage.getMeta('nutriCreatine')
+        Storage.getMeta('weightGoals'), Storage.getMeta('nutriTemplates'), Storage.getMeta('nutriCreatine'),
+        Storage.getMeta('nutriHabits')
       ]);
       this.weightGoals = normWeightGoals(weightGoals);
       this.netDraft = normNetDraft(netDraft);
@@ -7926,6 +7972,7 @@ const Nutri = {
       this.profile = normBodyProfile(profile);
       this.templates = normTemplateList(templates);
       this.creatine = normCreatineList(creatine);
+      this.habits = normHabitList(habits);
       this.foods = dedupeById((Array.isArray(foods) ? foods : []).map(normFood).filter(Boolean));
       this.log = dedupeById((Array.isArray(log) ? log : []).map(normNutriEntry).filter(Boolean));
       this.goals = normGoalList(goals);
@@ -8122,11 +8169,52 @@ const Nutri = {
     this._persist('nutriCreatine', apply);
     return next;
   },
+  habitList() { return this.habits || [CREATINE_HABIT]; },
+  habitDays(id) {
+    if (id === CREATINE_HABIT.id) return this.creatine;
+    const h = this.habitList().find((x) => x.id === id);
+    return (h && h.days) || [];
+  },
+  habitDone(id, date) { return this.habitDays(id).includes(date); },
+  doneHabits(date) { return this.habitList().filter((h) => this.habitDone(h.id, date)); },
+  toggleHabit(id, date) {
+    if (id === CREATINE_HABIT.id) return this.toggleCreatine(date);
+    if (!isValidIso(date)) return false;
+    const next = !this.habitDone(id, date);
+    const apply = (stored) => (normHabitList(stored) || [CREATINE_HABIT]).map((h) => {
+      if (h.id !== id) return h;
+      const set = new Set(h.days);
+      if (next) set.add(date); else set.delete(date);
+      return { ...h, days: Array.from(set).sort() };
+    });
+    this.habits = apply(this.habits);
+    this._persist('nutriHabits', apply);
+    return next;
+  },
+  /** Rückgabe: der neue Haken oder null (leer, doppelt oder schon HABIT_MAX). */
+  addHabit(name) {
+    const clean = String(name || '').trim().slice(0, 30);
+    const list = this.habitList();
+    const key = clean.toLocaleLowerCase('de');
+    if (!clean || list.length >= HABIT_MAX || list.some((h) => h.name.toLocaleLowerCase('de') === key)) return null;
+    // „Creatine“ erneut hinzufügen holt die alten Tage zurück – sie liegen weiter in „nutriCreatine“
+    const h = key === 'creatine' && !list.some((x) => x.id === CREATINE_HABIT.id) ? { ...CREATINE_HABIT } : { id: uid('hb'), name: clean, days: [] };
+    const apply = (stored) => { const cur = normHabitList(stored) || [CREATINE_HABIT]; return cur.some((x) => x.id === h.id) ? cur : [...cur, h]; };
+    this.habits = apply(this.habits);
+    this._persist('nutriHabits', apply);
+    return h;
+  },
+  removeHabit(id) {
+    const apply = (stored) => (normHabitList(stored) || [CREATINE_HABIT]).filter((h) => h.id !== id);
+    this.habits = apply(this.habits);
+    this._persist('nutriHabits', apply);
+  },
   async clearAll() {
-    await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [] });
+    await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [], nutriHabits: null });
     this.netDraft = null;
     this.templates = [];
     this.creatine = [];
+    this.habits = null;
     this.weightGoals = normWeightGoals(null);
     this.weights = [];
     this.profile = normBodyProfile(null);
@@ -8261,7 +8349,7 @@ function nutriTrackMarkup() {
   const tot = sumEntries(entries);
   const goal = Nutri.goalFor(date) || {};
   const rel = relativeDay(date);
-  const creatineDone = Nutri.hasCreatine(date);
+  const habits = Nutri.habitList();
   const rows = entries.map((e) => {
     const v = entryValues(e);
     const amount = e.quick
@@ -8310,16 +8398,23 @@ function nutriTrackMarkup() {
         ${nutriMini('fat', tot.fat, goal.fat)}
         ${nutriMini('fiber', tot.fiber, goal.fiber)}
       </div>
-      <button type="button" class="${cls('ncreatine', creatineDone && 'is-done')}" data-act="nutri-creatine"
-              aria-pressed="${creatineDone ? 'true' : 'false'}"
-              aria-label="Creatine für ${rel || fmtDate(date, 'day')}: ${creatineDone ? 'erledigt' : 'noch offen'}">
-        <span class="ncreatine-ico" aria-hidden="true">${icon('flask')}</span>
-        <span class="ncreatine-text">
-          <span class="ncreatine-title">Creatine</span>
-          <span class="ncreatine-sub">${creatineDone ? 'Erledigt' : (date === today ? 'Heute noch offen' : 'Noch offen')}</span>
-        </span>
-        <span class="ncreatine-check" aria-hidden="true">${creatineDone ? icon('check') : ''}</span>
-      </button>
+      <div class="${cls('nhabits', habits.length > 1 && 'is-multi')}" role="group" aria-label="Tägliche Haken">
+        ${habits.map((h) => {
+          const done = Nutri.habitDone(h.id, date);
+          return html`
+            <button type="button" class="${cls('nhabit', done && 'is-done')}" data-act="nutri-habit" data-id="${h.id}" data-key="habit-${h.id}"
+                    aria-pressed="${done ? 'true' : 'false'}"
+                    aria-label="${h.name} für ${rel || fmtDate(date, 'day')}: ${done ? 'erledigt' : 'noch offen'}">
+              <span class="nhabit-ico" aria-hidden="true">${icon(h.id === CREATINE_HABIT.id ? 'flask' : 'sparkle')}</span>
+              <span class="nhabit-text">
+                <span class="nhabit-title">${h.name}</span>
+                <span class="nhabit-sub">${done ? 'Erledigt' : (habits.length > 1 ? 'Offen' : (date === today ? 'Heute noch offen' : 'Noch offen'))}</span>
+              </span>
+              <span class="nhabit-check" aria-hidden="true">${done ? icon('check') : ''}</span>
+            </button>`;
+        })}
+        <button type="button" class="nhabit-add" data-act="nutri-habits" data-key="habit-add" aria-label="Tägliche Haken verwalten">${icon('plus')}${habits.length ? '' : html`<span>Täglichen Haken anlegen</span>`}</button>
+      </div>
       ${goal.trainDay ? html`<p class="nsum-train">${icon('dumbbell')}<span>Trainingstag – es gilt dein Trainingstag-Ziel</span></p>` : ''}
       ${Nutri.hasGoals() ? '' : html`
         <button type="button" class="nsum-hint" data-act="nutri-goto-goals">${icon('target')}<span>Tagesziele festlegen</span>${icon('chevron-right')}</button>`}
@@ -8354,10 +8449,79 @@ Actions['nutri-meter'] = (el) => {
   renderView('nutrition');
 };
 
-Actions['nutri-creatine'] = () => {
-  Nutri.toggleCreatine(nutriDate());
+Actions['nutri-habit'] = (el) => {
+  Nutri.toggleHabit(el.dataset.id, nutriDate());
   haptic();
   renderView('nutrition');
+};
+
+/** Tägliche Haken verwalten: Vorschläge, eigener Name, Entfernen. */
+Actions['nutri-habits'] = () => {
+  const renderBody = () => {
+    const list = Nutri.habitList();
+    const names = new Set(list.map((h) => h.name.toLocaleLowerCase('de')));
+    const ideas = HABIT_IDEAS.filter((n) => !names.has(n.toLocaleLowerCase('de')));
+    return html`
+      <div class="tpl-list">
+        ${list.length ? list.map((h) => html`
+          <div class="tpl-row" data-key="${h.id}">
+            <div class="tpl-main">
+              <span class="tpl-title">${h.name}</span>
+              <span class="tpl-sub num">${plural(Nutri.habitDays(h.id).length, 'Tag', 'Tage')} abgehakt</span>
+            </div>
+            <button type="button" class="icon-btn" data-habit-del="${h.id}" aria-label="${h.name} entfernen">${icon('trash')}</button>
+          </div>`) : html`<div class="card">${emptyState({ iconName: 'check-circle', title: 'Keine täglichen Haken', text: 'Leg fest, was du jeden Tag abhaken willst – z. B. Creatine oder Vitamin D.' })}</div>`}
+        ${list.length >= HABIT_MAX ? html`<p class="field-hint">Höchstens ${HABIT_MAX} Haken – entferne einen, um einen neuen anzulegen.</p>` : html`
+          ${ideas.length ? html`<div class="habit-ideas" role="group" aria-label="Vorschläge">${ideas.map((n) => html`<button type="button" class="chip" data-habit-add="${n}">${icon('plus')}<span>${n}</span></button>`)}</div>` : ''}
+          <button type="button" class="btn btn--tonal btn--lg" data-habit-new>${icon('pencil')}Eigenen Haken anlegen</button>`}
+      </div>`;
+  };
+  Sheets.open({
+    title: 'Tägliche Haken',
+    subtitle: 'Erscheinen im Tagesstand zum Abhaken',
+    body: renderBody(),
+    onMount(el) {
+      const refresh = () => {
+        const b = el.querySelector('.panel-body');
+        if (b) patch(b, renderBody());
+        renderView('nutrition');
+      };
+      const add = (name) => {
+        if (!Nutri.addHabit(name)) { toast(`„${name}“ gibt es schon`, { type: 'warn' }); return; }
+        haptic('success');
+        refresh();
+      };
+      el.addEventListener('click', async (e) => {
+        const idea = e.target.closest('[data-habit-add]');
+        if (idea) { add(idea.dataset.habitAdd); return; }
+        if (e.target.closest('[data-habit-new]')) {
+          const vals = await formSheet({
+            title: 'Eigener Haken',
+            submitLabel: 'Anlegen',
+            fields: [{ name: 'name', label: 'Name', placeholder: 'z. B. Vitamin D', required: true, maxlength: 30, autofocus: true }]
+          });
+          if (vals && vals.name) add(vals.name);
+          return;
+        }
+        const del = e.target.closest('[data-habit-del]');
+        if (del) {
+          const h = Nutri.habitList().find((x) => x.id === del.dataset.habitDel);
+          if (!h) return;
+          const n = Nutri.habitDays(h.id).length;
+          if (n && !(await confirmDialog({
+            title: `„${h.name}“ entfernen?`,
+            message: h.id === CREATINE_HABIT.id
+              ? 'Der Haken verschwindet aus dem Tagesstand. Deine abgehakten Tage bleiben gespeichert, falls du Creatine wieder hinzufügst.'
+              : `Der Haken und ${plural(n, 'abgehakter Tag', 'abgehakte Tage')} werden gelöscht.`,
+            confirmLabel: 'Entfernen', danger: true, iconName: 'trash'
+          }))) return;
+          Nutri.removeHabit(h.id);
+          haptic();
+          refresh();
+        }
+      });
+    }
+  });
 };
 
 function setNutriDate(date) {
@@ -10196,7 +10360,12 @@ function nutriDayListMarkup(days) {
               <button type="button" class="log-head" data-act="nutri-log-toggle" data-id="${d.date}" aria-expanded="${open ? 'true' : 'false'}">
                 <span class="log-date"><b class="num">${Number(dd)}</b><i>${MONTHS_SHORT[Number(mm) - 1]}</i></span>
                 <span class="log-main">
-                  <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span>${Nutri.hasCreatine(d.date) ? html`<span class="nlog-creatine" aria-label="Creatine erledigt">${icon('check')}Creatine</span>` : ''}</span>
+                  <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span>${(() => {
+                    const done = Nutri.doneHabits(d.date);
+                    if (!done.length) return '';
+                    const names = done.map((h) => h.name).join(', ');
+                    return html`<span class="nlog-habit" aria-label="Erledigt: ${names}">${icon('check')}${done.length === 1 ? names : `${done.length} Haken`}</span>`;
+                  })()}</span>
                   <span class="log-sub num">${fmtN('kcal', t.kcal)}${g.kcal ? ` / ${fmtN('kcal', g.kcal)}` : ''} kcal · ${fmtN('protein', t.protein)}${g.protein ? ` / ${fmtN('protein', g.protein)}` : ''} g Eiweiß</span>
                 </span>
                 ${icon('chevron-down', 'log-chevron')}
@@ -11935,7 +12104,7 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     CHANGELOG, THEMES, themeById, WG, normWeightGoals, withWeightTarget, weightGoalStatus, linFit, weightTrend, hallDays, weightForecast, fmtForecastSpan, fmtApproxDate, forecastHint,
     finishDraft, calendarMonth, upsertSession,
     html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
-    normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros, normCreatineList,
+    normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros, normCreatineList, normHabitList, backupHintDue, Storage,
     detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets,
     fmtSetShort, offToPrefill
   });

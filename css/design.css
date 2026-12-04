@@ -124,11 +124,14 @@ body { font-family: var(--font); letter-spacing: -0.008em; -webkit-tap-highlight
   background: var(--accent-tint-2); box-shadow: none;
 }
 .tab-ico { position: relative; width: 58px; height: 32px; border-radius: 16px; }
-.tab { min-height: 54px; gap: 3px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 650; }
+.tab { min-height: 54px; gap: 3px; color: var(--ink-3); font-size: min(0.6875rem, 12px); font-weight: 650; }
 .tab.is-active { color: var(--ink); }
 .tab.is-active .tab-ico { color: var(--accent); }
 .tab .icon { width: 22px; height: 22px; }
 .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Große Systemschrift (ab 4.5.0): Tab-Beschriftung wächst nur begrenzt mit (wie die iOS-Tabbar), sonst wird
+   „Ernährung“ abgeschnitten. Lange Titel trennen an Silben statt mitten im Wort. */
+.session-title > span:first-child, .ex-name { -webkit-hyphens: auto; hyphens: auto; }
 body::after { height: calc(var(--tabbar-h) + var(--sab) + 40px); }
 
 /* ---------- Karten, Gruppen, Abschnitte -------------------------------------- */
@@ -325,7 +328,7 @@ button.row:active, label.row:active { background: var(--surface-2); }
   .tabbar { width: calc(100% - 12px); padding: 4px; }
   .tabbar::after { top: 7px; left: 4px; width: calc((100% - 8px) / 5); clip-path: inset(0 calc(50% - 23px) round 16px); }
   .tab-ico { width: 46px; }
-  .tab { font-size: 0.625rem; letter-spacing: -0.01em; }
+  .tab { font-size: min(0.625rem, 10.5px); letter-spacing: -0.01em; }
   .appbar-title { font-size: 1.875rem; }
   .session-title { font-size: 1.625rem; }
   .panel .chip { padding: 0 11px; gap: 4px; }
@@ -362,15 +365,16 @@ button.row:active, label.row:active { background: var(--surface-2); }
   --c-fat: #b98cff;
 }
 [data-theme="ozean"] {
-  --accent: #3fa9ff;
-  --accent-press: #3795e0;
-  --accent-tint: rgba(63, 169, 255, 0.15);
-  --accent-tint-2: rgba(63, 169, 255, 0.26);
-  --accent-line: rgba(63, 169, 255, 0.55);
-  --accent-wash: rgba(63, 169, 255, 0.12);
-  --accent-fill: linear-gradient(180deg, #62b8ff 0%, #3fa9ff 100%);
-  --accent-glow: 0 10px 26px -10px rgba(63, 169, 255, 0.7);
-  --accent-bar: linear-gradient(90deg, #3795e0, #62b8ff);
+  /* Türkis statt Blau (ab 4.5.0): bei Rot-Grün-Schwäche sonst kaum von „Violett“ zu unterscheiden */
+  --accent: #22d3ee;
+  --accent-press: #1db8cf;
+  --accent-tint: rgba(34, 211, 238, 0.15);
+  --accent-tint-2: rgba(34, 211, 238, 0.26);
+  --accent-line: rgba(34, 211, 238, 0.55);
+  --accent-wash: rgba(34, 211, 238, 0.12);
+  --accent-fill: linear-gradient(180deg, #4fdcf2 0%, #22d3ee 100%);
+  --accent-glow: 0 10px 26px -10px rgba(34, 211, 238, 0.7);
+  --accent-bar: linear-gradient(90deg, #1db8cf, #4fdcf2);
   --c-carbs: #2ee6a8;
   --c-fat: #b98cff;
 }
@@ -475,6 +479,6 @@ button.row:active, label.row:active { background: var(--surface-2); }
 .day.is-selected .day-num { box-shadow: var(--accent-glow); }
 .set.is-done .set-partial.is-zero { color: var(--ink-2); }   /* auf der stärkeren Satz-Tönung lesbar (Limette, Gelb) */
 
-/* Daily Creatine (Ernährung › Tagesstand): im Pulse-Stil ohne Rahmen, erledigt mit Akzent-Kontur */
-.ncreatine { border: 0; box-shadow: none; }
-.ncreatine.is-done { box-shadow: inset 0 0 0 1.5px var(--accent-line); }
+/* Tägliche Haken (Ernährung › Tagesstand): im Pulse-Stil ohne Rahmen, erledigt mit Akzent-Kontur */
+.nhabit { border: 0; box-shadow: none; }
+.nhabit.is-done { box-shadow: inset 0 0 0 1.5px var(--accent-line); }
