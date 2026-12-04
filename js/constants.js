@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.2.3';
-export const APP_BUILD = '4.2.3-pulse';
+export const APP_VERSION = '4.3.0';
+export const APP_BUILD = '4.3.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,16 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.3.0',
+    date: '2026-12-04',
+    items: [
+      'Kraftvollere Farben: alle 9 Farbschemata haben sattere, leuchtendere Akzentfarben.',
+      'Mehr Farbe: die Tab-Leiste zeigt den aktiven Bereich in voller Akzentfarbe, der Kopf der Einheit leuchtet stärker, erledigte Sätze und Übungen sind deutlicher markiert, der Fortschrittsring ist eingefärbt.',
+      'Makro-Farben (Kohlenhydrate, Fett) in den dunklen Schemata kräftiger.',
+      'Alle Texte bleiben gut lesbar (mindestens 4,5 : 1 in jedem Schema, automatisch geprüft).'
+    ]
+  },
   {
     v: '4.2.3',
     date: '2026-12-04',

@@ -2,6 +2,15 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.3.0 – 04.12.2026
+Kraftvollere Farben (alle 9 Schemata) – Block „Kraftvolle Farben“ am Ende von `css/design.css`:
+- **Sattere Akzente:** Graphit `#2bf5a6`, Ozean `#3fa9ff`, Violett `#a98bff`, Limette `#c8ff2e`, Rot `#ff5a64`,
+  Gelb `#ffc400`, Orange `#ff7a1a`, Papier `#00663f`, Sand `#00605a`; Tönungen, Verläufe und Schein entsprechend stärker.
+- **Mehr Akzent-Fläche:** Tab-Kapsel vollflächig (Symbol in `--on-accent`), Kopf der Einheit mit kräftigerem Schein,
+  Ring-Spur eingefärbt, erledigte Sätze/Übungen mit Akzent-Kontur, Schein unter Hauptknopf und gewähltem Tag.
+- **Makro-Farben** (KH, Fett) in den dunklen Schemata satter.
+- Kontrast: Browser-Test „Kontrast im gerenderten DOM“ grün in allen 9 Schemata („+0“ in erledigten Sätzen dafür in `--ink-2`).
+
 ## 4.2.3 – 04.12.2026
 Prüfung aller Arbeiten vom 04.12. durch einen unabhängigen Prüf-Agenten; nur bestätigte Funde behoben, je mit Browser-Test:
 - **Seite zu breit / Tab-Leiste weg (Android):** Wechsel Statistik › Verlauf → Ernährung weitete den Layout-Viewport auf

@@ -331,19 +331,7 @@ button.row:active, label.row:active { background: var(--surface-2); }
   .panel .chip { padding: 0 11px; gap: 4px; }
 }
 
-/* „Rot“ ist jetzt ein klares Rot (#ff5a64; vorher Korallrot #f56c6c – auf vielen Handys kaum von „Orange“ zu unterscheiden) */
-[data-theme="rot"] {
-  --accent: #ff5a64;
-  --accent-press: #e8404b;
-  --on-accent: #1f0404;
-  --accent-tint: rgba(255, 90, 100, 0.13);
-  --accent-tint-2: rgba(255, 90, 100, 0.24);
-  --accent-line: rgba(255, 90, 100, 0.45);
-  --accent-wash: rgba(255, 90, 100, 0.07);
-  --accent-fill: linear-gradient(180deg, #ff737b 0%, #ff5a64 100%);
-  --accent-glow: 0 8px 22px -10px rgba(255, 90, 100, 0.55);
-  --accent-bar: linear-gradient(90deg, #e8404b, #ff7d84);
-}
+/* „Rot“: klares Rot statt Korallrot (vorher #f56c6c, kaum von „Orange“ zu unterscheiden) – Werte unten bei „Kraftvolle Farben“ */
 
 /* Erzwungener Dunkelmodus (Chrome „Dunkles Design für Websites“, Android-WebView): „only“ meldet die Seite ab
    (zusätzlich setzt applyTheme() <meta name="color-scheme" content="only …">). Samsung Internet ignoriert beides –
@@ -353,3 +341,136 @@ button.row:active, label.row:active { background: var(--surface-2); }
 
 /* „+0“ bei Teilwiederholungen: etwas kräftiger, damit es auf jedem Schema lesbar bleibt */
 .set-partial.is-zero { color: var(--ink-3); }
+
+/* ==========================================================================
+   Kraftvolle Farben (ab 4.3.0): sattere Akzente in allen 9 Schemata und mehr
+   Akzent-Fläche (Tab-Kapsel, Kopf der Einheit, erledigte Sätze, Ringe).
+   Töne, hinter denen Akzent-TEXT steht (--accent-tint, --accent-tint-2), nur leicht
+   stärker – der Browser-Test „Kontrast im gerenderten DOM“ hält 4,5 : 1 fest.
+   ========================================================================== */
+:root:not([data-theme]), [data-theme="graphit"] {
+  --accent: #2bf5a6;
+  --accent-press: #26d892;
+  --accent-tint: rgba(43, 245, 166, 0.15);
+  --accent-tint-2: rgba(43, 245, 166, 0.26);
+  --accent-line: rgba(43, 245, 166, 0.55);
+  --accent-wash: rgba(43, 245, 166, 0.12);
+  --accent-fill: linear-gradient(180deg, #51f7b6 0%, #2bf5a6 100%);
+  --accent-glow: 0 10px 26px -10px rgba(43, 245, 166, 0.7);
+  --accent-bar: linear-gradient(90deg, #26d892, #51f7b6);
+  --c-carbs: #4da3ff;
+  --c-fat: #b98cff;
+}
+[data-theme="ozean"] {
+  --accent: #3fa9ff;
+  --accent-press: #3795e0;
+  --accent-tint: rgba(63, 169, 255, 0.15);
+  --accent-tint-2: rgba(63, 169, 255, 0.26);
+  --accent-line: rgba(63, 169, 255, 0.55);
+  --accent-wash: rgba(63, 169, 255, 0.12);
+  --accent-fill: linear-gradient(180deg, #62b8ff 0%, #3fa9ff 100%);
+  --accent-glow: 0 10px 26px -10px rgba(63, 169, 255, 0.7);
+  --accent-bar: linear-gradient(90deg, #3795e0, #62b8ff);
+  --c-carbs: #2ee6a8;
+  --c-fat: #b98cff;
+}
+[data-theme="violett"] {
+  --accent: #a98bff;
+  --accent-press: #957ae0;
+  --accent-tint: rgba(169, 139, 255, 0.15);
+  --accent-tint-2: rgba(169, 139, 255, 0.26);
+  --accent-line: rgba(169, 139, 255, 0.55);
+  --accent-wash: rgba(169, 139, 255, 0.12);
+  --accent-fill: linear-gradient(180deg, #b8a0ff 0%, #a98bff 100%);
+  --accent-glow: 0 10px 26px -10px rgba(169, 139, 255, 0.7);
+  --accent-bar: linear-gradient(90deg, #957ae0, #b8a0ff);
+  --c-carbs: #4da3ff;
+  --c-fat: #ff85b8;
+}
+[data-theme="limette"] {
+  --accent: #c8ff2e;
+  --accent-press: #b0e028;
+  --accent-tint: rgba(200, 255, 46, 0.15);
+  --accent-tint-2: rgba(200, 255, 46, 0.26);
+  --accent-line: rgba(200, 255, 46, 0.55);
+  --accent-wash: rgba(200, 255, 46, 0.12);
+  --accent-fill: linear-gradient(180deg, #d2ff54 0%, #c8ff2e 100%);
+  --accent-glow: 0 10px 26px -10px rgba(200, 255, 46, 0.7);
+  --accent-bar: linear-gradient(90deg, #b0e028, #d2ff54);
+  --c-carbs: #4da3ff;
+  --c-fat: #b98cff;
+}
+[data-theme="rot"] {
+  --accent: #ff5a64;
+  --accent-press: #e04f58;
+  --accent-tint: rgba(255, 90, 100, 0.15);
+  --accent-tint-2: rgba(255, 90, 100, 0.26);
+  --accent-line: rgba(255, 90, 100, 0.55);
+  --accent-wash: rgba(255, 90, 100, 0.12);
+  --accent-fill: linear-gradient(180deg, #ff7880 0%, #ff5a64 100%);
+  --accent-glow: 0 10px 26px -10px rgba(255, 90, 100, 0.7);
+  --accent-bar: linear-gradient(90deg, #e04f58, #ff7880);
+  --c-carbs: #4da3ff;
+  --c-fat: #b98cff;
+}
+[data-theme="gelb"] {
+  --accent: #ffc400;
+  --accent-press: #e0ac00;
+  --accent-tint: rgba(255, 196, 0, 0.15);
+  --accent-tint-2: rgba(255, 196, 0, 0.26);
+  --accent-line: rgba(255, 196, 0, 0.55);
+  --accent-wash: rgba(255, 196, 0, 0.12);
+  --accent-fill: linear-gradient(180deg, #ffcf2e 0%, #ffc400 100%);
+  --accent-glow: 0 10px 26px -10px rgba(255, 196, 0, 0.7);
+  --accent-bar: linear-gradient(90deg, #e0ac00, #ffcf2e);
+  --c-carbs: #4da3ff;
+  --c-fat: #b98cff;
+}
+[data-theme="orange"] {
+  --accent: #ff7a1a;
+  --accent-press: #e06b17;
+  --accent-tint: rgba(255, 122, 26, 0.15);
+  --accent-tint-2: rgba(255, 122, 26, 0.26);
+  --accent-line: rgba(255, 122, 26, 0.55);
+  --accent-wash: rgba(255, 122, 26, 0.12);
+  --accent-fill: linear-gradient(180deg, #ff9243 0%, #ff7a1a 100%);
+  --accent-glow: 0 10px 26px -10px rgba(255, 122, 26, 0.7);
+  --accent-bar: linear-gradient(90deg, #e06b17, #ff9243);
+  --c-carbs: #4da3ff;
+  --c-fat: #b98cff;
+}
+[data-theme="papier"] {
+  --accent: #00663f;
+  --accent-press: #005736;
+  --accent-tint: rgba(0, 102, 63, 0.11);
+  --accent-tint-2: rgba(0, 102, 63, 0.19);
+  --accent-line: rgba(0, 102, 63, 0.55);
+  --accent-wash: rgba(0, 102, 63, 0.09);
+  --accent-fill: linear-gradient(180deg, #1f7856 0%, #00663f 100%);
+  --accent-glow: 0 10px 26px -10px rgba(0, 102, 63, 0.45);
+  --accent-bar: linear-gradient(90deg, #005736, #1f7856);
+}
+[data-theme="sand"] {
+  --accent: #00605a;
+  --accent-press: #00524c;
+  --accent-tint: rgba(0, 96, 90, 0.11);
+  --accent-tint-2: rgba(0, 96, 90, 0.19);
+  --accent-line: rgba(0, 96, 90, 0.55);
+  --accent-wash: rgba(0, 96, 90, 0.09);
+  --accent-fill: linear-gradient(180deg, #1f736e 0%, #00605a 100%);
+  --accent-glow: 0 10px 26px -10px rgba(0, 96, 90, 0.45);
+  --accent-bar: linear-gradient(90deg, #00524c, #1f736e);
+}
+
+/* Mehr Akzent-Fläche */
+.tabbar::after { background: var(--accent); }
+.tab.is-active .tab-ico { color: var(--on-accent); }
+.session-head {
+  background: radial-gradient(130% 160% at 100% 0%, color-mix(in srgb, var(--accent) 30%, transparent) 0%, transparent 62%), var(--surface);
+}
+.ring-track { stroke: color-mix(in srgb, var(--accent) 16%, var(--surface-2)); }
+.set.is-done { background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent-tint-2); }
+.ex-card.is-done { box-shadow: var(--card-shadow), inset 0 0 0 2px var(--accent-line); }
+.btn--primary { box-shadow: var(--accent-glow); }
+.day.is-selected .day-num { box-shadow: var(--accent-glow); }
+.set.is-done .set-partial.is-zero { color: var(--ink-2); }   /* auf der stärkeren Satz-Tönung lesbar (Limette, Gelb) */
