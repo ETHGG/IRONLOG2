@@ -474,3 +474,7 @@ button.row:active, label.row:active { background: var(--surface-2); }
 .btn--primary { box-shadow: var(--accent-glow); }
 .day.is-selected .day-num { box-shadow: var(--accent-glow); }
 .set.is-done .set-partial.is-zero { color: var(--ink-2); }   /* auf der stärkeren Satz-Tönung lesbar (Limette, Gelb) */
+
+/* Daily Creatine (Ernährung › Tagesstand): im Pulse-Stil ohne Rahmen, erledigt mit Akzent-Kontur */
+.ncreatine { border: 0; box-shadow: none; }
+.ncreatine.is-done { box-shadow: inset 0 0 0 1.5px var(--accent-line); }

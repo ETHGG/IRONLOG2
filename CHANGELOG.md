@@ -2,6 +2,15 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.4.0 – 04.12.2026
+Zusammenführung mit dem Stand „Gym-Tracker-main“ (4.2.3 + Daily Creatine) – alle Funktionen aus beiden Ständen bleiben:
+- **Daily Creatine:** Haken im Ernährungs-Tagesstand (`Actions['nutri-creatine']`, `Nutri.toggleCreatine/hasCreatine`),
+  Abzeichen im Ernährungs-Verlauf. Gespeichert als Meta-Schlüssel `nutriCreatine` (Liste von ISO-Daten) – IndexedDB
+  `GymProgressDB` v1 und Stores unverändert.
+- **Backup:** optionales Feld `nutrition.creatine`; ältere Backups ohne Feld lassen vorhandene Haken unverändert. Werkseinstellung leert die Liste.
+- Pulse-Stil für den Creatine-Knopf (ohne Rahmen, erledigt mit Akzent-Kontur); Kontrast-Browser-Test misst Knopf und Abzeichen mit.
+- Logik-Tests aus dem Stand übernommen (Normalisierung, Abhaken, Backup-Roundtrip, Zurücksetzen).
+
 ## 4.3.0 – 04.12.2026
 Kraftvollere Farben (alle 9 Schemata) – Block „Kraftvolle Farben“ am Ende von `css/design.css`:
 - **Sattere Akzente:** Graphit `#2bf5a6`, Ozean `#3fa9ff`, Violett `#a98bff`, Limette `#c8ff2e`, Rot `#ff5a64`,

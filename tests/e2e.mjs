@@ -610,6 +610,9 @@ await check('Kontrast im gerenderten DOM: alle Bereiche in allen 9 Farbschemata 
   await p.click('[data-act="nutri-matcher"]'); await p.waitForTimeout(300);
   await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
   for (let i = 0; i < 4 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
+  // Creatine abhaken: erledigter Zustand (Tagesstand) und Abzeichen im Verlauf werden mitgemessen
+  await p.locator('[data-act="nutri-creatine"]').click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.ncreatine.is-done').count(), 1, 'Creatine abgehakt');
   await p.click('.tab[data-tab="workout"]'); await p.waitForTimeout(250);
   await trainingDay(p);
   const w = p.locator('.set-row input[data-field="weight"]').first(); await w.fill('40');
@@ -625,7 +628,7 @@ await check('Kontrast im gerenderten DOM: alle Bereiche in allen 9 Farbschemata 
       await p.click(`.tab[data-tab="${tab}"]`); await p.waitForTimeout(250);
       if (sub) { const b = p.locator(`[data-act="${tab === 'stats' ? 'stats-tab' : 'nutri-tab'}"][data-v="${sub}"]`).first(); if (await b.count()) { await b.click(); await p.waitForTimeout(350); } }
       await p.waitForTimeout(250);
-      if (tab === 'nutrition' && sub === 'overview') assert.equal(await p.locator('.nmetric .chip.is-selected').count(), 1, 'Metrik-Chips da');
+      if (tab === 'nutrition' && sub === 'overview') { assert.equal(await p.locator('.nmetric .chip.is-selected').count(), 1, 'Metrik-Chips da'); assert.equal(await p.locator('.nlog-creatine').count(), 1, 'Creatine-Abzeichen im Verlauf'); }
       for (const f of await p.evaluate(domContrast, `#view-${tab === 'workout' ? 'workout' : tab}`)) fails.push(`${t} ${tab}${sub ? '›' + sub : ''}: ${f}`);
       for (const f of await p.evaluate(domContrast, '.appbar')) fails.push(`${t} ${tab} Kopf: ${f}`);
       for (const f of await p.evaluate(domContrast, '.tabbar')) fails.push(`${t} Tab-Leiste: ${f}`);

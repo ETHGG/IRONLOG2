@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.3.0';
-export const APP_BUILD = '4.3.0-pulse';
+export const APP_VERSION = '4.4.0';
+export const APP_BUILD = '4.4.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,15 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.4.0',
+    date: '2026-12-04',
+    items: [
+      'Neu: Creatine abhaken – unter Ernährung im Tagesstand ein Tipp auf „Creatine“, erneutes Tippen nimmt den Haken zurück. Gilt für den gewählten Tag.',
+      'Im Ernährungs-Verlauf zeigt ein kleines „Creatine“-Abzeichen, an welchen Tagen du es genommen hast.',
+      'Die Haken sind im Backup enthalten; ältere Backups lassen sich weiter einspielen.'
+    ]
+  },
   {
     v: '4.3.0',
     date: '2026-12-04',
