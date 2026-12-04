@@ -52,7 +52,7 @@ und erhält Fokus/Eingaben, Ereignisse laufen über Delegation (`data-act` → `
 ```bash
 npm test                                   # Logik-Tests (node --test), ca. 1 s
 npm i --no-save playwright@1 && npx playwright install chromium   # einmalig je Umgebung
-npm run test:e2e                           # Browser-Tests (31 Stück), ca. 5–7 min
+npm run test:e2e                           # Browser-Tests (38 Stück), ca. 3–7 min
 ```
 Nichts pushen, solange ein Test rot ist. Jede Fehlerkorrektur bekommt nach Möglichkeit einen Test, der ohne sie fehlschlägt.
 GitHub Actions (`.github/workflows/tests.yml`) führt beide Stufen bei jedem Push aus.

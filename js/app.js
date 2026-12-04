@@ -3241,7 +3241,7 @@ function workoutMarkup() {
 
     <div class="session-head">
       <div class="session-titles">
-        <p class="overline">${rel ? `${rel} · ` : ''}${fmtDate(date, 'full')}${saved && savedDur > 0 ? ` · ${fmtDurationShort(savedDur)}` : ''}</p>
+        <p class="overline">${rel ? `${rel} · ` : ''}${fmtDate(date, 'full').replace(/(\d\.) /g, '$1\u00a0')}${saved && savedDur > 0 ? ` · ${fmtDurationShort(savedDur)}` : ''}</p>
         <h2 class="session-title"><span>${title}</span>${statusBadge}</h2>
         ${showTimer ? html`<div class="session-meta">${timerBtn}</div>` : ''}
       </div>

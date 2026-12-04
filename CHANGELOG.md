@@ -2,6 +2,22 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.2.3 – 04.12.2026
+Prüfung aller Arbeiten vom 04.12. durch einen unabhängigen Prüf-Agenten; nur bestätigte Funde behoben, je mit Browser-Test:
+- **Seite zu breit / Tab-Leiste weg (Android):** Wechsel Statistik › Verlauf → Ernährung weitete den Layout-Viewport auf
+  ~720 px (die Segment-Kapsel glitt beim Wechsel 4 → 2 Segmente über den Rand). `.seg { overflow: hidden }`.
+- **Gewählte Chips fast unsichtbar (1,1 : 1):** `.panel/.card .chip` aus design.css überdeckte `.chip.is-selected`.
+- **Hinweise und Verlauf-Symbole ohne Farbe:** `.notice`/`.row-icon` aus design.css überdeckten die Varianten (warn/success/danger, skip/sick).
+- **Rot** `#ff5a64` statt `#ff3b47` (Akzent-Text auf getönten Flächen war 4,1–4,3 : 1); Heatmap-Chip-Zahl ohne Transparenz.
+- **Fortschrittsring** in rem (wächst mit großer Schrift); Datum über dem Titel bricht nicht zwischen „4.“ und „Dezember“.
+- **Erzwungener Dunkelmodus:** zusätzlich `<meta name="color-scheme" content="only …">`; Browser-Test mit Chromium-Auto-Dark.
+  Samsung Internet ignoriert jede Abmeldung → Hinweis unter Daten › Farbschema (nur in Samsung Internet sichtbar).
+- **Tab-Kapsel** ohne `100vw` (Prozent der Leiste + clip-path) – exakt auch mit Scrollbalken, Querformat, iPad.
+- Tippflächen: Segment-Knöpfe 44 pt, Heatmap-Chips höher; Tab-Beschriftung kürzt bei großer Schrift mit „…“.
+- Aufgeräumt: tote Regeln (`--system-dark`, `.machine-note.is-empty`, Doppelregel); CLAUDE.md/GEMINI.md an den Aufbau angeglichen.
+- Neue Browser-Tests: Kontrast im gerenderten DOM (9 Schemata × alle Bereiche), erzwungener Dunkelmodus, Tab-Kapsel (3 Größen),
+  Seitenbreite nach Bereichswechsel, Samsung-Hinweis.
+
 ## 4.2.2 – 04.12.2026
 - **Farbschema Rot:** klares Rot (#ff3b47) statt Korallrot – war auf Android-Handys kaum von Orange zu unterscheiden.
 - **Training:** Leere Einstellungs-Notiz wird ausgeblendet (wie früher); neu im „…“-Menü der Übung: „Einstellung notieren“.

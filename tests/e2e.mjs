@@ -571,6 +571,81 @@ for (const [w, h] of [[320, 640], [390, 844], [1024, 768]]) {
   }, { viewport: { width: w, height: h } });
 }
 
+/** Kontrast im gerenderten DOM: Textfarbe (mit Deckkraft) gegen die tatsächlich darunterliegenden Flächen. */
+function domContrast(scopeSel) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1; const g = cv.getContext('2d', { willReadFrequently: true });
+  const parse = (c) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = c; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const over = (t, b) => [0, 1, 2].map((i) => t[i] * t[3] + b[i] * (1 - t[3])).concat(1);
+  const lum = (c) => { const v = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const pageBg = parse(getComputedStyle(document.body).backgroundColor);
+  const bad = [];
+  for (const el of document.querySelectorAll(`${scopeSel} *`)) {
+    if (el.closest('svg, canvas, [hidden], [aria-hidden="true"], :disabled, [aria-disabled="true"]')) continue;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+    if (!r.width || !r.height || cs.visibility === 'hidden') continue;
+    const layers = []; let op = 1;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const c = parse(getComputedStyle(n).backgroundColor); op *= parseFloat(getComputedStyle(n).opacity);
+      if (c[3] > 0 && layers.every((l) => l[3] < 0.999)) layers.push(c);
+    }
+    let bg = pageBg; for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
+    const col = parse(cs.color); const fg = over([col[0], col[1], col[2], col[3] * op], bg);
+    const fs = parseFloat(cs.fontSize), fw = parseInt(cs.fontWeight, 10);
+    const need = fs >= 24 || (fs >= 18.66 && fw >= 700) ? 3 : 4.5;
+    const rt = ratio(fg, bg);
+    if (rt < need) bad.push(`${el.tagName.toLowerCase()}.${[...el.classList].join('.')} „${el.textContent.trim().slice(0, 24)}“ ${rt.toFixed(2)}:1`);
+  }
+  return bad;
+}
+
+await check('Kontrast im gerenderten DOM: alle Bereiche in allen 9 Farbschemata (Text ≥ 4,5 : 1, groß ≥ 3 : 1)', async (p) => {
+  await open(p); await closeChangelog(p);
+  await seedLastWeek(p);
+  // ein Ernährungseintrag, damit Übersicht samt Metrik-Chips (gewählter Chip) gezeichnet wird
+  await putMeta(p, [['nutriFoods', [{ id: 'f1', name: 'Magerquark', per100: { kcal: 67, protein: 12, carbs: 4, fat: 0.3 } }]], ['nutriGoals', [{ from: '2026-01-01', kcal: 2400, protein: 160 }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(300);
+  await p.click('[data-act="nutri-matcher"]'); await p.waitForTimeout(300);
+  await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
+  for (let i = 0; i < 4 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
+  await p.click('.tab[data-tab="workout"]'); await p.waitForTimeout(250);
+  await trainingDay(p);
+  const w = p.locator('.set-row input[data-field="weight"]').first(); await w.fill('40');
+  await p.locator('.set-row input[data-field="reps"]').first().fill('8');
+  await p.locator('.set-row .set-check').first().click(); await p.waitForTimeout(300);
+  const themes = ['graphit', 'ozean', 'violett', 'limette', 'rot', 'gelb', 'orange', 'papier', 'sand'];
+  const fails = [];
+  for (const t of themes) {
+    await p.evaluate((id) => { localStorage.setItem('ironlog_theme', id); }, t);
+    await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(350); await closeChangelog(p);
+    const spots = [['workout'], ['stats', 'overview'], ['stats', 'progress'], ['stats', 'body'], ['stats', 'history'], ['nutrition', 'track'], ['nutrition', 'overview'], ['plan'], ['data']];
+    for (const [tab, sub] of spots) {
+      await p.click(`.tab[data-tab="${tab}"]`); await p.waitForTimeout(250);
+      if (sub) { const b = p.locator(`[data-act="${tab === 'stats' ? 'stats-tab' : 'nutri-tab'}"][data-v="${sub}"]`).first(); if (await b.count()) { await b.click(); await p.waitForTimeout(350); } }
+      await p.waitForTimeout(250);
+      if (tab === 'nutrition' && sub === 'overview') assert.equal(await p.locator('.nmetric .chip.is-selected').count(), 1, 'Metrik-Chips da');
+      for (const f of await p.evaluate(domContrast, `#view-${tab === 'workout' ? 'workout' : tab}`)) fails.push(`${t} ${tab}${sub ? '›' + sub : ''}: ${f}`);
+      for (const f of await p.evaluate(domContrast, '.appbar')) fails.push(`${t} ${tab} Kopf: ${f}`);
+      for (const f of await p.evaluate(domContrast, '.tabbar')) fails.push(`${t} Tab-Leiste: ${f}`);
+    }
+  }
+  assert.deepEqual([...new Set(fails)], [], 'zu wenig Kontrast');
+}, { viewport: { width: 390, height: 2400 } });
+
+await check('Handy: Statistik › Verlauf → Ernährung weitet die Seite nicht, Tab-Leiste bleibt im Bild', async (p) => {
+  await open(p); await closeChangelog(p);
+  for (const [from, to] of [['history', 'nutrition'], ['body', 'nutrition'], ['history', 'plan']]) {
+    await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+    await p.locator(`[data-act="stats-tab"][data-v="${from}"]`).first().click(); await p.waitForTimeout(400);
+    await p.click(`.tab[data-tab="${to}"]`); await p.waitForTimeout(600);
+    const m = await p.evaluate(() => ({ iw: innerWidth, sw: document.documentElement.scrollWidth, bar: document.querySelector('.tabbar').getBoundingClientRect().bottom, ih: innerHeight }));
+    assert.equal(m.iw, 390, `${from} → ${to}: Layout-Breite ${m.iw}`);
+    assert.ok(m.sw <= 390 && m.bar <= m.ih, `${from} → ${to}: Seite ${m.sw} px, Tab-Leiste unten ${m.bar} von ${m.ih}`);
+  }
+}, { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+
 await check('Samsung Internet: Hinweis zum erzwungenen Dunkelmodus nur dort unter Farbschema', async (p) => {
   await open(p); await closeChangelog(p);
   await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(250);
