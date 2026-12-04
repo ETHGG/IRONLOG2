@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.4.0';
-export const APP_BUILD = '4.4.0-pulse';
+export const APP_VERSION = '4.4.1';
+export const APP_BUILD = '4.4.1-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -57,22 +57,28 @@ export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
   {
+    v: '4.4.1',
+    date: '2026-12-04',
+    items: [
+      'Gleicher Stand wie die Version deines Trainingspartners: Daily-Menü mit eigenem Rhythmus, Mahlzeiten-Serie, ruhigeres Design mit Partnerfarben und die umschlossene Tab-Leiste.',
+      'Mahlzeiten-Vorlagen sind wieder da: unter Ernährung neben „Daily“ – Tag als Vorlage speichern und mit einem Tipp wieder eintragen.'
+    ]
+  },
+  {
     v: '4.4.0',
     date: '2026-12-04',
     items: [
-      'Neu: Creatine abhaken – unter Ernährung im Tagesstand ein Tipp auf „Creatine“, erneutes Tippen nimmt den Haken zurück. Gilt für den gewählten Tag.',
-      'Im Ernährungs-Verlauf zeigt ein kleines „Creatine“-Abzeichen, an welchen Tagen du es genommen hast.',
-      'Die Haken sind im Backup enthalten; ältere Backups lassen sich weiter einspielen.'
+      'Ernährung – Daily-Menü (statt Vorlagen & Einzel-Creatine): Eigene Haken wie Creatine, Omega 3 oder Vitamin D mit freiem Rhythmus (täglich, alle X Tage oder bestimmte Wochentage) anlegen – fällige Termine laufen automatisch weiter und werden erst am jeweiligen Tag zum Abhaken freigegeben.',
+      'Ernährung – Mahlzeiten-Serie: Kleine Flamme direkt neben dem Datum zeigt, wie viele Tage am Stück du bereits Mahlzeiten getrackt hast.',
+      'Tab-Leiste: Wieder die ruhige, umschlossene Kapsel um Symbol und Beschriftung aus ironlog-test.'
     ]
   },
   {
     v: '4.3.0',
     date: '2026-12-04',
     items: [
-      'Kraftvollere Farben: alle 9 Farbschemata haben sattere, leuchtendere Akzentfarben.',
-      'Mehr Farbe: die Tab-Leiste zeigt den aktiven Bereich in voller Akzentfarbe, der Kopf der Einheit leuchtet stärker, erledigte Sätze und Übungen sind deutlicher markiert, der Fortschrittsring ist eingefärbt.',
-      'Makro-Farben (Kohlenhydrate, Fett) in den dunklen Schemata kräftiger.',
-      'Alle Texte bleiben gut lesbar (mindestens 4,5 : 1 in jedem Schema, automatisch geprüft).'
+      'Ernährung: Neuer Daily Creatine Haken direkt im Tagesstand – pro Tag unabhängig abhakbar und in der Übersicht sichtbar.',
+      'Ruhigeres & farbenfroheres Design: Jedes Farbschema erhält eine abgestimmte Partnerfarbe, sanften Lichtschimmer, mehrfarbige Verläufe auf Ringen, Balken und Diagrammen sowie weichere Übergänge.'
     ]
   },
   {

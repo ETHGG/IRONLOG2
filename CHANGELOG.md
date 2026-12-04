@@ -2,23 +2,23 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.4.1 – 04.12.2026
+IRONLOG2 übernimmt den Stand aus `Walter-Schalter/ironlog-test` (dort 4.4.0) – mit einer Ausnahme, damit keine Funktion verloren geht:
+- Übernommen: Daily-Menü (eigene Haken mit Rhythmus, Creatine ist einer davon), Mahlzeiten-Serie, ruhigeres Design mit
+  Partnerfarben und mehrfarbigen Verläufen, umschlossene Tab-Kapsel, zugehörige Tests.
+- **Wieder ergänzt:** Mahlzeiten-Vorlagen (`Actions['nutri-templates']`, Knopf „Vorlagen“ neben „Daily“; Matcher darunter in voller Breite).
+  In ironlog-test war der Knopf entfernt, die Daten blieben aber im Backup. Browser-Test: Vorlage speichern und eintragen.
+- Build 4.4.1, weil „4.4.0-pulse“ in IRONLOG2 bereits mit anderem Inhalt online war (sonst lädt der Service Worker nicht neu).
+- Die eigenen IRONLOG2-Stände 4.3.0 (kräftigere Farben) und 4.4.0 (Einzel-Creatine) sind damit durch den Stand aus ironlog-test ersetzt.
+
 ## 4.4.0 – 04.12.2026
-Zusammenführung mit dem Stand „Gym-Tracker-main“ (4.2.3 + Daily Creatine) – alle Funktionen aus beiden Ständen bleiben:
-- **Daily Creatine:** Haken im Ernährungs-Tagesstand (`Actions['nutri-creatine']`, `Nutri.toggleCreatine/hasCreatine`),
-  Abzeichen im Ernährungs-Verlauf. Gespeichert als Meta-Schlüssel `nutriCreatine` (Liste von ISO-Daten) – IndexedDB
-  `GymProgressDB` v1 und Stores unverändert.
-- **Backup:** optionales Feld `nutrition.creatine`; ältere Backups ohne Feld lassen vorhandene Haken unverändert. Werkseinstellung leert die Liste.
-- Pulse-Stil für den Creatine-Knopf (ohne Rahmen, erledigt mit Akzent-Kontur); Kontrast-Browser-Test misst Knopf und Abzeichen mit.
-- Logik-Tests aus dem Stand übernommen (Normalisierung, Abhaken, Backup-Roundtrip, Zurücksetzen).
+- **Ernährung – Daily-Menü (statt Vorlagen & Einzel-Creatine):** Eigene Haken (z. B. Creatine, Omega 3, Vitamin D) mit eigenem Rhythmus anlegen (täglich, alle X Tage oder ausgewählte Wochentage); geplante Tage laufen automatisch weiter und werden erst am fälligen Tag zum Abhaken freigegeben.
+- **Ernährung – Mahlzeiten-Serie:** Kleine Flamme direkt neben dem Datum zeigt die Serie an aufeinanderfolgenden getrackten Tagen.
+- **Tab-Leiste:** Umschlossene Akzent-Kapsel rund um Symbol und Beschriftung aus `ironlog-test` übernommen.
 
 ## 4.3.0 – 04.12.2026
-Kraftvollere Farben (alle 9 Schemata) – Block „Kraftvolle Farben“ am Ende von `css/design.css`:
-- **Sattere Akzente:** Graphit `#2bf5a6`, Ozean `#3fa9ff`, Violett `#a98bff`, Limette `#c8ff2e`, Rot `#ff5a64`,
-  Gelb `#ffc400`, Orange `#ff7a1a`, Papier `#00663f`, Sand `#00605a`; Tönungen, Verläufe und Schein entsprechend stärker.
-- **Mehr Akzent-Fläche:** Tab-Kapsel vollflächig (Symbol in `--on-accent`), Kopf der Einheit mit kräftigerem Schein,
-  Ring-Spur eingefärbt, erledigte Sätze/Übungen mit Akzent-Kontur, Schein unter Hauptknopf und gewähltem Tag.
-- **Makro-Farben** (KH, Fett) in den dunklen Schemata satter.
-- Kontrast: Browser-Test „Kontrast im gerenderten DOM“ grün in allen 9 Schemata („+0“ in erledigten Sätzen dafür in `--ink-2`).
+- **Ernährung – Daily Creatine Haken:** Direkt im Tagesstand abhakbar (pro Tag unabhängig speicherbar, inkl. Backup und Anzeige in der Übersicht).
+- **Ruhigeres & farbenfroheres Design:** Harmonische Partnerfarben je Farbschema, dezenter Lichtschimmer im Hintergrund, zweifarbige Verläufe auf Fortschrittsringen, Diagrammen, Makro- und Volumenbalken sowie sanftere Übergänge bei Tab-Wechseln und Sheets.
 
 ## 4.2.3 – 04.12.2026
 Prüfung aller Arbeiten vom 04.12. durch einen unabhängigen Prüf-Agenten; nur bestätigte Funde behoben, je mit Browser-Test:
