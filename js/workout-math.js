@@ -3,13 +3,79 @@
    ========================================================================== */
 
 import { CATEGORIES, MAX_TIMER_SEC } from './constants.js';
-import { addDays, dayIndex, mondayOf, pad2, parseNum } from './utils.js';
+import { addDays, clamp, dayIndex, mondayOf, pad2, parseNum } from './utils.js';
 
 export const isRealSet = (s) => Number(s.reps) > 0;
 export const realSets = (entry) => entry.sets.filter(isRealSet);
 export const isWorkingSet = (s) => s.type !== 'warmup' && Number(s.reps) > 0;
 export const isWorkoutSession = (sess) => Boolean(sess && !sess.isRestDay && Array.isArray(sess.entries) && sess.entries.length > 0);
 export const unitLabel = (unit) => (unit === 'pin' ? 'Pin' : 'kg');
+
+export const DEFAULT_BW_PCT = 100;
+export const DEFAULT_BW_CLOTHING_KG = 1.5;
+export const BW_BELT_KG = 1;
+
+export function readBwFields(obj) {
+  if (!obj || typeof obj !== 'object' || typeof obj.bodyweight !== 'boolean') return null;
+  if (!obj.bodyweight) {
+    return { enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false };
+  }
+  const rawPct = parseNum(obj.bwPct);
+  const pct = rawPct !== null && Number.isFinite(rawPct) && rawPct > 0
+    ? Math.round(clamp(rawPct, 1, 200) * 10) / 10
+    : DEFAULT_BW_PCT;
+  const rawCloth = parseNum(obj.bwClothingKg);
+  const clothingKg = rawCloth !== null && Number.isFinite(rawCloth) && rawCloth >= 0
+    ? Math.round(clamp(rawCloth, 0, 20) * 100) / 100
+    : DEFAULT_BW_CLOTHING_KG;
+  return { enabled: true, pct, clothingKg, belt: Boolean(obj.bwBelt) };
+}
+
+export function resolveBwConfig(ex, machine) {
+  if (machine && machine.unit === 'pin') {
+    return { enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false, source: 'pin' };
+  }
+  const mCfg = readBwFields(machine);
+  if (mCfg) return { ...mCfg, source: 'machine' };
+  const exCfg = readBwFields(ex);
+  if (exCfg) return { ...exCfg, source: 'exercise' };
+  return { enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false, source: 'none' };
+}
+
+export function calcBodyweightBase(bodyKg, cfg) {
+  const rawPct = cfg ? parseNum(cfg.pct) : null;
+  const pct = rawPct !== null && Number.isFinite(rawPct) && rawPct > 0
+    ? Math.round(clamp(rawPct, 1, 200) * 10) / 10
+    : DEFAULT_BW_PCT;
+  const rawCloth = cfg ? parseNum(cfg.clothingKg) : null;
+  const clothingKg = rawCloth !== null && Number.isFinite(rawCloth) && rawCloth >= 0
+    ? Math.round(clamp(rawCloth, 0, 20) * 100) / 100
+    : DEFAULT_BW_CLOTHING_KG;
+  const belt = Boolean(cfg && cfg.belt);
+  const beltKg = belt ? BW_BELT_KG : 0;
+  const gearKg = Math.round((clothingKg + beltKg) * 100) / 100;
+  const bw = bodyKg === null || bodyKg === undefined || bodyKg === '' ? NaN : Number(bodyKg);
+  if (!cfg || !cfg.enabled || !Number.isFinite(bw) || bw <= 0) {
+    return { enabled: Boolean(cfg && cfg.enabled), hasBodyKg: false, bodyKg: null, pct, clothingKg, belt, beltKg, gearKg, rawTotalKg: null, baseKg: null };
+  }
+  const rawTotalKg = Math.round((bw + gearKg) * 100) / 100;
+  const baseKg = Math.round((rawTotalKg * (pct / 100)) * 10) / 10;
+  return { enabled: true, hasBodyKg: true, bodyKg: bw, pct, clothingKg, belt, beltKg, gearKg, rawTotalKg, baseKg };
+}
+
+/**
+ * Satz mit Körpergewicht-Gesamtlast (ab 4.6.0: weight = Basis + Zusatz, mit bwBase/bwExtra). Ältere Sätze derselben
+ * Übung tragen nur das Zusatzgewicht in weight – beide Arten werden in Bestwerten und Vergleichen nie direkt verglichen.
+ */
+export function isBwTotalSet(s) {
+  if (!s || s.bwBase === null || s.bwBase === undefined || s.bwBase === '') return false;
+  const base = Number(s.bwBase);
+  return Number.isFinite(base) && base > 0;
+}
+
+export function calcBodyweightTotal(baseKg, extraKg) {
+  return Math.max(0, Math.round(((Number(baseKg) || 0) + (Number(extraKg) || 0)) * 100) / 100);
+}
 
 export function effectiveReps(reps, partials = 0) {
   const r = Number(reps) || 0;
@@ -84,14 +150,58 @@ export function shortSplitName(name) {
   return (short || String(name || 'Training')).replace(/\s*\(Abgehakt\)\s*$/i, '');
 }
 
+export const WEEKDAY_WORDS = [
+  [1, ['montag', 'montags', 'monday'], ['mo', 'mon']],
+  [2, ['dienstag', 'dienstags', 'tuesday'], ['di', 'tue']],
+  [3, ['mittwoch', 'mittwochs', 'wednesday'], ['mi', 'wed']],
+  [4, ['donnerstag', 'donnerstags', 'thursday'], ['do', 'thu']],
+  [5, ['freitag', 'freitags', 'friday'], ['fr', 'fri']],
+  [6, ['samstag', 'samstags', 'sonnabend', 'saturday'], ['sa', 'sat']],
+  [7, ['sonntag', 'sonntags', 'sunday'], ['so', 'sun']]
+];
+export const WEEKDAY_CONNECTORS = new Set(['und', 'and', 'bis']);
+const LEGACY_SPLIT_WEEKDAYS = {
+  day_mon_push: [1], day_tue_pull: [2], day_wed_rest: [3],
+  day_thu_legs: [4], day_fri_shoulders_arms: [5], day_weekend_rest: [6, 7]
+};
+
+export function weekdaysInName(name) {
+  const found = new Set();
+  const segments = String(name || '').toLowerCase().split(/\s[–—-]\s|[:|()\[\]]/);
+  for (const seg of segments) {
+    const tokens = seg.split(/[^a-zäöüß]+/).filter(Boolean);
+    if (!tokens.length) continue;
+    const abbrevDays = [];
+    let onlyWeekdayTokens = true;
+    for (const t of tokens) {
+      const full = WEEKDAY_WORDS.find(([, names]) => names.includes(t));
+      if (full) { found.add(full[0]); continue; }
+      const abbr = WEEKDAY_WORDS.find(([, , abbrs]) => abbrs.includes(t));
+      if (abbr) { abbrevDays.push(abbr[0]); continue; }
+      if (!WEEKDAY_CONNECTORS.has(t)) onlyWeekdayTokens = false;
+    }
+    // Kürzel („Mo“, „Do“ …) zählen nur, wenn der Abschnitt ausschließlich aus
+    // Wochentagen besteht – sonst würde „so“ in normalem Text falsch treffen.
+    if (onlyWeekdayTokens) abbrevDays.forEach((d) => found.add(d));
+  }
+  return found;
+}
+
+export function splitWeekdays(split) {
+  const fromName = weekdaysInName(split && split.name);
+  if (fromName.size) return fromName;
+  return new Set(LEGACY_SPLIT_WEEKDAYS[split && split.id] || []);
+}
+
 /* ---------- PR-Erkennung, Symmetrie & Konsistenz-Telemetrie ---------------- */
 
 /**
  * Ermittelt historische Bestwerte (e1RM, Maximalgewicht, Satzvolumen) einer Übung an einem Gerät.
  * untilDate/untilTs: nur Einheiten bis zu diesem Tag (am selben Tag: nur vorher gespeicherte) – beim Bearbeiten
  * oder Nachtragen zählen spätere Einheiten nicht mit.
+ * bwTotal: true = nur Sätze mit Körpergewicht-Gesamtlast, false = nur Sätze ohne, null = alle (wie bisher).
  */
-export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionId = null, untilDate = null, untilTs = null) {
+export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionId = null, untilDate = null, untilTs = null, bwTotal = null) {
   let bestE1rm = 0;
   let bestWeight = 0;
   let bestSetVolume = 0;
@@ -108,6 +218,7 @@ export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionI
       let hadWork = false;
       for (const s of entry.sets || []) {
         if (!isWorkingSet(s)) continue;
+        if (bwTotal !== null && isBwTotalSet(s) !== bwTotal) continue;
         const w = Number(s.weight) || 0;
         if (w <= 0) continue;
         hadWork = true;
@@ -141,13 +252,16 @@ export function detectSetPR({ sessions, exerciseId, machineId, set, excludeSessi
   const r = num(set.reps);
   if (w <= 0 || r <= 0) return { isPR: false };
 
-  const rec = exerciseRecords(sessions, exerciseId, machineId, excludeSessionId, untilDate, untilTs);
+  // Gesamtlast-Sätze nur mit Gesamtlast-Sätzen vergleichen, alte Zusatzgewicht-Sätze nur mit alten
+  const bwTotal = isBwTotalSet(set);
+  const rec = exerciseRecords(sessions, exerciseId, machineId, excludeSessionId, untilDate, untilTs, bwTotal);
   if (!rec.count) return { isPR: false, firstBaseline: true };
 
   let bestE1rm = rec.bestE1rm;
   let bestWeight = rec.bestWeight;
   for (const s of earlierSets || []) {
     if (!s || s === set || !s.completed || s.type === 'warmup') continue;
+    if (isBwTotalSet(s) !== bwTotal) continue;
     const sw = num(s.weight);
     const sr = num(s.reps);
     if (sw <= 0 || sr <= 0) continue;
@@ -196,21 +310,29 @@ export function sessionPRs(sessions, targetSession) {
   const r1 = (v) => Math.round(v * 10) / 10;
   const prs = [];
   for (const g of groups.values()) {
-    const rec = exerciseRecords(prior, g.exerciseId, g.machineId, targetSession.id);
-    if (!rec.count) continue;
-    let bestE1 = 0;
-    let bestSet = null;
-    let heavy = null;
-    for (const s of g.sets) {
-      const e1 = calcE1RM(s.weight, s.reps, s.partials);
-      if (e1 > bestE1) { bestE1 = e1; bestSet = s; }
-      if (!heavy || Number(s.weight) > Number(heavy.weight)) heavy = s;
+    // Gesamtlast-Sätze (Körpergewicht) und Sätze ohne werden getrennt mit ihrer eigenen Historie verglichen
+    let e1rmPr = null;
+    let weightPr = null;
+    for (const bwTotal of [false, true]) {
+      const sets = g.sets.filter((s) => isBwTotalSet(s) === bwTotal);
+      if (!sets.length) continue;
+      const rec = exerciseRecords(prior, g.exerciseId, g.machineId, targetSession.id, null, null, bwTotal);
+      if (!rec.count) continue;
+      let bestE1 = 0;
+      let bestSet = null;
+      let heavy = null;
+      for (const s of sets) {
+        const e1 = calcE1RM(s.weight, s.reps, s.partials);
+        if (e1 > bestE1) { bestE1 = e1; bestSet = s; }
+        if (!heavy || Number(s.weight) > Number(heavy.weight)) heavy = s;
+      }
+      if (bestSet && e1rmBeats(bestE1, rec.bestE1rm)) {
+        if (!e1rmPr) e1rmPr = { kind: 'e1rm', exerciseId: g.exerciseId, machineId: g.machineId, weight: bestSet.weight, reps: bestSet.reps, e1rm: r1(bestE1), deltaE1rm: r1(bestE1 - rec.bestE1rm) };
+      } else if (heavy && Number(heavy.weight) > rec.bestWeight + 0.01) {
+        if (!weightPr) weightPr = { kind: 'weight', exerciseId: g.exerciseId, machineId: g.machineId, weight: heavy.weight, reps: heavy.reps, e1rm: r1(calcE1RM(heavy.weight, heavy.reps, heavy.partials)), deltaE1rm: 0, prevBestWeight: rec.bestWeight };
+      }
     }
-    if (bestSet && e1rmBeats(bestE1, rec.bestE1rm)) {
-      prs.push({ kind: 'e1rm', exerciseId: g.exerciseId, machineId: g.machineId, weight: bestSet.weight, reps: bestSet.reps, e1rm: r1(bestE1), deltaE1rm: r1(bestE1 - rec.bestE1rm) });
-    } else if (heavy && Number(heavy.weight) > rec.bestWeight + 0.01) {
-      prs.push({ kind: 'weight', exerciseId: g.exerciseId, machineId: g.machineId, weight: heavy.weight, reps: heavy.reps, e1rm: r1(calcE1RM(heavy.weight, heavy.reps, heavy.partials)), deltaE1rm: 0, prevBestWeight: rec.bestWeight });
-    }
+    if (e1rmPr || weightPr) prs.push(e1rmPr || weightPr);
   }
   return prs.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'e1rm' ? -1 : 1));
 }

@@ -12,18 +12,26 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { APP_BUILD, APP_VERSION, INITIAL_EXERCISES, INITIAL_MACHINES } from '../js/constants.js';
+import { APP_BUILD, APP_VERSION, INITIAL_EXERCISES, INITIAL_MACHINES, INITIAL_SPLITS } from '../js/constants.js';
 import {
   detectSetPR,
   sessionPRs,
   e1rmBeats,
   calcE1RM,
   calcMuscleSymmetry,
-  calcConsistencyTelemetry
+  calcConsistencyTelemetry,
+  DEFAULT_BW_PCT,
+  DEFAULT_BW_CLOTHING_KG,
+  BW_BELT_KG,
+  readBwFields,
+  resolveBwConfig,
+  calcBodyweightBase,
+  calcBodyweightTotal
 } from '../js/workout-math.js';
 import { computeMuscleHeatmap, renderHeatmapSvg, inferSubRegion } from '../js/heatmap.js';
 import { buildRecapData, recapAccent } from '../js/recap.js';
 import { normTemplateList, templateTotals, matchRemainingMacros } from '../js/macro-matcher.js';
+import { computeWeekReview, compareExercisePerf, summarizeExerciseSets, listAvailableWeeks } from '../js/week-review.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -48,8 +56,8 @@ describe('PWA Offline & Architektur-Integrität', () => {
 
     assert.ok(sw.includes(`const BUILD = '${APP_BUILD}'`));
     assert.ok(html.includes(`<meta name="ironlog-build" content="${APP_BUILD}">`));
-    assert.equal(APP_VERSION, '4.4.1');
-    assert.equal(APP_BUILD, '4.4.1-pulse');
+    assert.equal(APP_VERSION, '4.6.1');
+    assert.equal(APP_BUILD, '4.6.1-pulse');
   });
 
   test('Leitplanke: Kein Satzpausen- / Rest-Timer eingebaut', () => {
@@ -366,5 +374,358 @@ describe('Bestwerte und Recap – Korrekturen aus der Prüfung (4.1)', () => {
     }
     assert.equal(recapAccent(' #3DDC97 '), '#3ddc97');
     assert.equal(recapAccent('rgb(1,2,3)'), '#3ddc97');
+  });
+});
+
+describe('Wochenstand (week-review ohne e1RM)', () => {
+  const mkSet = (weight, reps, partials = 0, type = 'normal') => ({ weight, reps, partials, type, drops: [] });
+  const mkSess = (id, date, splitId, splitName, entries, extra = {}) => ({
+    id, date, timestamp: new Date(`${date}T12:00:00Z`).getTime(),
+    splitId, splitName, isRestDay: false, entries, ...extra
+  });
+
+  test('Vergleichslogik bewertet Gewicht, Wiederholungen & Volumen ohne e1RM', () => {
+    // 1. Gewichtssprung 80×10 → 85×8 gilt als stärker (Gewicht erhöht), obwohl Gesamtvolumen sinkt
+    const wUp = compareExercisePerf(
+      summarizeExerciseSets([mkSet(85, 8), mkSet(85, 8)]),
+      summarizeExerciseSets([mkSet(80, 10), mkSet(80, 10)]),
+      'kg'
+    );
+    assert.equal(wUp.status, 'up');
+    assert.equal(wUp.kind, 'weight_up');
+    assert.equal(wUp.badge, '+5 kg');
+
+    // 2. Gleiches Gewicht + mehr Wiederholungen
+    const rUp = compareExercisePerf(
+      summarizeExerciseSets([mkSet(60, 9), mkSet(60, 8)]),
+      summarizeExerciseSets([mkSet(60, 8), mkSet(60, 8)]),
+      'kg'
+    );
+    assert.equal(rUp.status, 'up');
+    assert.equal(rUp.kind, 'reps_up');
+    assert.equal(rUp.badge, '+1 Wdh.');
+
+    // 3. Gleiche Leistung = Stabil
+    const eq = compareExercisePerf(
+      summarizeExerciseSets([mkSet(60, 8), mkSet(60, 8)]),
+      summarizeExerciseSets([mkSet(60, 8), mkSet(60, 8)]),
+      'kg'
+    );
+    assert.equal(eq.status, 'same');
+    assert.equal(eq.badge, 'Stabil');
+
+    // 4. Gleiches Gewicht, weniger Wiederholungen = Schwächer
+    const rDown = compareExercisePerf(
+      summarizeExerciseSets([mkSet(60, 7), mkSet(60, 7)]),
+      summarizeExerciseSets([mkSet(60, 8), mkSet(60, 8)]),
+      'kg'
+    );
+    assert.equal(rDown.status, 'down');
+    assert.equal(rDown.kind, 'reps_down');
+
+    // 5. Pin-Einheit getrennt mit 1 Nachkommastelle
+    const pUp = compareExercisePerf(
+      summarizeExerciseSets([mkSet(12.5, 10)]),
+      summarizeExerciseSets([mkSet(12, 10)]),
+      'pin'
+    );
+    assert.equal(pUp.status, 'up');
+    assert.equal(pUp.badge, '+0,5 Pin');
+
+    // 6. Weniger Gewicht mit deutlich höherem Volumen = Volumen-Fortschritt
+    const volUp = compareExercisePerf(
+      summarizeExerciseSets([mkSet(70, 12), mkSet(70, 12), mkSet(70, 12)]),
+      summarizeExerciseSets([mkSet(80, 8), mkSet(80, 8)]),
+      'kg'
+    );
+    assert.equal(volUp.status, 'up');
+    assert.equal(volUp.kind, 'volume_up');
+  });
+
+  test('Nachhol-Erkennung (Mo verpasst → Mi nachgeholt) & fairer Zwischenstand', () => {
+    const today = '2026-12-11'; // Freitag in KW 50 (Mo = 2026-12-07)
+    const sessions = [
+      // Vorwoche (KW 49): Mo Push + Di Pull
+      mkSess('w49_mon', '2026-11-30', 'day_mon_push', 'Montag – Push', [
+        { exerciseId: 'ex_chest_press', machineId: 'm_cp_2', sets: [mkSet(80, 10), mkSet(80, 10)] },
+        { exerciseId: 'ex_shoulder_press', machineId: 'm_sp_1', sets: [mkSet(10, 8), mkSet(10, 8)] }
+      ]),
+      mkSess('w49_tue', '2026-12-01', 'day_tue_pull', 'Dienstag – Pull', [
+        { exerciseId: 'ex_lat_pulldown', machineId: 'm_lp_1', sets: [mkSet(12, 10), mkSet(12, 10)] }
+      ]),
+      // KW 50: Montag geskippt, am Mittwoch Push nachgeholt! Dienstag Pull normal. Do/Fr noch offen
+      { id: 'w50_skip', date: '2026-12-07', timestamp: 100, splitId: 'day_mon_push', splitName: 'Montag – Push', isRestDay: true, skipKind: 'skip', entries: [] },
+      mkSess('w50_tue', '2026-12-08', 'day_tue_pull', 'Dienstag – Pull', [
+        { exerciseId: 'ex_lat_pulldown', machineId: 'm_lp_1', sets: [mkSet(12, 11), mkSet(12, 10)] }
+      ]),
+      mkSess('w50_wed', '2026-12-09', 'day_mon_push', 'Montag – Push', [
+        { exerciseId: 'ex_chest_press', machineId: 'm_cp_2', sets: [mkSet(85, 8), mkSet(85, 8)] },
+        { exerciseId: 'ex_shoulder_press', machineId: 'm_sp_1', sets: [mkSet(10, 8), mkSet(10, 8)] }
+      ])
+    ];
+
+    const rev = computeWeekReview({
+      sessions,
+      exercises: INITIAL_EXERCISES,
+      machines: INITIAL_MACHINES,
+      splits: INITIAL_SPLITS,
+      today,
+      compareMode: 'prev'
+    });
+
+    assert.equal(rev.targetWeek, 50);
+    assert.equal(rev.isPartial, true);
+    const pushPlan = rev.plan.items.find((p) => p.splitId === 'day_mon_push');
+    assert.equal(pushPlan.status, 'catchup');
+    assert.equal(pushPlan.note, 'Mi nachgeholt');
+    const legsPlan = rev.plan.items.find((p) => p.splitId === 'day_thu_legs');
+    assert.equal(legsPlan.status, 'open_catchup');
+    const friPlan = rev.plan.items.find((p) => p.splitId === 'day_fri_shoulders_arms');
+    assert.equal(friPlan.status, 'pending');
+
+    assert.equal(rev.totals.upCount, 2); // Brustpresse (+5 kg) & Latzug (+1 Wdh.)
+    assert.equal(rev.totals.sameCount, 1); // Schulterdrücken (Stabil)
+    assert.equal(rev.totals.downCount, 0);
+    assert.equal(rev.totals.heavierCount, 1);
+    assert.equal(rev.totals.weightPrCount, 1);
+
+    const wedGroup = rev.sessionGroups.find((g) => g.sessionId === 'w50_wed');
+    assert.equal(wedGroup.status, 'catchup');
+    assert.match(wedGroup.catchupLabel, /Mi nachgeholt/);
+    const legsMuscle = rev.muscleRows.find((r) => r.id === 'Beine');
+    assert.equal(legsMuscle, undefined, 'Beine wurden weder in KW 49 noch KW 50 trainiert');
+  });
+
+  test('Split-Zuordnung trennt gleiche Übung in zwei verschiedenen Splits, Modi Vorwoche / Ø 4 Wo. / KW wählen', () => {
+    const today = '2026-12-11'; // KW 50
+    const sessions = [
+      // KW 16 (April) – nur Latzug, KEIN Schulterdrücken
+      mkSess('w16_tue', '2026-04-14', 'day_tue_pull', 'Dienstag – Pull', [
+        { exerciseId: 'ex_lat_pulldown', machineId: 'm_lp_1', sets: [mkSet(10, 10), mkSet(10, 10)] }
+      ]),
+      // KW 46 (4 Wochen vorher)
+      mkSess('w46_mon', '2026-11-09', 'day_mon_push', 'Montag – Push', [
+        { exerciseId: 'ex_shoulder_press', machineId: 'm_sp_1', sets: [mkSet(10, 8), mkSet(10, 8)] }
+      ]),
+      // KW 48 (2 Wochen vorher) – Push & Schultern/Arme mit unterschiedlichen Vorwerten
+      mkSess('w48_mon', '2026-11-23', 'day_mon_push', 'Montag – Push', [
+        { exerciseId: 'ex_shoulder_press', machineId: 'm_sp_1', sets: [mkSet(10, 9), mkSet(10, 8)] }
+      ]),
+      mkSess('w48_fri', '2026-11-27', 'day_fri_shoulders_arms', 'Freitag – Schultern & Arme', [
+        { exerciseId: 'ex_shoulder_press', machineId: 'm_sp_1', sets: [mkSet(12, 10), mkSet(12, 10)] }
+      ]),
+      // KW 49 (Vorwoche) – Push fehlte, nur Pull vorhanden
+      mkSess('w49_tue', '2026-12-01', 'day_tue_pull', 'Dienstag – Pull', [
+        { exerciseId: 'ex_lat_pulldown', machineId: 'm_lp_1', sets: [mkSet(11, 10), mkSet(11, 10)] }
+      ]),
+      // KW 50 – Push + Pull + Schultern/Arme
+      mkSess('w50_mon', '2026-12-07', 'day_mon_push', 'Montag – Push', [
+        { exerciseId: 'ex_shoulder_press', machineId: 'm_sp_1', sets: [mkSet(10, 10), mkSet(10, 9)] }
+      ]),
+      mkSess('w50_tue', '2026-12-08', 'day_tue_pull', 'Dienstag – Pull', [
+        { exerciseId: 'ex_lat_pulldown', machineId: 'm_lp_1', sets: [mkSet(12, 10), mkSet(12, 10)] }
+      ]),
+      mkSess('w50_fri', '2026-12-11', 'day_fri_shoulders_arms', 'Freitag – Schultern & Arme', [
+        { exerciseId: 'ex_shoulder_press', machineId: 'm_sp_1', sets: [mkSet(12, 9), mkSet(12, 9)] }
+      ])
+    ];
+
+    // 1. Vorwoche: Mo-Push fällt für denselben Split auf KW 48 zurück (isFallback: true), Fr auf KW 48 Fr!
+    const prevRev = computeWeekReview({ sessions, exercises: INITIAL_EXERCISES, machines: INITIAL_MACHINES, splits: INITIAL_SPLITS, today, compareMode: 'prev' });
+    const monSp = prevRev.sessionGroups.find((g) => g.sessionId === 'w50_mon').items[0];
+    const friSp = prevRev.sessionGroups.find((g) => g.sessionId === 'w50_fri').items[0];
+    assert.equal(monSp.baseSource.isFallback, true);
+    assert.equal(monSp.baseSource.sourceLabel, 'KW 48');
+    assert.equal(monSp.status, 'up'); // 10×9,8 → 10×10,9
+    assert.equal(friSp.baseSource.sourceLabel, 'KW 48');
+    assert.equal(friSp.status, 'down'); // 12×10,10 → 12×9,9
+
+    // 2. Ø 4 Wo.: KW 47 & KW 49 ohne Push verwässern Mo-Push nicht (nur KW 46 & KW 48 = 2 aktive Wochen)
+    const avgRev = computeWeekReview({ sessions, exercises: INITIAL_EXERCISES, machines: INITIAL_MACHINES, splits: INITIAL_SPLITS, today, compareMode: 'avg4' });
+    const monAvg = avgRev.sessionGroups.find((g) => g.sessionId === 'w50_mon').items[0];
+    assert.equal(monAvg.baseSource.sampleWeeks, 2);
+    assert.equal(monAvg.status, 'up');
+
+    // 3. KW wählen: strikt KW 16 vs KW 50 (kein Rückfall für Schulterdrücken)
+    const weeks = listAvailableWeeks(sessions, today);
+    const kw16 = weeks.find((w) => w.week === 16);
+    assert.ok(kw16);
+    const kwRev = computeWeekReview({
+      sessions, exercises: INITIAL_EXERCISES, machines: INITIAL_MACHINES, splits: INITIAL_SPLITS,
+      today, compareMode: 'week', compareMonday: kw16.monday
+    });
+    assert.equal(kwRev.compareWeekNum, 16);
+    const tueKw16 = kwRev.sessionGroups.find((g) => g.sessionId === 'w50_tue').items[0];
+    const monKw16 = kwRev.sessionGroups.find((g) => g.sessionId === 'w50_mon').items[0];
+    assert.equal(tueKw16.status, 'up');
+    assert.equal(tueKw16.badge, '+2 Pin');
+    assert.equal(monKw16.status, 'no_baseline');
+    assert.equal(monKw16.badge, 'Nicht in KW 16');
+  });
+
+  test('Leere Woche liefert sauberen Leerzustand ohne NaN', () => {
+    const rev = computeWeekReview({
+      sessions: [],
+      exercises: INITIAL_EXERCISES,
+      machines: INITIAL_MACHINES,
+      splits: INITIAL_SPLITS,
+      today: '2026-12-11'
+    });
+    assert.equal(rev.totals.workouts, 0);
+    assert.equal(rev.totals.compKgDelta, 0);
+    assert.equal(rev.totals.compKgPct, null);
+    assert.equal(rev.muscleRows.length, 0);
+  });
+});
+
+describe('Körpergewicht-Übungen (Basis, Prozent, Kleidung & Gürtel)', () => {
+  test('DEFAULT-Konstanten und calcBodyweightBase rechnen Basis inklusive Kleidung, optionalem Gürtel und variablem Anteil', () => {
+    assert.equal(DEFAULT_BW_PCT, 100);
+    assert.equal(DEFAULT_BW_CLOTHING_KG, 1.5);
+    assert.equal(BW_BELT_KG, 1);
+
+    // 80 kg, 100 %, Standard-Kleidung (1,5 kg), ohne Gürtel -> 81,5 kg
+    const baseStd = calcBodyweightBase(80, { enabled: true, pct: 100, clothingKg: 1.5, belt: false });
+    assert.equal(baseStd.hasBodyKg, true);
+    assert.equal(baseStd.gearKg, 1.5);
+    assert.equal(baseStd.rawTotalKg, 81.5);
+    assert.equal(baseStd.baseKg, 81.5);
+
+    // 80 kg, 100 %, mit Gürtel (+1 kg) -> 82,5 kg
+    const baseBelt = calcBodyweightBase(80, { enabled: true, pct: 100, clothingKg: 1.5, belt: true });
+    assert.equal(baseBelt.gearKg, 2.5);
+    assert.equal(baseBelt.rawTotalKg, 82.5);
+    assert.equal(baseBelt.baseKg, 82.5);
+
+    // Push-Ups mit variabler Prozentangabe (z. B. 65 % oder 68,5 % mit individueller Kleidung)
+    const push65 = calcBodyweightBase(80, { enabled: true, pct: 65, clothingKg: 1.5, belt: false });
+    assert.equal(push65.rawTotalKg, 81.5);
+    assert.equal(push65.baseKg, 53);
+
+    const pushCustom = calcBodyweightBase(80, { enabled: true, pct: 68.5, clothingKg: 0.7, belt: false });
+    assert.equal(pushCustom.rawTotalKg, 80.7);
+    assert.equal(pushCustom.baseKg, 55.3);
+
+    // Ohne hinterlegtes Körpergewicht kein falscher Basiswert
+    const missing = calcBodyweightBase(null, { enabled: true, pct: 100, clothingKg: 1.5, belt: false });
+    assert.equal(missing.enabled, true);
+    assert.equal(missing.hasBodyKg, false);
+    assert.equal(missing.baseKg, null);
+  });
+
+  test('calcBodyweightTotal addiert Zusatzgewicht, lässt 0 und Entlastung zu und verhindert negative Lasten', () => {
+    assert.equal(calcBodyweightTotal(81.5, 10), 91.5);
+    assert.equal(calcBodyweightTotal(81.5, 0), 81.5);
+    assert.equal(calcBodyweightTotal(81.5, -15), 66.5);
+    assert.equal(calcBodyweightTotal(50, -80), 0);
+  });
+
+  test('resolveBwConfig vererbt Übungs-Einstellungen, erlaubt Geräte-Überschreibungen und schaltet bei Pin aus', () => {
+    const exOn = { id: 'e1', bodyweight: true, bwPct: 100, bwClothingKg: 1.5, bwBelt: false };
+    const exOff = { id: 'e2' };
+
+    const machInherit = { id: 'm1', exerciseId: 'e1', unit: 'kg' };
+    const machOff = { id: 'm2', exerciseId: 'e1', unit: 'kg', bodyweight: false };
+    const machCustom = { id: 'm3', exerciseId: 'e2', unit: 'kg', bodyweight: true, bwPct: 65, bwClothingKg: 1, bwBelt: false };
+    const machPin = { id: 'm4', exerciseId: 'e1', unit: 'pin', bodyweight: true };
+
+    const r1 = resolveBwConfig(exOn, machInherit);
+    assert.equal(r1.enabled, true);
+    assert.equal(r1.source, 'exercise');
+    assert.equal(r1.pct, 100);
+
+    const r2 = resolveBwConfig(exOn, machOff);
+    assert.equal(r2.enabled, false);
+    assert.equal(r2.source, 'machine');
+
+    const r3 = resolveBwConfig(exOff, machCustom);
+    assert.equal(r3.enabled, true);
+    assert.equal(r3.source, 'machine');
+    assert.equal(r3.pct, 65);
+    assert.equal(r3.clothingKg, 1);
+
+    const r4 = resolveBwConfig(exOn, machPin);
+    assert.equal(r4.enabled, false);
+    assert.equal(r4.source, 'pin');
+
+    assert.deepEqual(readBwFields({ bodyweight: true, bwPct: '65', bwClothingKg: '1,5', bwBelt: true }), {
+      enabled: true, pct: 65, clothingKg: 1.5, belt: true
+    });
+  });
+});
+
+describe('Sekundäre Muskelgruppen (0,5× Fractional Sets)', () => {
+  test('computeMuscleHeatmap berechnet 0,5× Sätze, direkte/indirekte Trennung & Sub-Regionen', () => {
+    const exercises = [
+      { id: 'ex_incline', name: 'Schrägbankdrücken', category: 'Brust', secondaryCategories: ['Schultern', 'Trizeps'] },
+      { id: 'ex_pull', name: 'Klimmzüge', category: 'Rücken', secondaryCategories: ['Schultern', 'Bizeps'] },
+      { id: 'ex_hip', name: 'Hip Thrust', category: 'Po', secondaryCategories: ['Beine'] }
+    ];
+    const sessions = [{
+      id: 's1', date: '2026-12-10', isRestDay: false,
+      entries: [
+        { exerciseId: 'ex_incline', sets: [{ weight: 60, reps: 10, type: 'normal' }, { weight: 60, reps: 10, type: 'normal' }, { weight: 60, reps: 10, type: 'normal' }] },
+        { exerciseId: 'ex_pull', sets: [{ weight: 80, reps: 8, type: 'normal' }, { weight: 80, reps: 8, type: 'normal' }] },
+        { exerciseId: 'ex_hip', sets: [{ weight: 100, reps: 12, type: 'normal' }] }
+      ]
+    }];
+
+    const hm = computeMuscleHeatmap({ sessions, exercises, machines: [], volumeTargets: {}, today: '2026-12-11', range: 'week' });
+
+    assert.equal(hm.muscles.Brust.sets, 3);
+    assert.equal(hm.muscles.Brust.directSets, 3);
+    assert.equal(hm.muscles.Brust.indirectSets, 0);
+
+    // Schultern: 3*0,5 (Brust->shoulders_front) + 2*0,5 (Rücken->shoulders_back) = 2,5
+    assert.equal(hm.muscles.Schultern.sets, 2.5);
+    assert.equal(hm.muscles.Schultern.directSets, 0);
+    assert.equal(hm.muscles.Schultern.indirectSets, 2.5);
+    assert.equal(hm.subSets.shoulders_front, 1.5);
+    assert.equal(hm.subSets.shoulders_back, 1);
+
+    assert.equal(hm.muscles.Trizeps.sets, 1.5);
+    assert.equal(hm.muscles.Trizeps.topExercises[0].name, 'Schrägbankdrücken');
+    assert.equal(hm.muscles.Trizeps.topExercises[0].indirect, 1.5);
+
+    assert.equal(hm.muscles.Bizeps.sets, 1);
+    assert.equal(hm.muscles.Po.sets, 1);
+    assert.equal(hm.muscles.Beine.sets, 0.5);
+    assert.equal(hm.subSets.legs_back, 0.5);
+  });
+
+  test('computeWeekReview und buildRecapData zählen 0,5× pro Sekundärmuskel ohne Gesamt-Sätze aufzublähen', () => {
+    const exercises = [
+      { id: 'ex_bench', name: 'Bankdrücken', category: 'Brust', secondaryCategories: ['Trizeps', 'Schultern'] }
+    ];
+    const curSess = {
+      id: 'cur1', date: '2026-12-10', splitId: 'push', splitName: 'Push', isRestDay: false,
+      entries: [{ exerciseId: 'ex_bench', sets: [{ weight: 80, reps: 8, type: 'normal' }, { weight: 80, reps: 8, type: 'normal' }, { weight: 80, reps: 8, type: 'normal' }] }]
+    };
+    const prevSess = {
+      id: 'prev1', date: '2026-12-03', splitId: 'push', splitName: 'Push', isRestDay: false,
+      entries: [{ exerciseId: 'ex_bench', sets: [{ weight: 75, reps: 8, type: 'normal' }, { weight: 75, reps: 8, type: 'normal' }] }]
+    };
+
+    const rev = computeWeekReview({
+      sessions: [curSess, prevSess],
+      exercises,
+      machines: [],
+      splits: [{ id: 'push', name: 'Push', isRest: false, items: [{ exerciseId: 'ex_bench' }] }],
+      today: '2026-12-11',
+      compareMode: 'prev'
+    });
+    assert.equal(rev.totals.totalWeekSets, 3);
+    const tri = rev.muscleRows.find((r) => r.id === 'Trizeps');
+    assert.equal(tri.curSets, 1.5);
+    assert.equal(tri.baseSets, 1);
+    assert.equal(tri.delta, 0.5);
+
+    const recap = buildRecapData({ session: curSess, sessions: [curSess], exercises, machines: [] });
+    assert.equal(recap.sets, 3);
+    assert.deepEqual(recap.muscles, [
+      { name: 'Brust', sets: 3 },
+      { name: 'Trizeps', sets: 1.5 },
+      { name: 'Schultern', sets: 1.5 }
+    ]);
   });
 });

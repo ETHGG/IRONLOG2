@@ -19,9 +19,12 @@ import {
 import { Storage } from './storage.js';
 import {
   isRealSet, realSets, isWorkingSet, isWorkoutSession, unitLabel,
+  DEFAULT_BW_PCT, DEFAULT_BW_CLOTHING_KG, BW_BELT_KG,
+  readBwFields, resolveBwConfig, calcBodyweightBase, calcBodyweightTotal, isBwTotalSet,
   effectiveReps, calcE1RM, calcSetVolume,
   capForgottenTimer as _capForgottenTimer,
   fmtTimer, fmtDurationShort, fmtDurationText, SPLIT_SEPARATOR, shortSplitName,
+  WEEKDAY_WORDS, WEEKDAY_CONNECTORS, weekdaysInName, splitWeekdays,
   detectSetPR, sessionPRs, calcMuscleSymmetry, calcConsistencyTelemetry
 } from './workout-math.js';
 import { VIZ_COLORS, vizColor, renderLineChart } from './charts.js';
@@ -29,6 +32,7 @@ import { computeMuscleHeatmap, renderHeatmapCard } from './heatmap.js';
 import { RECAP_STYLES, buildRecapData, renderRecapCanvas, exportRecapPng, recapAccent } from './recap.js';
 import { normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros } from './macro-matcher.js';
 import { animateNumbers, animateRings, triggerPrBurst } from './ui-motion.js';
+import { computeWeekReview, listAvailableWeeks } from './week-review.js';
 
 const capForgottenTimer = (d = S.draft) => _capForgottenTimer(d);
 
@@ -58,7 +62,13 @@ const S = {
     nutri: { tab: 'track', date: null, detail: null, goalHistOpen: false, weightOpen: false, filter: 'all', pickLimit: 40, range: '7', from: null, to: null, metric: 'kcal', bar: null, open: new Set(), listLimit: 30 },
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(),
-    prog: { exerciseId: null, filter: 'AUTO', metric: 'e1rm', range: '1M', listLimit: 40 },
+    prog: {
+      view: 'week',
+      exerciseId: null, filter: 'AUTO', metric: 'e1rm', range: '1M', listLimit: 40,
+      weekMonday: null, compareMode: 'prev', compareMonday: null, exFilter: 'all', exOpen: new Set(),
+      grpClosed: new Set()
+    },
+    folds: new Set(),
     historyLimit: 40,
     historyOpen: new Set(),
     planOpen: new Set(),
@@ -175,11 +185,36 @@ function inferCategory(name) {
   return 'Sonstiges';
 }
 
+const TARGET_CATEGORY_IDS = TARGET_CATEGORIES.map((c) => c.id);
+
+function normSecondaryCategories(list, primaryCategory) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const id of list) {
+    const s = str(id).trim();
+    if (!s || s === primaryCategory || !TARGET_CATEGORY_IDS.includes(s) || out.includes(s)) continue;
+    out.push(s);
+  }
+  return out;
+}
+
 function normExercise(x) {
   if (!x || typeof x !== 'object' || !x.id) return null;
   const name = str(x.name).trim() || 'Übung';
   const category = CATEGORY_IDS.includes(x.category) ? x.category : inferCategory(name);
-  return { ...x, id: str(x.id), name, category };
+  const bw = readBwFields(x);
+  const sec = normSecondaryCategories(x.secondaryCategories, category);
+  const out = { ...x, id: str(x.id), name, category };
+  delete out.bodyweight; delete out.bwPct; delete out.bwClothingKg; delete out.bwBelt;
+  delete out.secondaryCategories;
+  if (sec.length) out.secondaryCategories = sec;
+  if (bw && bw.enabled) {
+    out.bodyweight = true;
+    out.bwPct = bw.pct;
+    out.bwClothingKg = bw.clothingKg;
+    out.bwBelt = bw.belt;
+  }
+  return out;
 }
 
 function normMachine(m) {
@@ -190,7 +225,18 @@ function normMachine(m) {
     const low = name.toLowerCase();
     unit = (low.includes('pin') || low.includes('kabel')) ? 'pin' : 'kg';
   }
-  return { ...m, id: str(m.id), exerciseId: str(m.exerciseId), name, setupNote: str(m.setupNote), unit };
+  const bw = unit === 'pin' ? null : readBwFields(m);
+  const out = { ...m, id: str(m.id), exerciseId: str(m.exerciseId), name, setupNote: str(m.setupNote), unit };
+  delete out.bodyweight; delete out.bwPct; delete out.bwClothingKg; delete out.bwBelt;
+  if (bw && bw.enabled) {
+    out.bodyweight = true;
+    out.bwPct = bw.pct;
+    out.bwClothingKg = bw.clothingKg;
+    out.bwBelt = bw.belt;
+  } else if (bw && !bw.enabled) {
+    out.bodyweight = false;
+  }
+  return out;
 }
 
 function normSplitItem(it) {
@@ -229,16 +275,35 @@ function normSet(s) {
   const weight = parseNum(s.weight);
   const reps = parseNum(s.reps);
   const type = SET_TYPES.includes(s.type) ? s.type : 'normal';
+  const bwSetBase = parseNum(s.bwBase);
+  const bwSetExtra = parseNum(s.bwExtra);
   const drops = (type === 'dropset' && Array.isArray(s.drops) ? s.drops : [])
-    .map((d) => ({ weight: parseNum(d && d.weight), reps: parseNum(d && d.reps) }))
-    .filter((d) => d.weight !== null && d.reps !== null && d.reps > 0);
-  return {
+    .map((d) => {
+      const dw = parseNum(d && d.weight);
+      const dr = parseNum(d && d.reps);
+      if (dw === null || dr === null || !(dr > 0)) return null;
+      const outD = { weight: dw, reps: dr };
+      const dBase = parseNum(d && d.bwBase);
+      const dExtra = parseNum(d && d.bwExtra);
+      if (dBase !== null && dBase >= 0 && dExtra !== null) {
+        outD.bwBase = Math.round(dBase * 100) / 100;
+        outD.bwExtra = Math.round(dExtra * 100) / 100;
+      }
+      return outD;
+    })
+    .filter(Boolean);
+  const out = {
     weight: weight === null ? 0 : weight,
     reps: reps === null || reps < 0 ? 0 : reps,
     type,
     partials: Math.max(0, parseInt(s.partials, 10) || 0),
     drops
   };
+  if (bwSetBase !== null && bwSetBase >= 0 && bwSetExtra !== null) {
+    out.bwBase = Math.round(bwSetBase * 100) / 100;
+    out.bwExtra = Math.round(bwSetExtra * 100) / 100;
+  }
+  return out;
 }
 function normEntry(e) {
   if (!e || typeof e !== 'object' || !e.exerciseId) return null;
@@ -309,6 +374,8 @@ function normDraft(d) {
       // Momentaufnahme für gelöschte Geräte (sonst würden z. B. Pin-Werte nach einem Neustart als kg gespeichert)
       ...(typeof e.machineName === 'string' && e.machineName ? { machineName: e.machineName } : {}),
       ...(e.unit === 'kg' || e.unit === 'pin' ? { unit: e.unit } : {}),
+      ...(e.bwLegacyRaw ? { bwLegacyRaw: true } : {}),
+      ...(Number.isFinite(Number(e.bwBaseSnapshot)) && Number(e.bwBaseSnapshot) > 0 ? { bwBaseSnapshot: Number(e.bwBaseSnapshot) } : {}),
       sets: (Array.isArray(e.sets) ? e.sets : []).map(normDraftSet)
     }))
   };
@@ -641,52 +708,7 @@ const Persist = {
    ========================================================================== */
 
 /* ---------- Wochentage & Trainingstage -------------------------------------
-   Vorher war die Zuordnung Wochentag → Trainingstag fest an die sechs
-   Start-IDs gebunden; selbst angelegte Tage wurden nie automatisch gewählt.
-   Jetzt wird der Wochentag aus dem Namen gelesen („Montag – Push“,
-   „Sa & So – Pause“, „Push (Mo/Do)“); die alten IDs bleiben als Rückfall. */
-const WEEKDAY_WORDS = [
-  [1, ['montag', 'montags', 'monday'], ['mo', 'mon']],
-  [2, ['dienstag', 'dienstags', 'tuesday'], ['di', 'tue']],
-  [3, ['mittwoch', 'mittwochs', 'wednesday'], ['mi', 'wed']],
-  [4, ['donnerstag', 'donnerstags', 'thursday'], ['do', 'thu']],
-  [5, ['freitag', 'freitags', 'friday'], ['fr', 'fri']],
-  [6, ['samstag', 'samstags', 'sonnabend', 'saturday'], ['sa', 'sat']],
-  [7, ['sonntag', 'sonntags', 'sunday'], ['so', 'sun']]
-];
-const WEEKDAY_CONNECTORS = new Set(['und', 'and', 'bis']);
-const LEGACY_SPLIT_WEEKDAYS = {
-  day_mon_push: [1], day_tue_pull: [2], day_wed_rest: [3],
-  day_thu_legs: [4], day_fri_shoulders_arms: [5], day_weekend_rest: [6, 7]
-};
-
-function weekdaysInName(name) {
-  const found = new Set();
-  const segments = String(name || '').toLowerCase().split(/\s[–—-]\s|[:|()\[\]]/);
-  for (const seg of segments) {
-    const tokens = seg.split(/[^a-zäöüß]+/).filter(Boolean);
-    if (!tokens.length) continue;
-    const abbrevDays = [];
-    let onlyWeekdayTokens = true;
-    for (const t of tokens) {
-      const full = WEEKDAY_WORDS.find(([, names]) => names.includes(t));
-      if (full) { found.add(full[0]); continue; }
-      const abbr = WEEKDAY_WORDS.find(([, , abbrs]) => abbrs.includes(t));
-      if (abbr) { abbrevDays.push(abbr[0]); continue; }
-      if (!WEEKDAY_CONNECTORS.has(t)) onlyWeekdayTokens = false;
-    }
-    // Kürzel („Mo“, „Do“ …) zählen nur, wenn der Abschnitt ausschließlich aus
-    // Wochentagen besteht – sonst würde „so“ in normalem Text falsch treffen.
-    if (onlyWeekdayTokens) abbrevDays.forEach((d) => found.add(d));
-  }
-  return found;
-}
-
-function splitWeekdays(split) {
-  const fromName = weekdaysInName(split.name);
-  if (fromName.size) return fromName;
-  return new Set(LEGACY_SPLIT_WEEKDAYS[split.id] || []);
-}
+   Wochentags-Erkennung (weekdaysInName, splitWeekdays) liegt in workout-math.js. */
 
 function splitById(id) {
   return S.splits.find((s) => s.id === id) || null;
@@ -759,11 +781,54 @@ function categoryOf(exerciseId) {
 }
 /** „82,5 kg“ bzw. „Pin 7“ */
 const fmtLoad = (weight, unit) => (unit === 'pin' ? `Pin ${fmtNum(weight)}` : `${fmtNum(weight)} kg`);
-/** Kompakte Satz-Notation: „82,5 × 8 +1“ */
-function fmtSetShort(s) {
+
+function entryBwState(entry, date = null) {
+  if (!entry || entry.bwLegacyRaw) return { enabled: false, hasBodyKg: false, baseKg: null };
+  if (Number.isFinite(Number(entry.bwBaseSnapshot)) && Number(entry.bwBaseSnapshot) > 0) {
+    const cfg = resolveBwConfig(Idx.ex(entry.exerciseId), Idx.mach(entry.machineId));
+    return {
+      enabled: true,
+      hasBodyKg: true,
+      baseKg: Number(entry.bwBaseSnapshot),
+      bodyKg: null,
+      pct: cfg.pct || DEFAULT_BW_PCT,
+      clothingKg: cfg.clothingKg ?? DEFAULT_BW_CLOTHING_KG,
+      belt: Boolean(cfg.belt),
+      beltKg: cfg.belt ? BW_BELT_KG : 0,
+      gearKg: Math.round(((cfg.clothingKg ?? DEFAULT_BW_CLOTHING_KG) + (cfg.belt ? BW_BELT_KG : 0)) * 100) / 100,
+      rawTotalKg: null,
+      fromSnapshot: true
+    };
+  }
+  const cfg = resolveBwConfig(Idx.ex(entry.exerciseId), Idx.mach(entry.machineId));
+  const bodyKg = weightOn(Nutri.weights, date || (S.draft && S.draft.date) || todayIso());
+  return calcBodyweightBase(bodyKg, cfg);
+}
+
+function effectiveDraftSet(set, bwBase) {
+  if (!set || bwBase === null || bwBase === undefined) return set;
+  const extra = parseNum(set.weight);
+  // bwBase/bwExtra wie beim Speichern: die PR-Prüfung vergleicht Gesamtlast nur mit gespeicherter Gesamtlast
+  return { ...set, weight: extra === null ? 0 : calcBodyweightTotal(bwBase, extra), bwBase, bwExtra: extra === null ? 0 : extra };
+}
+
+/** Kompakte Satz-Notation: „82,5 × 8 +1“ bzw. mit Zusatzgewicht bei Körpergewicht. */
+function fmtSetShort(s, bwBase = null) {
   const p = Number(s.partials) > 0 ? ` +${s.partials}` : '';
   // Sätze im laufenden Training stehen als Text mit Komma da („62,5“) – Number() ergäbe NaN und damit „–“
   const n = (v) => { const x = parseNum(v); return x === null ? NaN : x; };
+  if (Number.isFinite(Number(s.bwBase)) && Number(s.bwBase) > 0 && s.bwExtra !== undefined && s.bwExtra !== null && Number.isFinite(Number(s.bwExtra))) {
+    const ex = Number(s.bwExtra);
+    const extraTag = !ex ? '' : ` (${ex > 0 ? '+' : '−'}${fmtNum(Math.abs(ex), 2)})`;
+    return `${fmtNum(Number(s.weight))}${extraTag} × ${fmtNum(n(s.reps))}${p}`;
+  }
+  if (bwBase !== null && bwBase !== undefined) {
+    const ex = parseNum(s.weight);
+    const extra = ex === null ? 0 : ex;
+    const tot = calcBodyweightTotal(bwBase, extra);
+    const extraTag = extra === 0 ? '' : ` (${extra > 0 ? '+' : '−'}${fmtNum(Math.abs(extra), 2)})`;
+    return `${fmtNum(tot)}${extraTag} × ${fmtNum(n(s.reps))}${p}`;
+  }
   return `${fmtNum(n(s.weight))} × ${fmtNum(n(s.reps))}${p}`;
 }
 
@@ -913,26 +978,39 @@ function draftFromSession(sess) {
     isRest: Boolean(sess.isRestDay),
     date: sess.date,
     touched: false,
-    entries: sess.entries.map((e) => ({
-      entryId: uid('ent'),
-      exerciseId: e.exerciseId,
-      labelOverride: exerciseName(e.exerciseId, e),
-      machineName: machineName(e.machineId, e),   // Momentaufnahme für gelöschte Geräte
-      unit: unitOf(e.machineId, e),
-      targetRepRange: `${e.sets.length} WS`,
-      targetSets: e.sets.length || 2,
-      machineId: e.machineId,
-      collapsed: false,
-      sets: e.sets.map((s) => (isRealSet(s) ? {
-        sid: uid('s'),
-        weight: numToInput(s.weight),
-        reps: numToInput(s.reps),
-        type: s.type || 'normal',
-        partials: Number(s.partials) || 0,
-        drops: (s.drops || []).map((d) => ({ weight: numToInput(d.weight), reps: numToInput(d.reps) })),
-        completed: true
-      } : newDraftSet(s.type || 'normal'))) // ohne Werte abgehakt → leere Zeile zum Nachtragen
-    }))
+    entries: sess.entries.map((e) => {
+      const bwSet = (e.sets || []).find((s) => Number.isFinite(Number(s.bwBase)) && Number(s.bwBase) > 0 && Number.isFinite(Number(s.bwExtra)));
+      const bwSnapshot = bwSet ? Number(bwSet.bwBase) : null;
+      const bwLegacyRaw = !bwSnapshot && (e.sets || []).some(isRealSet)
+        && resolveBwConfig(Idx.ex(e.exerciseId), Idx.mach(e.machineId)).enabled;
+      const setWeightInput = (s) => {
+        if (!bwSnapshot) return numToInput(s.weight);
+        if (Number.isFinite(Number(s.bwExtra))) return numToInput(s.bwExtra);
+        return numToInput(Math.round((Number(s.weight) - bwSnapshot) * 100) / 100);
+      };
+      return {
+        entryId: uid('ent'),
+        exerciseId: e.exerciseId,
+        labelOverride: exerciseName(e.exerciseId, e),
+        machineName: machineName(e.machineId, e),   // Momentaufnahme für gelöschte Geräte
+        unit: unitOf(e.machineId, e),
+        targetRepRange: `${e.sets.length} WS`,
+        targetSets: e.sets.length || 2,
+        machineId: e.machineId,
+        collapsed: false,
+        ...(bwSnapshot ? { bwBaseSnapshot: bwSnapshot } : {}),
+        ...(bwLegacyRaw ? { bwLegacyRaw: true } : {}),
+        sets: e.sets.map((s) => (isRealSet(s) ? {
+          sid: uid('s'),
+          weight: setWeightInput(s),
+          reps: numToInput(s.reps),
+          type: s.type || 'normal',
+          partials: Number(s.partials) || 0,
+          drops: (s.drops || []).map((d) => ({ weight: setWeightInput(d), reps: numToInput(d.reps) })),
+          completed: true
+        } : newDraftSet(s.type || 'normal'))) // ohne Werte abgehakt → leere Zeile zum Nachtragen
+      };
+    })
   };
 }
 
@@ -1213,14 +1291,23 @@ function ghostSet(entry, setIdx) {
 function completeSet(entry, setIdx) {
   const set = entry.sets[setIdx];
   const ghost = ghostSet(entry, setIdx);
+  const bw = entryBwState(entry, S.draft && S.draft.date);
+  const bwBase = bw.hasBodyKg ? bw.baseKg : null;
   let w = parseNum(set.weight);
   let r = parseNum(set.reps);
   if (w === null && String(set.weight ?? '').trim() !== '') return { ok: false, missing: 'weight', invalid: true };
   if (r === null && String(set.reps ?? '').trim() !== '') return { ok: false, missing: 'reps', invalid: true };
   const typedW = w !== null;
   const typedR = r !== null;
-  if (!typedW && ghost) w = Number(ghost.weight);
+  if (!typedW) {
+    if (bwBase !== null) {
+      w = ghost && Number.isFinite(Number(ghost.bwExtra)) ? Number(ghost.bwExtra) : 0;
+    } else if (ghost) {
+      w = Number(ghost.weight);
+    }
+  }
   if (!typedR && ghost) r = Number(ghost.reps);
+  if (bwBase !== null && w !== null && bwBase + w < 0) return { ok: false, missing: 'weight', invalid: true };
   if (w === null || !Number.isFinite(w)) return { ok: false, missing: 'weight' };
   if (r === null || !Number.isFinite(r) || r <= 0) return { ok: false, missing: 'reps' };
 
@@ -1237,7 +1324,11 @@ function completeSet(entry, setIdx) {
     set.drops.forEach((d, k) => {
       const g = ghost.drops[k];
       if (!g) return;
-      if (d.weight === '') d.weight = numToInput(g.weight);
+      if (d.weight === '') {
+        d.weight = bwBase !== null
+          ? (Number.isFinite(Number(g.bwExtra)) ? numToInput(g.bwExtra) : '0')
+          : numToInput(g.weight);
+      }
       if (d.reps === '') d.reps = numToInput(g.reps);
     });
   }
@@ -1266,22 +1357,39 @@ function uncompleteSet(set) {
   set.drops = a.before.drops;
 }
 
-function cleanDraftSet(s) {
-  const w = parseNum(s.weight);
+function cleanDraftSet(s, bwBase = null) {
+  const rawW = String(s.weight ?? '').trim();
+  const w = bwBase !== null && rawW === '' && s.completed ? 0 : parseNum(s.weight);
   const r = parseNum(s.reps);
   if (w === null || r === null || !(r > 0)) return null;
+  if (bwBase !== null && bwBase + w < 0) return null;
+  const totalW = bwBase !== null ? calcBodyweightTotal(bwBase, w) : w;
   const drops = s.type === 'dropset'
     ? (s.drops || [])
-      .map((d) => ({ weight: parseNum(d.weight), reps: parseNum(d.reps) }))
-      .filter((d) => d.weight !== null && d.reps !== null && d.reps > 0)
+      .map((d) => {
+        const dw = parseNum(d && d.weight);
+        const dr = parseNum(d && d.reps);
+        if (dw === null || dr === null || !(dr > 0)) return null;
+        if (bwBase !== null) {
+          if (bwBase + dw < 0) return null;
+          return { weight: calcBodyweightTotal(bwBase, dw), bwBase, bwExtra: Math.round(dw * 100) / 100, reps: dr };
+        }
+        return { weight: dw, reps: dr };
+      })
+      .filter(Boolean)
     : [];
-  return {
-    weight: w,
+  const out = {
+    weight: totalW,
     reps: r,
     type: SET_TYPES.includes(s.type) ? s.type : 'normal',
     partials: s.partials !== null && s.partials !== undefined ? Math.max(0, parseInt(s.partials, 10) || 0) : 0,
     drops
   };
+  if (bwBase !== null) {
+    out.bwBase = Math.round(bwBase * 100) / 100;
+    out.bwExtra = Math.round(w * 100) / 100;
+  }
+  return out;
 }
 
 /** Hat der Nutzer in dieser Zeile etwas getippt (Last, Wdh. oder eine Drop-Stufe)? */
@@ -1297,8 +1405,10 @@ function draftSetCounts(draft) {
   let totalChecked = 0;
   let totalUnchecked = 0;
   for (const e of draft.entries) {
+    const bw = entryBwState(e, draft.date);
+    const bwBase = bw.hasBodyKg ? bw.baseKg : null;
     for (const s of e.sets) {
-      const valid = Boolean(cleanDraftSet(s));
+      const valid = Boolean(cleanDraftSet(s, bwBase));
       if (valid) {
         if (s.completed) totalChecked++;
         else totalUnchecked++;
@@ -1320,19 +1430,27 @@ function draftSetCounts(draft) {
  */
 function pendingRows(draft) {
   const out = [];
-  draft.entries.forEach((entry, i) => entry.sets.forEach((s, j) => {
-    if (cleanDraftSet(s) || !setHasTypedValue(s)) return;
-    const rawW = String(s.weight ?? '').trim();
-    const rawR = String(s.reps ?? '').trim();
-    const w = parseNum(rawW);
-    const r = parseNum(rawR);
-    const unreadable = (rawW !== '' && w === null) || (rawR !== '' && r === null);
-    const ghost = draft === S.draft ? ghostSet(entry, j) : null;
-    const weightOk = rawW !== '' ? w !== null : Boolean(ghost) && Number.isFinite(Number(ghost.weight));
-    const repsOk = rawR !== '' ? r > 0 : Boolean(ghost) && Number(ghost.reps) > 0;
-    const missing = rawW !== '' && w === null ? 'weight' : (rawR !== '' && !(r > 0) ? 'reps' : (rawW === '' ? 'weight' : 'reps'));
-    out.push({ i, j, entry, missing, kind: !unreadable && weightOk && repsOk ? 'ghostable' : 'incomplete' });
-  }));
+  draft.entries.forEach((entry, i) => {
+    const bw = entryBwState(entry, draft.date);
+    const bwBase = bw.hasBodyKg ? bw.baseKg : null;
+    entry.sets.forEach((s, j) => {
+      if (cleanDraftSet(s, bwBase) || !setHasTypedValue(s)) return;
+      const rawW = String(s.weight ?? '').trim();
+      const rawR = String(s.reps ?? '').trim();
+      const w = parseNum(rawW);
+      const r = parseNum(rawR);
+      const unreadable = (rawW !== '' && (w === null || (bwBase !== null && bwBase + w < 0))) || (rawR !== '' && r === null);
+      const ghost = draft === S.draft ? ghostSet(entry, j) : null;
+      const weightOk = bwBase !== null
+        ? (rawW !== '' ? (w !== null && bwBase + w >= 0) : true)
+        : (rawW !== '' ? w !== null : Boolean(ghost) && Number.isFinite(Number(ghost.weight)));
+      const repsOk = rawR !== '' ? r > 0 : Boolean(ghost) && Number(ghost.reps) > 0;
+      const missing = rawW !== '' && (w === null || (bwBase !== null && bwBase + w < 0))
+        ? 'weight'
+        : (rawR !== '' && !(r > 0) ? 'reps' : (rawW === '' && bwBase === null ? 'weight' : 'reps'));
+      out.push({ i, j, entry, missing, kind: !unreadable && weightOk && repsOk ? 'ghostable' : 'incomplete' });
+    });
+  });
   return out;
 }
 
@@ -1342,10 +1460,12 @@ function sessionEntriesFromDraft(draft, includeUnchecked) {
   // Wird eine gespeicherte Einheit bearbeitet, kennt sie Name und Einheit inzwischen gelöschter Übungen/Geräte
   const original = draft.editingSessionId ? S.sessions.find((x) => x.id === draft.editingSessionId) : null;
   for (const entry of draft.entries) {
+    const bw = entryBwState(entry, draft.date);
+    const bwBase = bw.hasBodyKg ? bw.baseKg : null;
     const sets = [];
     for (const s of entry.sets) {
       if (!s.completed && !includeUnchecked) continue;
-      const c = cleanDraftSet(s);
+      const c = cleanDraftSet(s, bwBase);
       if (c) sets.push(c);
     }
     if (!sets.length) continue;
@@ -1517,24 +1637,37 @@ function getCategoryTarget(catId) {
   return DEFAULT_VOLUME_TARGETS[catId] ?? 8;
 }
 
-/** Arbeitssätze der laufenden Woche je Muskelgruppe. */
+/** Arbeitssätze der laufenden Woche je Muskelgruppe (Sekundärmuskeln zählen 0,5×; Gesamt-Ring zählt nur reale Sätze). */
 function weeklyVolume() {
   const { monday, sunday, week } = currentWeek();
   const counts = Object.fromEntries(CATEGORY_IDS.map((c) => [c, 0]));
+  let realTotal = 0;
   for (const sess of S.sessions) {
     if (sess.date < monday || sess.date > sunday) continue;
     for (const entry of sess.entries) {
       const n = entry.sets.filter(isWorkingSet).length;
       if (!n) continue;
-      const cat = categoryOf(entry.exerciseId);
+      realTotal += n;
+      const ex = Idx.ex(entry.exerciseId);
+      const cat = (ex && ex.category) || 'Sonstiges';
       counts[cat] = (counts[cat] || 0) + n;
+      if (ex && Array.isArray(ex.secondaryCategories)) {
+        for (const sec of ex.secondaryCategories) {
+          if (sec && sec !== cat && sec in counts) counts[sec] += n * 0.5;
+        }
+      }
     }
   }
-  const rows = TARGET_CATEGORIES.map((c) => ({ id: c.id, name: c.name, count: counts[c.id] || 0, target: getCategoryTarget(c.id) }));
-  const other = counts.Sonstiges || 0;
+  const rows = TARGET_CATEGORIES.map((c) => ({
+    id: c.id,
+    name: c.name,
+    count: Math.round((counts[c.id] || 0) * 10) / 10,
+    target: getCategoryTarget(c.id)
+  }));
+  const other = Math.round((counts.Sonstiges || 0) * 10) / 10;
   return {
     monday, sunday, week, rows, other,
-    total: rows.reduce((a, r) => a + r.count, 0) + other,
+    total: realTotal,
     totalTarget: rows.reduce((a, r) => a + r.target, 0)
   };
 }
@@ -1604,15 +1737,35 @@ function trackedExercises() {
  */
 function progressionGroups(exerciseId) {
   const groups = new Map();
+  // Geräte mit Körpergewicht-Gesamtlast (ab 4.6.0): ältere Sätze (nur Zusatzgewicht) bekommen eine eigene Linie,
+  // damit der Verlauf beim Einschalten nicht springt. Ohne Körpergewicht-Sätze bleibt alles wie bisher.
+  const bwMachines = new Set();
+  for (const sess of S.sessions) {
+    for (const entry of sess.entries) {
+      if (entry.exerciseId === exerciseId && entry.sets.some((s) => isWorkingSet(s) && isBwTotalSet(s))) bwMachines.add(entry.machineId);
+    }
+  }
+  const LEGACY = '|nur-zusatz';
   for (let i = S.sessions.length - 1; i >= 0; i--) { // chronologisch aufsteigend
     const sess = S.sessions[i];
     const perMachine = new Map();
     for (const entry of sess.entries) {
       if (entry.exerciseId !== exerciseId) continue;
-      if (!perMachine.has(entry.machineId)) perMachine.set(entry.machineId, { entry, sets: [] });
-      perMachine.get(entry.machineId).sets.push(...entry.sets);
+      const push = (key, list) => {
+        if (!list.length) return;
+        if (!perMachine.has(key)) perMachine.set(key, { entry, sets: [] });
+        perMachine.get(key).sets.push(...list);
+      };
+      if (bwMachines.has(entry.machineId)) {
+        push(entry.machineId, entry.sets.filter((s) => isBwTotalSet(s)));
+        push(entry.machineId + LEGACY, entry.sets.filter((s) => !isBwTotalSet(s)));
+      } else {
+        push(entry.machineId, entry.sets);
+      }
     }
-    for (const [machineId, { entry, sets }] of perMachine) {
+    for (const [groupId, { entry, sets }] of perMachine) {
+      const legacy = groupId.endsWith(LEGACY);
+      const machineId = legacy ? groupId.slice(0, -LEGACY.length) : groupId;
       const working = sets.filter(isWorkingSet);
       if (!working.length) continue;
       let e1rm = 0;
@@ -1627,10 +1780,11 @@ function progressionGroups(exerciseId) {
         const tw = Number(topSet.weight) || 0;
         if (w > tw || (w === tw && effectiveReps(s.reps, s.partials) > effectiveReps(topSet.reps, topSet.partials))) topSet = s;
       }
-      if (!groups.has(machineId)) {
-        groups.set(machineId, { machineId, name: machineName(machineId, entry), unit: unitOf(machineId, entry), points: [] });
+      if (!groups.has(groupId)) {
+        const name = machineName(machineId, entry);
+        groups.set(groupId, { machineId: groupId, name: legacy ? `${name} · alt (nur Zusatz)` : name, unit: unitOf(machineId, entry), points: [] });
       }
-      groups.get(machineId).points.push({
+      groups.get(groupId).points.push({
         t: isoTs(sess.date),
         date: sess.date,
         sessionId: sess.id,
@@ -1671,9 +1825,45 @@ function snapshotHistoryRefs(match) {
 const countHistoryRefs = (match) =>
   S.sessions.reduce((n, sess) => n + (sess.entries.some(match) ? 1 : 0), 0);
 
-function createExercise({ name, category, machineName: mName, unit }) {
-  const ex = { id: uid('ex'), name: name.trim(), category: CATEGORY_IDS.includes(category) ? category : 'Sonstiges' };
-  const mach = { id: uid('m'), exerciseId: ex.id, name: (mName || '').trim() || 'Standard-Gerät', setupNote: '', unit: unit === 'pin' ? 'pin' : 'kg' };
+function applyBwToExercise(ex, { bodyweight, bwPct, bwClothingKg, bwBelt }) {
+  const next = readBwFields({ bodyweight: Boolean(bodyweight), bwPct, bwClothingKg, bwBelt });
+  delete ex.bodyweight; delete ex.bwPct; delete ex.bwClothingKg; delete ex.bwBelt;
+  if (next && next.enabled) {
+    ex.bodyweight = true;
+    ex.bwPct = next.pct;
+    ex.bwClothingKg = next.clothingKg;
+    ex.bwBelt = next.belt;
+  }
+}
+
+function applyBwToMachine(m, { bodyweight, bwPct, bwClothingKg, bwBelt }) {
+  delete m.bodyweight; delete m.bwPct; delete m.bwClothingKg; delete m.bwBelt;
+  if (m.unit === 'pin') return;
+  const next = readBwFields({ bodyweight: Boolean(bodyweight), bwPct, bwClothingKg, bwBelt });
+  const exCfg = readBwFields(Idx.ex(m.exerciseId)) || { enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false };
+  const sameAsEx = next.enabled === exCfg.enabled
+    && (!next.enabled || (next.pct === exCfg.pct && next.clothingKg === exCfg.clothingKg && next.belt === exCfg.belt));
+  if (sameAsEx) return;
+  if (!next.enabled) {
+    m.bodyweight = false;
+    return;
+  }
+  m.bodyweight = true;
+  m.bwPct = next.pct;
+  m.bwClothingKg = next.clothingKg;
+  m.bwBelt = next.belt;
+}
+
+function createExercise({ name, category, machineName: mName, unit, bodyweight, bwPct, bwClothingKg, bwBelt, secondaryCategories }) {
+  const cat = CATEGORY_IDS.includes(category) ? category : 'Sonstiges';
+  const ex = { id: uid('ex'), name: name.trim(), category: cat };
+  const sec = normSecondaryCategories(secondaryCategories, cat);
+  if (sec.length) ex.secondaryCategories = sec;
+  const machUnit = unit === 'pin' ? 'pin' : 'kg';
+  if (machUnit !== 'pin' && bodyweight) {
+    applyBwToExercise(ex, { bodyweight: true, bwPct, bwClothingKg, bwBelt });
+  }
+  const mach = { id: uid('m'), exerciseId: ex.id, name: (mName || '').trim() || 'Standard-Gerät', setupNote: '', unit: machUnit };
   S.exercises.push(ex);
   S.machines.push(mach);
   Idx.touch();
@@ -1681,11 +1871,18 @@ function createExercise({ name, category, machineName: mName, unit }) {
   return ex;
 }
 
-function updateExercise(exerciseId, { name, category }) {
+function updateExercise(exerciseId, { name, category, bodyweight, bwPct, bwClothingKg, bwBelt, secondaryCategories }) {
   const ex = Idx.ex(exerciseId);
   if (!ex) return;
+  const cat = CATEGORY_IDS.includes(category) ? category : 'Sonstiges';
   ex.name = name.trim();
-  ex.category = CATEGORY_IDS.includes(category) ? category : 'Sonstiges';
+  ex.category = cat;
+  const sec = normSecondaryCategories(Array.isArray(secondaryCategories) ? secondaryCategories : ex.secondaryCategories, cat);
+  if (sec.length) ex.secondaryCategories = sec;
+  else delete ex.secondaryCategories;
+  if (typeof bodyweight === 'boolean') {
+    applyBwToExercise(ex, { bodyweight, bwPct, bwClothingKg, bwBelt });
+  }
   // Kopien des Namens in Plan und Entwürfen mitziehen (alte Version zeigte dort den alten Namen weiter)
   const touchedSplits = [];
   for (const sp of S.splits) {
@@ -1752,20 +1949,28 @@ function deleteExercise(exerciseId) {
   ]));
 }
 
-function createMachine(exerciseId, { name, unit, setupNote }) {
+function createMachine(exerciseId, { name, unit, setupNote, bodyweight, bwPct, bwClothingKg, bwBelt }) {
   const mach = { id: uid('m'), exerciseId, name: name.trim(), setupNote: (setupNote || '').trim(), unit: unit === 'pin' ? 'pin' : 'kg' };
+  if (typeof bodyweight === 'boolean' && mach.unit !== 'pin') {
+    applyBwToMachine(mach, { bodyweight, bwPct, bwClothingKg, bwBelt });
+  }
   S.machines.push(mach);
   Idx.touch();
   Storage.bg(Storage.putOne('machines', mach));
   return mach;
 }
 
-function updateMachine(machineId, { name, unit, setupNote }) {
+function updateMachine(machineId, { name, unit, setupNote, bodyweight, bwPct, bwClothingKg, bwBelt }) {
   const m = Idx.mach(machineId);
   if (!m) return;
   if (typeof name === 'string' && name.trim()) m.name = name.trim();
   if (unit === 'kg' || unit === 'pin') m.unit = unit;
   if (typeof setupNote === 'string') m.setupNote = setupNote.trim();
+  if (m.unit === 'pin') {
+    delete m.bodyweight; delete m.bwPct; delete m.bwClothingKg; delete m.bwBelt;
+  } else if (typeof bodyweight === 'boolean') {
+    applyBwToMachine(m, { bodyweight, bwPct, bwClothingKg, bwBelt });
+  }
   Idx.touch();
   Storage.bg(Storage.putOne('machines', m));
 }
@@ -2609,15 +2814,16 @@ function actionSheet({ title, subtitle = '', actions }) {
 }
 
 /* ---- Formular-Sheet (ersetzt prompt()-Ketten) ------------------------------
-   fields: [{ name, label, type: text|textarea|select|choice|stepper|switch,
+   fields: [{ name, label, type: text|textarea|select|choice|stepper|switch|custom,
               value, placeholder, options: [{value,label}], required, hint,
-              min, max, autofocus }]
+              min, max, autofocus, render, read }]
    Rückgabe: Promise<{…werte} | null> */
-function formSheet({ title, subtitle = '', intro = '', fields, submitLabel = 'Speichern', danger = false, extra = null, validate = null }) {
+function formSheet({ title, subtitle = '', intro = '', fields, submitLabel = 'Speichern', danger = false, extra = null, validate = null, onMount: onFormMount = null }) {
   return new Promise((resolve) => {
     const fid = `form-${++Sheets.seq}`;
     const fieldHtml = (f) => {
       const id = `${fid}-${f.name}`;
+      if (f.type === 'custom') return f.render(id);
       const hint = f.hint ? html`<p class="field-hint">${f.hint}</p>` : '';
       if (f.type === 'select') {
         return html`
@@ -2700,6 +2906,7 @@ function formSheet({ title, subtitle = '', intro = '', fields, submitLabel = 'Sp
       onMount(el, handle) {
         const form = el.querySelector('form');
         const errEl = el.querySelector('.form-error');
+        if (typeof onFormMount === 'function') onFormMount(form, el, handle);
         el.addEventListener('click', (e) => {
           const step = e.target.closest('[data-step]');
           if (step) {
@@ -2716,7 +2923,8 @@ function formSheet({ title, subtitle = '', intro = '', fields, submitLabel = 'Sp
           e.preventDefault();
           const values = {};
           for (const f of fields.filter(Boolean)) {
-            if (f.type === 'switch') values[f.name] = form.elements[f.name].checked;
+            if (f.type === 'custom') { if (typeof f.read === 'function') f.read(form, values); }
+            else if (f.type === 'switch') values[f.name] = form.elements[f.name].checked;
             else if (f.type === 'choice') values[f.name] = (form.querySelector(`input[name="${f.name}"]:checked`) || {}).value ?? f.value;
             else if (f.type === 'stepper') values[f.name] = clamp(parseInt(form.elements[f.name].value, 10) || 0, f.min ?? 0, f.max ?? 99);
             else values[f.name] = String(form.elements[f.name].value || '').trim();
@@ -2984,16 +3192,173 @@ const UNIT_OPTIONS = [
 const CATEGORY_OPTIONS = CATEGORIES.map((c) => ({ value: c.id, label: c.name }));
 
 /* ---------- Übung anlegen / bearbeiten --------------------------------------- */
+function bwFormBlock(cfg, { hasUnit = false } = {}) {
+  const pctVal = cfg && Number.isFinite(Number(cfg.pct)) ? cfg.pct : DEFAULT_BW_PCT;
+  const clothVal = cfg && Number.isFinite(Number(cfg.clothingKg)) ? cfg.clothingKg : DEFAULT_BW_CLOTHING_KG;
+  const enabled = Boolean(cfg && cfg.enabled);
+  const belt = Boolean(cfg && cfg.belt);
+  return {
+    field: {
+      name: '_bwBlock',
+      type: 'custom',
+      render(id) {
+        return html`
+          <div class="field bw-block">
+            <label class="switch-row">
+              <span class="switch-text"><b>Körpergewicht mitrechnen</b><small>Holt automatisch dein Gewicht aus „Körper“ als Basis – im Training trägst du nur noch Zusatzgewicht ein.</small></span>
+              <input type="checkbox" class="switch" name="bodyweight" ${enabled ? raw('checked') : ''}>
+            </label>
+            <div class="bw-subfields" data-bw-subfields ${enabled ? '' : raw('hidden')}>
+              <div class="bw-two">
+                <div class="field">
+                  <label class="field-label" for="${id}-bwPct">Anteil vom Körpergewicht</label>
+                  <div class="input-unit">
+                    <input class="input num" id="${id}-bwPct" name="bwPct" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
+                           value="${numToInput(pctVal)}" placeholder="100" data-select-on-focus>
+                    <span>%</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="${id}-bwCloth">Kleidung</label>
+                  <div class="input-unit">
+                    <input class="input num" id="${id}-bwCloth" name="bwClothingKg" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
+                           value="${numToInput(clothVal)}" placeholder="1,5" data-select-on-focus>
+                    <span>kg</span>
+                  </div>
+                </div>
+              </div>
+              <p class="field-hint">Standard: 100 % &amp; 1,5 kg (Shirt, Hose, Schuhe). Bei Push-Ups z. B. eigenen Prozentwert eintragen.</p>
+              <label class="switch-row">
+                <span class="switch-text"><b>Mit Gürtel / Kette (+1 kg)</b><small>Rechnet zusätzlich 1 kg für Dip-Gürtel &amp; Kette ein.</small></span>
+                <input type="checkbox" class="switch" name="bwBelt" ${belt ? raw('checked') : ''}>
+              </label>
+              <div class="bw-preview num" data-bw-preview></div>
+            </div>
+          </div>`;
+      },
+      read(form, values) {
+        values.bodyweight = Boolean(form.elements.bodyweight && form.elements.bodyweight.checked);
+        values.bwPct = String((form.elements.bwPct && form.elements.bwPct.value) || '').trim();
+        values.bwClothingKg = String((form.elements.bwClothingKg && form.elements.bwClothingKg.value) || '').trim();
+        values.bwBelt = Boolean(form.elements.bwBelt && form.elements.bwBelt.checked);
+      }
+    },
+    validate(values) {
+      if (!values.bodyweight) return null;
+      const pct = parseNum(values.bwPct);
+      if (pct === null || pct < 1 || pct > 200) return 'Anteil vom Körpergewicht: bitte eine Zahl zwischen 1 und 200 % eintragen.';
+      const cloth = parseNum(values.bwClothingKg);
+      if (cloth === null || cloth < 0 || cloth > 20) return 'Kleidung: bitte einen Wert zwischen 0 und 20 kg eintragen.';
+      return null;
+    },
+    mount(form) {
+      const bwCheck = form.elements.bodyweight;
+      const sub = form.querySelector('[data-bw-subfields]');
+      const pctIn = form.elements.bwPct;
+      const clothIn = form.elements.bwClothingKg;
+      const beltIn = form.elements.bwBelt;
+      const prevEl = form.querySelector('[data-bw-preview]');
+      const kgRadio = hasUnit ? form.querySelector('input[name="unit"][value="kg"]') : null;
+      const pinRadio = hasUnit ? form.querySelector('input[name="unit"][value="pin"]') : null;
+      const updatePreview = () => {
+        const isOn = Boolean(bwCheck && bwCheck.checked);
+        if (sub) sub.hidden = !isOn;
+        if (!isOn || !prevEl) return;
+        const bodyKg = weightOn(Nutri.weights, todayIso());
+        if (bodyKg === null) {
+          prevEl.textContent = 'Noch kein Körpergewicht unter Statistik › Körper eingetragen – Basis wird automatisch berechnet, sobald ein Gewicht vorhanden ist.';
+          return;
+        }
+        const rawPct = parseNum(pctIn && pctIn.value);
+        const rawCloth = parseNum(clothIn && clothIn.value);
+        const pct = rawPct !== null && Number.isFinite(rawPct) && rawPct > 0 ? Math.round(clamp(rawPct, 1, 200) * 10) / 10 : DEFAULT_BW_PCT;
+        const clothingKg = rawCloth !== null && Number.isFinite(rawCloth) && rawCloth >= 0 ? Math.round(clamp(rawCloth, 0, 20) * 100) / 100 : DEFAULT_BW_CLOTHING_KG;
+        const withBelt = Boolean(beltIn && beltIn.checked);
+        const res = calcBodyweightBase(bodyKg, { enabled: true, pct, clothingKg, belt: withBelt });
+        patch(prevEl, res.pct === 100
+          ? html`Aktuelle Basis: <b>${fmtNum(res.baseKg, 1)} kg</b> (${fmtNum(res.bodyKg, 1)} kg + ${fmtNum(res.clothingKg, 2)} kg Kleidung${res.belt ? ' + 1 kg Gürtel' : ''})`
+          : html`Aktuelle Basis: <b>${fmtNum(res.baseKg, 1)} kg</b> (${fmtNum(res.pct, 1)} % von ${fmtNum(res.rawTotalKg, 1)} kg · ${fmtNum(res.bodyKg, 1)} + ${fmtNum(res.gearKg, 2)} kg)`);
+      };
+      if (bwCheck) {
+        bwCheck.addEventListener('change', () => {
+          if (bwCheck.checked && kgRadio && !kgRadio.checked) kgRadio.checked = true;
+          updatePreview();
+        });
+      }
+      if (pinRadio && kgRadio) {
+        for (const r of [kgRadio, pinRadio]) {
+          r.addEventListener('change', () => {
+            if (pinRadio.checked && bwCheck && bwCheck.checked) bwCheck.checked = false;
+            updatePreview();
+          });
+        }
+      }
+      for (const el of [pctIn, clothIn]) if (el) el.addEventListener('input', updatePreview);
+      if (beltIn) beltIn.addEventListener('change', updatePreview);
+      updatePreview();
+    }
+  };
+}
+
+function secondaryCatFormBlock(initialCats = [], initialPrimary = 'Brust') {
+  const selected = new Set(normSecondaryCategories(initialCats, initialPrimary));
+  return {
+    field: {
+      name: 'secondaryCategories',
+      type: 'custom',
+      render() {
+        return html`
+          <div class="field">
+            <span class="field-label">Sekundäre Muskelgruppen (0,5×)</span>
+            <div class="sec-chips" role="group" aria-label="Sekundäre Muskelgruppen">
+              ${TARGET_CATEGORIES.map((c) => {
+                const isPrim = c.id === initialPrimary;
+                const checked = !isPrim && selected.has(c.id);
+                return html`
+                  <label class="sec-chip">
+                    <input type="checkbox" name="secondaryCategories" value="${c.id}" ${checked ? raw('checked') : ''} ${isPrim ? raw('disabled') : ''}>
+                    <span>${c.name}</span>
+                  </label>`;
+              })}
+            </div>
+            <p class="field-hint">Optional · zählt mit 0,5 Arbeitssätzen pro Satz für Volumen &amp; Heatmap.</p>
+          </div>`;
+      },
+      read(form, values) {
+        values.secondaryCategories = [...form.querySelectorAll('input[name="secondaryCategories"]:checked:not(:disabled)')].map((el) => el.value);
+      }
+    },
+    mount(form) {
+      const catSel = form.elements.category;
+      const syncPrimary = () => {
+        const prim = catSel ? catSel.value : initialPrimary;
+        for (const cb of form.querySelectorAll('input[name="secondaryCategories"]')) {
+          if (cb.value === prim) { cb.checked = false; cb.disabled = true; }
+          else cb.disabled = false;
+        }
+      };
+      if (catSel) catSel.addEventListener('change', syncPrimary);
+      syncPrimary();
+    }
+  };
+}
+
 async function openCreateExercise() {
+  const sec = secondaryCatFormBlock([], 'Brust');
+  const bw = bwFormBlock({ enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false }, { hasUnit: true });
   const values = await formSheet({
     title: 'Neue Übung',
     submitLabel: 'Übung anlegen',
     fields: [
       { name: 'name', label: 'Name der Übung', placeholder: 'z. B. Schrägbankdrücken', required: true, autofocus: true },
       { name: 'category', label: 'Muskelgruppe', type: 'select', options: CATEGORY_OPTIONS, value: 'Brust' },
+      sec.field,
       { name: 'machineName', label: 'Erstes Gerät', value: 'Standard-Gerät', hint: 'Weitere Geräte kannst du später ergänzen.' },
-      { name: 'unit', label: 'Einheit', type: 'choice', options: UNIT_OPTIONS, value: 'kg' }
-    ]
+      { name: 'unit', label: 'Einheit', type: 'choice', options: UNIT_OPTIONS, value: 'kg' },
+      bw.field
+    ],
+    validate: bw.validate,
+    onMount(form) { sec.mount(form); bw.mount(form); }
   });
   if (!values) return null;
   const ex = createExercise(values);
@@ -3005,18 +3370,26 @@ async function openCreateExercise() {
 async function openEditExercise(exerciseId) {
   const ex = Idx.ex(exerciseId);
   if (!ex) return;
+  const primary = ex.category || inferCategory(ex.name);
+  const sec = secondaryCatFormBlock(ex.secondaryCategories || [], primary);
+  const bw = bwFormBlock(readBwFields(ex) || { enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false }, { hasUnit: false });
   const values = await formSheet({
     title: 'Übung bearbeiten',
     submitLabel: 'Speichern',
     fields: [
       { name: 'name', label: 'Name der Übung', value: ex.name, required: true },
-      { name: 'category', label: 'Muskelgruppe', type: 'select', options: CATEGORY_OPTIONS, value: ex.category || inferCategory(ex.name) }
-    ]
+      { name: 'category', label: 'Muskelgruppe', type: 'select', options: CATEGORY_OPTIONS, value: primary },
+      sec.field,
+      bw.field
+    ],
+    validate: bw.validate,
+    onMount(form) { sec.mount(form); bw.mount(form); }
   });
-  if (!values) return;
+  if (!values) return false;
   updateExercise(exerciseId, values);
   toast('Übung aktualisiert', { type: 'success' });
   renderView();
+  return true;
 }
 
 async function confirmDeleteExercise(exerciseId) {
@@ -3049,6 +3422,7 @@ async function confirmDeleteExercise(exerciseId) {
 async function openCreateMachine(exerciseId) {
   const ex = Idx.ex(exerciseId);
   if (!ex) return null;
+  const bw = bwFormBlock(resolveBwConfig(ex, null), { hasUnit: true });
   const values = await formSheet({
     title: 'Neues Gerät',
     subtitle: ex.name,
@@ -3056,8 +3430,11 @@ async function openCreateMachine(exerciseId) {
     fields: [
       { name: 'name', label: 'Name des Geräts', placeholder: 'z. B. Gym80 Brustpresse', required: true, autofocus: true },
       { name: 'unit', label: 'Einheit', type: 'choice', options: UNIT_OPTIONS, value: 'kg' },
+      bw.field,
       { name: 'setupNote', label: 'Einstellung (optional)', placeholder: 'z. B. Sitz 4, Rückenpolster 2', maxlength: 120 }
-    ]
+    ],
+    validate: bw.validate,
+    onMount: bw.mount
   });
   if (!values) return null;
   const mach = createMachine(exerciseId, values);
@@ -3073,7 +3450,9 @@ async function openCreateMachine(exerciseId) {
 async function openEditMachine(machineId, { focusNote = false, allowDelete = false } = {}) {
   const m = Idx.mach(machineId);
   if (!m) return;
+  const ex = Idx.ex(m.exerciseId);
   const refs = countHistoryRefs((e) => e.machineId === machineId);
+  const bw = bwFormBlock(resolveBwConfig(ex, m), { hasUnit: true });
   const values = await formSheet({
     title: 'Gerät bearbeiten',
     subtitle: exerciseName(m.exerciseId),
@@ -3083,17 +3462,21 @@ async function openEditMachine(machineId, { focusNote = false, allowDelete = fal
       { name: 'setupNote', label: 'Einstellung', value: m.setupNote || '', placeholder: 'z. B. Sitz 4, Griff eng', maxlength: 120, autofocus: focusNote ? 'select' : false,
         hint: 'Wird im Training bei diesem Gerät angezeigt.' },
       { name: 'unit', label: 'Einheit', type: 'choice', options: UNIT_OPTIONS, value: m.unit === 'pin' ? 'pin' : 'kg',
-        hint: refs ? `Gilt auch für ${plural(refs, 'gespeicherte Einheit', 'gespeicherte Einheiten')} an diesem Gerät – die Zahlen selbst bleiben unverändert.` : '' }
+        hint: refs ? `Gilt auch für ${plural(refs, 'gespeicherte Einheit', 'gespeicherte Einheiten')} an diesem Gerät – die Zahlen selbst bleiben unverändert.` : '' },
+      bw.field
     ],
+    validate: bw.validate,
+    onMount: bw.mount,
     extra: allowDelete ? html`
       <button type="button" class="btn btn--ghost btn--block" style="color:var(--danger)" data-form-extra="delete">${icon('trash')} Gerät löschen</button>` : null
   });
-  if (!values) return;
-  if (values.__extra === 'delete') { await confirmDeleteMachine(machineId); return; }
+  if (!values) return false;
+  if (values.__extra === 'delete') { await confirmDeleteMachine(machineId); return false; }
 
   updateMachine(machineId, values);
   toast('Gerät gespeichert', { type: 'success' });
   renderView();
+  return true;
 }
 
 async function confirmDeleteMachine(machineId) {
@@ -3366,6 +3749,8 @@ function exerciseCard(entry, i, d) {
   const machine = Idx.mach(entry.machineId);
   const unit = unitOf(entry.machineId, entry);
   const last = lastPerformance(entry.exerciseId, entry.machineId, d.date, d.editingSessionId || null);
+  const bw = entryBwState(entry, d.date);
+  const bwBase = bw.hasBodyKg ? bw.baseKg : null;
   const workSets = entry.sets.filter((s) => s.type !== 'warmup');
   const done = workSets.filter((s) => s.completed).length;
   const total = workSets.length;
@@ -3381,8 +3766,23 @@ function exerciseCard(entry, i, d) {
     return s.type === 'dropset' ? 'D' : String(workIdx);
   });
 
-  const doneSummary = entry.sets.filter((s) => s.completed).map(fmtSetShort).join(' · ');
+  const doneSummary = entry.sets.filter((s) => s.completed).map((s) => fmtSetShort(s, bwBase)).join(' · ');
   const collapsedSub = [machineName(entry.machineId, entry), doneSummary || plural(total, 'Satz geplant', 'Sätze geplant')].join(' · ');
+  const bwBar = !bw.enabled ? '' : (bw.hasBodyKg ? html`
+    <div class="bw-bar">
+      <div class="bw-bar-text">
+        <span class="bw-bar-main"><b>Basis ${fmtNum(bw.baseKg, 1)} kg</b></span>
+        <span class="bw-bar-sub num">${bw.pct !== 100 && bw.rawTotalKg !== null ? `${fmtNum(bw.pct, 1)} % von ${fmtNum(bw.rawTotalKg, 1)} kg · ` : ''}${bw.bodyKg !== null ? `${fmtNum(bw.bodyKg, 1)} + ${fmtNum(bw.gearKg, 2)} Kleidung${bw.belt ? '/Gürtel' : ''}` : 'gespeicherte Basis'}</span>
+      </div>
+      ${machine ? html`<button type="button" class="bw-bar-btn" data-act="bw-edit">Anpassen</button>` : ''}
+    </div>` : html`
+    <div class="bw-bar is-missing">
+      <div class="bw-bar-text">
+        <span class="bw-bar-main"><b>Körpergewicht fehlt</b></span>
+        <span class="bw-bar-sub">Bitte unter Körper eintragen, sonst zählt nur das Zusatzgewicht.</span>
+      </div>
+      <button type="button" class="bw-bar-btn" data-act="bw-add-weight">Eintragen</button>
+    </div>`);
 
   return html`
     <article class="${cls('ex-card card', allDone && 'is-done', collapsed && 'is-collapsed')}" data-key="${entry.entryId}" data-entry="${i}" id="entry-${entry.entryId}"
@@ -3429,17 +3829,19 @@ function exerciseCard(entry, i, d) {
                 if (!last || !last.sets.length) return '';
                 const prevWork = last.sets.filter((s) => s.type !== 'warmup');
                 const shownSets = prevWork.length ? prevWork : last.sets;
-                return html`<p class="machine-last num">Zuletzt (${fmtDate(last.date, 'short')}): <b>${shownSets.map(fmtSetShort).join(' · ')}</b></p>`;
+                return html`<p class="machine-last num">Zuletzt (${fmtDate(last.date, 'short')}): <b>${shownSets.map((s) => fmtSetShort(s)).join(' · ')}</b></p>`;
               })()}
             </div>` : html`
             <div class="machine"><p class="hint">${machineName(entry.machineId, entry)} · ${unitLabel(unit)}</p></div>`}
 
+          ${bwBar}
+
           <div class="set-table">
             <div class="set-head" aria-hidden="true">
-              <span>Satz</span><span>${unitLabel(unit)}</span><span>Wdh.</span><span>Part.</span><span>${icon('check')}</span>
+              <span>Satz</span><span>${bwBase !== null ? '+ kg' : unitLabel(unit)}</span><span>Wdh.</span><span>Part.</span><span>${icon('check')}</span>
             </div>
             <div class="set-rows" data-animate-children>
-              ${entry.sets.map((s, j) => setRow(entry, s, j, chipTexts[j], unit))}
+              ${entry.sets.map((s, j) => setRow(entry, s, j, chipTexts[j], unit, bw))}
             </div>
           </div>
 
@@ -3477,8 +3879,11 @@ function prChipLabel(pr, unit) {
   return unit === 'pin' ? `Bestwert · ${fmtLoad(pr.weight, unit)} × ${pr.reps}` : `e1RM-PR · ${fmtLoad(pr.e1rm, unit)}`;
 }
 
-function setRow(entry, s, j, chipText, unit) {
+function setRow(entry, s, j, chipText, unit, bw = null) {
   const ghost = ghostSet(entry, j);
+  const bwBase = bw && bw.hasBodyKg ? bw.baseKg : null;
+  const ghostExtra = bwBase !== null && ghost && Number.isFinite(Number(ghost.bwExtra)) ? Number(ghost.bwExtra) : null;
+  const placeholderW = bwBase !== null ? (ghostExtra !== null ? numToInput(ghostExtra) : '0') : (ghost ? numToInput(ghost.weight) : '');
   const explicitP = s.partials !== null && s.partials !== undefined;
   const ghostP = ghost ? (Number(ghost.partials) || 0) : 0;
   const shownP = explicitP ? Number(s.partials) : ghostP;
@@ -3489,18 +3894,31 @@ function setRow(entry, s, j, chipText, unit) {
     sessions: S.sessions,
     exerciseId: entry.exerciseId,
     machineId: entry.machineId,
-    set: s,
+    set: effectiveDraftSet(s, bwBase),
     ...draftPrScope(),
-    earlierSets: draftSiblingSets(entry).concat(entry.sets.slice(0, j))
+    earlierSets: draftSiblingSets(entry).concat(entry.sets.slice(0, j)).map((x) => effectiveDraftSet(x, bwBase))
   }) : null;
+  let bwLine = '';
+  if (bwBase !== null) {
+    const typedExtra = parseNum(s.weight);
+    const shownExtra = typedExtra !== null ? typedExtra : (ghostExtra !== null ? ghostExtra : 0);
+    const isPreview = typedExtra === null;
+    const totalKg = calcBodyweightTotal(bwBase, shownExtra);
+    const extraText = shownExtra > 0 ? `+${fmtNum(shownExtra, 2)}` : shownExtra < 0 ? `−${fmtNum(Math.abs(shownExtra), 2)}` : '0';
+    bwLine = html`
+      <div class="${cls('set-bw-line num', isPreview && 'is-preview')}">
+        <span>Basis ${fmtNum(bwBase, 1)} · Zusatz ${extraText}</span>
+        <span class="set-bw-total">Gesamt <b>${fmtNum(totalKg, 2)} kg</b></span>
+      </div>`;
+  }
 
   return html`
     <div class="${cls('set', `set--${s.type}`, s.completed && 'is-done')}" data-key="${s.sid}" data-set="${j}">
       <div class="set-row">
         <button type="button" class="set-chip" data-act="set-menu" aria-label="Satz ${n}: ${SET_TYPE_NAMES[s.type]}. Satztyp ändern, kopieren oder entfernen">${chipText}</button>
         <input class="set-input num" type="text" inputmode="decimal" enterkeyhint="next" ${inputAttrs}
-               value="${s.weight}" placeholder="${ghost ? numToInput(ghost.weight) : ''}"
-               aria-label="${unit === 'pin' ? 'Pin-Stufe' : 'Gewicht in Kilogramm'}, Satz ${n}"
+               value="${s.weight}" placeholder="${placeholderW}"
+               aria-label="${bwBase !== null ? `Zusatzgewicht in Kilogramm, Satz ${n}` : `${unit === 'pin' ? 'Pin-Stufe' : 'Gewicht in Kilogramm'}, Satz ${n}`}"
                data-input="set-field" data-field="weight" data-enter="set-next">
         <input class="set-input num" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" ${inputAttrs}
                value="${s.reps}" placeholder="${ghost ? numToInput(ghost.reps) : ''}"
@@ -3511,16 +3929,20 @@ function setRow(entry, s, j, chipText, unit) {
         <button type="button" class="set-check" data-act="set-toggle" aria-pressed="${s.completed ? 'true' : 'false'}"
                 aria-label="${s.completed ? `Satz ${n} wieder öffnen` : `Satz ${n} abhaken`}">${icon('check')}</button>
       </div>
+      ${bwLine}
       ${prInfo && prInfo.isPR ? html`<div style="margin-top:4px;padding-left:34px"><span class="pr-badge">${icon('trophy')}${prChipLabel(prInfo, unit)}</span></div>` : ''}
       ${s.type === 'dropset' ? html`
         <div class="drops">
           ${(s.drops || []).map((dr, k) => {
             const g = ghost && ghost.drops && ghost.drops[k] ? ghost.drops[k] : null;
+            const dPlaceholderW = bwBase !== null
+              ? (g && Number.isFinite(Number(g.bwExtra)) ? numToInput(g.bwExtra) : '0')
+              : (g ? numToInput(g.weight) : '');
             return html`
               <div class="drop-row" data-drop="${k}">
                 <span class="drop-label" aria-hidden="true">${icon('arrow-down')}</span>
                 <input class="set-input num" type="text" inputmode="decimal" enterkeyhint="next" ${inputAttrs}
-                       value="${dr.weight}" placeholder="${g ? numToInput(g.weight) : ''}" aria-label="Drop-Stufe ${k + 1}: ${unit === 'pin' ? 'Pin-Stufe' : 'Gewicht'}"
+                       value="${dr.weight}" placeholder="${dPlaceholderW}" aria-label="Drop-Stufe ${k + 1}: ${bwBase !== null ? 'Zusatzgewicht' : (unit === 'pin' ? 'Pin-Stufe' : 'Gewicht')}"
                        data-input="drop-field" data-field="weight">
                 <input class="set-input num" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" ${inputAttrs}
                        value="${dr.reps}" placeholder="${g ? numToInput(g.reps) : ''}" aria-label="Drop-Stufe ${k + 1}: Wiederholungen"
@@ -3715,8 +4137,9 @@ Actions['entry-menu'] = async (el) => {
     actions: [
       last && { value: 'fill', label: 'Vorwerte übernehmen', icon: 'copy', hint: `Werte vom ${fmtDate(last.date, 'day')} in alle Sätze eintragen` },
       hasEx && { value: 'swap', label: 'Übung tauschen', icon: 'swap', hint: 'Nur für diese Einheit' },
+      hasEx && { value: 'exercise', label: 'Übung bearbeiten', icon: 'pencil', hint: 'Name, Muskelgruppe, Körpergewicht' },
       hasMachine && !(Idx.mach(entry.machineId).setupNote) && { value: 'note', label: 'Einstellung notieren', icon: 'sliders', hint: 'Sitz, Polster … – steht dann unter dem Gerät' },
-      hasMachine && { value: 'machine', label: 'Gerät bearbeiten', icon: 'sliders', hint: 'Name, Einheit (kg/Pin), Einstellung' },
+      hasMachine && { value: 'machine', label: 'Gerät bearbeiten', icon: 'sliders', hint: 'Name, Einheit (kg/Pin), Körpergewicht, Einstellung' },
       hasEx && { value: 'new-machine', label: 'Neues Gerät anlegen', icon: 'plus' },
       { separator: true },
       { value: 'up', label: 'Nach oben', icon: 'arrow-up', disabled: i === 0 },
@@ -3727,6 +4150,7 @@ Actions['entry-menu'] = async (el) => {
   if (!choice) return;
   if (choice === 'fill') fillPrevious(entry);
   else if (choice === 'swap') await swapEntryExercise(entry);
+  else if (choice === 'exercise') await openEditExercise(entry.exerciseId);
   else if (choice === 'note') await openEditMachine(entry.machineId, { focusNote: true });
   else if (choice === 'machine') await openEditMachine(entry.machineId);
   else if (choice === 'new-machine') {
@@ -3752,6 +4176,8 @@ function setEntryMachine(entry, machineId) {
   entry.machineId = machineId;
   delete entry.machineName;
   delete entry.unit;
+  delete entry.bwBaseSnapshot;
+  delete entry.bwLegacyRaw;
   // Zeilen nur neu aufbauen, wenn noch nichts eingetragen ist – Eingaben gehen nie verloren
   if (!entryHasInput(entry)) {
     entry.sets = buildSetRows(entry.exerciseId, machineId, entry.targetSets, S.draft.date, S.draft.editingSessionId || null);
@@ -3772,18 +4198,40 @@ Actions['machine-note'] = (el) => {
   return undefined;
 };
 
+Actions['bw-edit'] = async (el) => {
+  const { entry } = entryCtx(el);
+  if (!entry) return;
+  let saved = false;
+  if (entry.machineId && Idx.mach(entry.machineId)) saved = await openEditMachine(entry.machineId);
+  else if (entry.exerciseId && Idx.ex(entry.exerciseId)) saved = await openEditExercise(entry.exerciseId);
+  if (saved && entry.bwBaseSnapshot) {
+    delete entry.bwBaseSnapshot;
+    touchDraft();
+    renderView('workout');
+  }
+};
+
+Actions['bw-add-weight'] = () => openCheckinSheet({});
+
 function fillPrevious(entry) {
   const d = S.draft;
   const last = lastPerformance(entry.exerciseId, entry.machineId, d.date, d.editingSessionId || null);
   if (!last || !last.sets.length) { toast('Für dieses Gerät gibt es noch keine Vorwerte.', { type: 'warn' }); return; }
   const before = entry.sets;
+  const bw = entryBwState(entry, d.date);
+  const bwBase = bw.hasBodyKg ? bw.baseKg : null;
   entry.sets = last.sets.map((p) => ({
     sid: uid('s'),
-    weight: numToInput(p.weight),
+    weight: bwBase !== null
+      ? (Number.isFinite(Number(p.bwExtra)) ? numToInput(p.bwExtra) : '')
+      : numToInput(p.weight),
     reps: numToInput(p.reps),
     type: p.type || 'normal',
     partials: Number(p.partials) || 0,
-    drops: p.type === 'dropset' ? (p.drops || []).map((x) => ({ weight: numToInput(x.weight), reps: numToInput(x.reps) })) : [],
+    drops: p.type === 'dropset' ? (p.drops || []).map((x) => ({
+      weight: bwBase !== null ? (Number.isFinite(Number(x.bwExtra)) ? numToInput(x.bwExtra) : '') : numToInput(x.weight),
+      reps: numToInput(x.reps)
+    })) : [],
     completed: false
   }));
   entry.collapsed = false;
@@ -3801,13 +4249,23 @@ Actions['toggle-unit'] = (el) => {
   const m = entry ? Idx.mach(entry.machineId) : null;
   if (!m) return;
   const prev = m.unit === 'pin' ? 'pin' : 'kg';
+  const prevBw = readBwFields(m);
   const next = prev === 'pin' ? 'kg' : 'pin';
   updateMachine(m.id, { unit: next });
   haptic();
   renderView('workout');
   toast(`Jetzt in ${unitLabel(next)}: ${m.name}`, {
     type: 'success',
-    action: { label: 'Rückgängig', run: () => { updateMachine(m.id, { unit: prev }); renderView(); } }
+    action: {
+      label: 'Rückgängig',
+      run: () => {
+        const restore = prevBw
+          ? { unit: prev, bodyweight: prevBw.enabled, bwPct: prevBw.pct, bwClothingKg: prevBw.clothingKg, bwBelt: prevBw.belt }
+          : { unit: prev };
+        updateMachine(m.id, restore);
+        renderView();
+      }
+    }
   });
 };
 
@@ -3840,10 +4298,12 @@ async function swapEntryExercise(entry) {
 
 /* ---------- Sätze --------------------------------------------------------------- */
 Inputs['set-field'] = (el) => {
-  const { set } = entryCtx(el);
+  const { entry, set } = entryCtx(el);
   if (!set) return;
   set[el.dataset.field] = el.value;
-  if (set.completed && !cleanDraftSet(set)) { set.completed = false; reconcileTimerAfterUncheck(); } // Haken ohne gültige Werte ergibt keinen Sinn
+  const bw = entry ? entryBwState(entry, S.draft && S.draft.date) : null;
+  const bwBase = bw && bw.hasBodyKg ? bw.baseKg : null;
+  if (set.completed && !cleanDraftSet(set, bwBase)) { set.completed = false; reconcileTimerAfterUncheck(); } // Haken ohne gültige Werte ergibt keinen Sinn
   touchDraft();
   renderWorkoutSoon();
 };
@@ -3896,14 +4356,16 @@ function toggleSet(el) {
       d.timerStartedAt = Date.now();
       syncTimerInterval();
     }
+    const bw = entryBwState(entry, d.date);
+    const bwBase = bw.hasBodyKg ? bw.baseKg : null;
     // gefeiert wird nur, was heute noch kein anderer abgehakter Satz dieser Übung geschafft hat (egal in welcher Reihenfolge)
     checkedPr = detectSetPR({
       sessions: S.sessions,
       exerciseId: entry.exerciseId,
       machineId: entry.machineId,
-      set,
+      set: effectiveDraftSet(set, bwBase),
       ...draftPrScope(),
-      earlierSets: draftSiblingSets(entry, true)
+      earlierSets: draftSiblingSets(entry, true).map((x) => effectiveDraftSet(x, bwBase))
     });
     if (checkedPr && checkedPr.isPR) { const r = el.getBoundingClientRect(); tapPoint = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
     haptic(checkedPr && checkedPr.isPR ? 'success' : 'tap');
@@ -4306,9 +4768,14 @@ Views.stats = {
     } else if (S.ui.statsTab === 'body') {
       patch(host, bodyMarkup());
     } else if (S.ui.statsTab === 'progress') {
-      const st = progressState();
-      patch(host, progressMarkup(st));
-      drawProgressChart(st);
+      const pv = S.ui.prog.view === 'exercise' ? 'exercise' : 'week';
+      if (pv === 'exercise') {
+        const st = progressState();
+        patch(host, html`${progressTopSwitch('exercise')}${progressMarkup(st)}`);
+        drawProgressChart(st);
+      } else {
+        patch(host, html`${progressTopSwitch('week')}${weekReviewMarkup()}`);
+      }
     } else {
       patch(host, overviewMarkup());
     }
@@ -4334,12 +4801,13 @@ function overviewMarkup() {
   const meters = vol.rows.map((r) => {
     const pct = r.target > 0 ? clamp(r.count / r.target, 0, 1) : (r.count > 0 ? 1 : 0);
     const reached = r.target > 0 && r.count >= r.target;
+    const countLabel = fmtNum(r.count, 1);
     return html`
       <button type="button" class="${cls('meter', r.count === 0 && 'is-empty')}" data-act="volume-targets" data-cat="${r.id}"
-              aria-label="${r.name}: ${r.count} von ${r.target} Arbeitssätzen${reached ? ', Wochenziel erreicht' : ''}. Tippen, um das Ziel zu ändern">
+              aria-label="${r.name}: ${countLabel} von ${r.target} Arbeitssätzen${reached ? ', Wochenziel erreicht' : ''}. Tippen, um das Ziel zu ändern">
         <span class="meter-top">
           <span class="meter-name">${r.name}</span>
-          <span class="meter-val num">${reached ? icon('check') : ''}${r.count}<i>/${r.target}</i></span>
+          <span class="meter-val num">${reached ? icon('check') : ''}${countLabel}<i>/${r.target}</i></span>
         </span>
         <span class="meter-track"><i style="transform:scaleX(${pct.toFixed(3)})"></i></span>
       </button>`;
@@ -4360,6 +4828,9 @@ function overviewMarkup() {
       </button>`;
   });
 
+  const wkMusclesOpen = isFoldOpen('week-muscles');
+  const activeCats = vol.rows.filter((r) => r.count > 0).length;
+
   return html`
     <section class="card" aria-labelledby="week-title">
       <div class="card-head">
@@ -4370,12 +4841,24 @@ function overviewMarkup() {
         <button type="button" class="pill-btn" data-act="volume-targets">${icon('target')}Ziele</button>
       </div>
       <div class="card-body">
-        <div class="week-hero">
+        <div class="${cls('week-hero', !wkMusclesOpen && 'is-compact')}">
           <div class="week-ring">${raw(ringSvg(vol.totalTarget > 0 ? vol.total / vol.totalTarget : 0, 80, 9))}<span class="week-ring-text num">${vol.totalTarget > 0 ? Math.min(999, Math.round((vol.total / vol.totalTarget) * 100)) : 0}<small>%</small></span></div>
           <p class="week-total"><b class="num">${vol.total}</b><span>von ${vol.totalTarget} Arbeitssätzen</span></p>
         </div>
-        <div class="meters">${meters}</div>
-        ${vol.other > 0 ? html`<p class="hint" style="margin-top:12px">Dazu ${plural(vol.other, 'Satz', 'Sätze')} in „Sonstiges“ (ohne Wochenziel).</p>` : ''}
+        <button type="button" class="fold-subrow" data-act="fold-card" data-fold="week-muscles" aria-expanded="${wkMusclesOpen ? 'true' : 'false'}" aria-controls="fold-week-muscles">
+          <span class="fold-subrow-main">
+            <span class="fold-subrow-title">Muskelgruppen</span>
+            <span class="fold-subrow-sub">${wkMusclesOpen
+              ? `${vol.rows.length} Bereiche · Antippen für Ziel`
+              : `${activeCats} von ${vol.rows.length} trainiert${vol.other > 0 ? ` · +${vol.other} Sonstiges` : ''}`}</span>
+          </span>
+          ${icon('chevron-down', 'fold-chevron')}
+        </button>
+        ${wkMusclesOpen ? html`
+          <div class="fold-subbody" id="fold-week-muscles">
+            <div class="meters">${meters}</div>
+            ${vol.other > 0 ? html`<p class="hint" style="margin-top:12px">Dazu ${plural(vol.other, 'Satz', 'Sätze')} in „Sonstiges“ (ohne Wochenziel).</p>` : ''}
+          </div>` : ''}
       </div>
     </section>
 
@@ -4413,72 +4896,79 @@ function consistencySymmetryMarkup() {
   const today = todayIso();
   const cons = calcConsistencyTelemetry(S.sessions, S.machines, today, 12);
   const sym = calcMuscleSymmetry(S.sessions, S.exercises, today, 28);
+  const open = isFoldOpen('stats-telem');
   const tonDelta = cons.tonnageDeltaPct !== null
     ? `${cons.tonnageDeltaPct > 0 ? '+' : ''}${cons.tonnageDeltaPct} % vs. Vorperiode`
     : 'Letzte 28 Tage';
 
   return html`
     <section class="card" aria-labelledby="telem-title">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title" id="telem-title">Konsistenz & Symmetrie</h2>
-          <p class="card-sub">12-Wochen-Verlauf & Muskelbalance</p>
-        </div>
+      <div class="card-head fold-head">
+        <button type="button" class="fold-btn" data-act="fold-card" data-fold="stats-telem" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-stats-telem">
+          <span class="fold-btn-text">
+            <h2 class="card-title" id="telem-title">Konsistenz & Symmetrie</h2>
+            <p class="card-sub">${open
+              ? '12-Wochen-Verlauf & Muskelbalance'
+              : `Streak: ${cons.currentStreakWeeks} Wo. · ${cons.workouts28} Einh. (28T) · ${sym.pushPullStatus}`}</p>
+          </span>
+          ${icon('chevron-down', 'fold-chevron')}
+        </button>
         <button type="button" class="pill-btn pill-btn--accent" data-act="goto-heatmap">${icon('flame')}Heatmap</button>
       </div>
-      <div class="card-body telem-card">
-        <div class="telem-kpis num">
-          <div class="telem-kpi">
-            <p class="telem-kpi-lbl">Streak</p>
-            <p class="telem-kpi-val"><span data-anim-num="${cons.currentStreakWeeks}">${cons.currentStreakWeeks}</span> Wo.</p>
-            <p class="telem-kpi-sub">Best: ${cons.bestStreakWeeks} Wo.</p>
+      ${open ? html`
+        <div class="card-body telem-card" id="fold-stats-telem">
+          <div class="telem-kpis num">
+            <div class="telem-kpi">
+              <p class="telem-kpi-lbl">Streak</p>
+              <p class="telem-kpi-val"><span data-anim-num="${cons.currentStreakWeeks}">${cons.currentStreakWeeks}</span> Wo.</p>
+              <p class="telem-kpi-sub">Best: ${cons.bestStreakWeeks} Wo.</p>
+            </div>
+            <div class="telem-kpi">
+              <p class="telem-kpi-lbl">Einheiten 28T</p>
+              <p class="telem-kpi-val" data-anim-num="${cons.workouts28}">${cons.workouts28}</p>
+              <p class="telem-kpi-sub">Vorher: ${cons.prevWorkouts28}</p>
+            </div>
+            <div class="telem-kpi">
+              <p class="telem-kpi-lbl">Tonnage 28T</p>
+              <p class="telem-kpi-val">${cons.tonnage28Kg ? `${fmtNum(Math.round(cons.tonnage28Kg / 1000 * 10) / 10, 1)} t` : '–'}</p>
+              <p class="telem-kpi-sub">${tonDelta}</p>
+            </div>
           </div>
-          <div class="telem-kpi">
-            <p class="telem-kpi-lbl">Einheiten 28T</p>
-            <p class="telem-kpi-val" data-anim-num="${cons.workouts28}">${cons.workouts28}</p>
-            <p class="telem-kpi-sub">Vorher: ${cons.prevWorkouts28}</p>
-          </div>
-          <div class="telem-kpi">
-            <p class="telem-kpi-lbl">Tonnage 28T</p>
-            <p class="telem-kpi-val">${cons.tonnage28Kg ? `${fmtNum(Math.round(cons.tonnage28Kg / 1000 * 10) / 10, 1)} t` : '–'}</p>
-            <p class="telem-kpi-sub">${tonDelta}</p>
-          </div>
-        </div>
 
-        <div class="streak-matrix" aria-label="Trainingshäufigkeit der letzten 12 Wochen">
-          ${cons.weekGrid.map((w) => {
-            const pct = w.workouts > 0 ? Math.max(18, Math.round((w.workouts / cons.maxWeekWorkouts) * 100)) : 0;
-            return html`
-              <div class="streak-col" title="${w.monday}: ${w.workouts} Einheiten">
-                <div class="streak-bar-wrap"><i class="${cls('streak-bar', !w.workouts && 'is-empty')}" style="height:${pct}%"></i></div>
-                <span class="streak-wk num">${w.label}</span>
-              </div>`;
-          })}
-        </div>
+          <div class="streak-matrix" aria-label="Trainingshäufigkeit der letzten 12 Wochen">
+            ${cons.weekGrid.map((w) => {
+              const pct = w.workouts > 0 ? Math.max(18, Math.round((w.workouts / cons.maxWeekWorkouts) * 100)) : 0;
+              return html`
+                <div class="streak-col" title="${w.monday}: ${w.workouts} Einheiten">
+                  <div class="streak-bar-wrap"><i class="${cls('streak-bar', !w.workouts && 'is-empty')}" style="height:${pct}%"></i></div>
+                  <span class="streak-wk num">${w.label}</span>
+                </div>`;
+            })}
+          </div>
 
-        <div class="sym-rows">
-          <div class="sym-row">
-            <div class="sym-labels">
-              <span>Push ${sym.push} · Pull ${sym.pull}</span>
-              <em>${sym.pushPullStatus}</em>
+          <div class="sym-rows">
+            <div class="sym-row">
+              <div class="sym-labels">
+                <span>Push ${sym.push} · Pull ${sym.pull}</span>
+                <em>${sym.pushPullStatus}</em>
+              </div>
+              <div class="sym-track" aria-hidden="true">
+                <i class="sym-fill-a" style="width:${sym.pushShare}%"></i>
+                <i class="sym-fill-b" style="width:${sym.pullShare}%"></i>
+              </div>
             </div>
-            <div class="sym-track" aria-hidden="true">
-              <i class="sym-fill-a" style="width:${sym.pushShare}%"></i>
-              <i class="sym-fill-b" style="width:${sym.pullShare}%"></i>
+            <div class="sym-row">
+              <div class="sym-labels">
+                <span>Oberkörper ${sym.upper} · Unterkörper ${sym.lower}</span>
+                <em>${sym.upperLowerStatus}</em>
+              </div>
+              <div class="sym-track" aria-hidden="true">
+                <i class="sym-fill-a" style="width:${sym.upperShare}%"></i>
+                <i class="sym-fill-b" style="width:${sym.lowerShare}%"></i>
+              </div>
             </div>
           </div>
-          <div class="sym-row">
-            <div class="sym-labels">
-              <span>Oberkörper ${sym.upper} · Unterkörper ${sym.lower}</span>
-              <em>${sym.upperLowerStatus}</em>
-            </div>
-            <div class="sym-track" aria-hidden="true">
-              <i class="sym-fill-a" style="width:${sym.upperShare}%"></i>
-              <i class="sym-fill-b" style="width:${sym.lowerShare}%"></i>
-            </div>
-          </div>
-        </div>
-      </div>
+        </div>` : ''}
     </section>`;
 }
 
@@ -4800,17 +5290,28 @@ function progressMarkup(st) {
           <div class="tile"><p class="tile-label">Veränderung</p><p class="${cls('tile-value', dl && dl.klass)}">${dl ? dl.abs : '–'}</p><p class="tile-note num">${dl ? dl.pct : ''}</p></div>
         </div>`;
     }
+    const bestsOpen = isFoldOpen('prog-bests');
+    const bestWeight = Math.max(...all.map((p) => p.maxWeight));
     bests = html`
       <section class="card" aria-labelledby="best-title">
-        <div class="card-head"><div><h2 class="card-title" id="best-title">Bestwerte</h2><p class="card-sub">Gesamter Zeitraum · ${s.name}</p></div></div>
-        <div class="card-body">
-          <div class="tiles tiles--4">
-            <div class="tile"><p class="tile-label">Bestes 1RM (geschätzt)</p><p class="tile-value">${fmtMetric('e1rm', Math.max(...all.map((p) => p.e1rm)), unit)}</p></div>
-            <div class="tile"><p class="tile-label">Maximale Last</p><p class="tile-value">${fmtMetric('maxWeight', Math.max(...all.map((p) => p.maxWeight)), unit)}</p></div>
-            <div class="tile"><p class="tile-label">Größtes Volumen</p><p class="tile-value">${fmtMetric('volume', Math.max(...all.map((p) => p.volume)), unit)}</p></div>
-            <div class="tile"><p class="tile-label">Einheiten</p><p class="tile-value">${all.length}</p></div>
-          </div>
-        </div>
+        <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="prog-bests" aria-expanded="${bestsOpen ? 'true' : 'false'}" aria-controls="fold-prog-bests">
+          <span class="fold-btn-text">
+            <h2 class="card-title" id="best-title">Bestwerte</h2>
+            <p class="card-sub">${bestsOpen
+              ? `Gesamter Zeitraum · ${s.name}`
+              : `Max ${fmtMetric('maxWeight', bestWeight, unit)} · ${plural(all.length, 'Einheit', 'Einheiten')} · ${s.name}`}</p>
+          </span>
+          ${icon('chevron-down', 'fold-chevron')}
+        </button>
+        ${bestsOpen ? html`
+          <div class="card-body" id="fold-prog-bests">
+            <div class="tiles tiles--4">
+              <div class="tile"><p class="tile-label">Bestes 1RM (geschätzt)</p><p class="tile-value">${fmtMetric('e1rm', Math.max(...all.map((p) => p.e1rm)), unit)}</p></div>
+              <div class="tile"><p class="tile-label">Maximale Last</p><p class="tile-value">${fmtMetric('maxWeight', bestWeight, unit)}</p></div>
+              <div class="tile"><p class="tile-label">Größtes Volumen</p><p class="tile-value">${fmtMetric('volume', Math.max(...all.map((p) => p.volume)), unit)}</p></div>
+              <div class="tile"><p class="tile-label">Einheiten</p><p class="tile-value">${all.length}</p></div>
+            </div>
+          </div>` : ''}
       </section>`;
     const mach = Idx.mach(s.id);
     if (mach && mach.setupNote) note = html`<div class="notice">${icon('sliders')}<div class="notice-text"><b>Einstellung</b><span>${mach.setupNote}</span></div></div>`;
@@ -4875,34 +5376,48 @@ function progressMarkup(st) {
     ${note}
     ${bests}
 
-    <section class="card" aria-labelledby="hist-title">
-      <div class="card-head"><div>
-        <h2 class="card-title" id="hist-title">${single ? 'Verlauf an diesem Gerät' : 'Verlauf'}</h2>
-        <p class="card-sub">${plural(totalRows, 'Einheit', 'Einheiten')}${moreRows > 0 ? ` · die letzten ${rows.length} werden angezeigt` : ''}</p>
-      </div></div>
-      <div class="card-body" style="padding-top:4px">
-        <div class="hist-rows">
-          ${rows.map(({ s, p }) => html`
-            <div class="hist-row">
-              <div class="hist-row-top">
-                <span class="hist-row-date">${fmtDate(p.date, 'medium')}${!single ? html`<small class="muted" style="font-weight:500"> · ${s.name}</small>` : ''}</span>
-                <span class="hist-row-meta">1RM ${fmtMetric('e1rm', p.e1rm, s.unit)} · Vol. ${fmtMetric('volume', p.volume, s.unit)}</span>
+    ${(() => {
+      const histOpen = isFoldOpen('prog-hist');
+      const latestRow = rows[0];
+      return html`
+        <section class="card" aria-labelledby="hist-title">
+          <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="prog-hist" aria-expanded="${histOpen ? 'true' : 'false'}" aria-controls="fold-prog-hist">
+            <span class="fold-btn-text">
+              <h2 class="card-title" id="hist-title">${single ? 'Verlauf an diesem Gerät' : 'Verlauf'}</h2>
+              <p class="card-sub">${histOpen
+                ? `${plural(totalRows, 'Einheit', 'Einheiten')}${moreRows > 0 ? ` · die letzten ${rows.length} werden angezeigt` : ''}`
+                : `${plural(totalRows, 'Einheit', 'Einheiten')}${latestRow ? ` · zuletzt ${fmtDate(latestRow.p.date, 'short')}` : ''}`}</p>
+            </span>
+            ${icon('chevron-down', 'fold-chevron')}
+          </button>
+          ${histOpen ? html`
+            <div class="card-body" id="fold-prog-hist" style="padding-top:4px">
+              <div class="hist-rows">
+                ${rows.map(({ s, p }) => html`
+                  <div class="hist-row">
+                    <div class="hist-row-top">
+                      <span class="hist-row-date">${fmtDate(p.date, 'medium')}${!single ? html`<small class="muted" style="font-weight:500"> · ${s.name}</small>` : ''}</span>
+                      <span class="hist-row-meta">1RM ${fmtMetric('e1rm', p.e1rm, s.unit)} · Vol. ${fmtMetric('volume', p.volume, s.unit)}</span>
+                    </div>
+                    <div class="pills">${p.sets.map((x) => setPill(x, s.unit))}</div>
+                  </div>`)}
               </div>
-              <div class="pills">${p.sets.map((x) => setPill(x, s.unit))}</div>
-            </div>`)}
-        </div>
-        ${moreRows > 0 ? html`
-          <button type="button" class="btn btn--soft btn--block hist-rows-more" data-act="prog-more">
-            Ältere Einheiten laden (${fmtNum(moreRows, 0)} weitere)
-          </button>` : ''}
-      </div>
-    </section>`;
+              ${moreRows > 0 ? html`
+                <button type="button" class="btn btn--soft btn--block hist-rows-more" data-act="prog-more">
+                  Ältere Einheiten laden (${fmtNum(moreRows, 0)} weitere)
+                </button>` : ''}
+            </div>` : ''}
+        </section>`;
+    })()}`;
 }
 
-/** Ein Satz als kompakte Marke: „WS 82,5 kg × 8 +1“ */
+/** Ein Satz als kompakte Marke: „82,5 kg × 8 +1“ bzw. mit Basis + Zusatz bei Körpergewicht. */
 function setPill(s, unit) {
   const tag = s.type === 'warmup' ? 'W' : s.type === 'dropset' ? 'D' : '';
-  const load = unit === 'pin' ? `Pin ${fmtNum(s.weight)}` : `${fmtNum(s.weight)} kg`;
+  const hasBw = unit !== 'pin' && Number.isFinite(Number(s.bwBase)) && Number(s.bwBase) > 0 && Number.isFinite(Number(s.bwExtra));
+  const load = hasBw
+    ? html`${fmtNum(s.weight)} kg <small>(${fmtNum(s.bwBase, 1)} ${Number(s.bwExtra) < 0 ? `−${fmtNum(Math.abs(s.bwExtra), 2)}` : `+${fmtNum(s.bwExtra, 2)}`})</small>`
+    : (unit === 'pin' ? `Pin ${fmtNum(s.weight)}` : `${fmtNum(s.weight)} kg`);
   const drops = s.type === 'dropset' && s.drops && s.drops.length
     ? html`<small>↓ ${s.drops.map((d) => `${fmtNum(d.weight)} × ${fmtNum(d.reps)}`).join(' ↓ ')}</small>` : '';
   return html`<span class="${cls('pill', `pill--${s.type}`)}">${tag ? html`<i>${tag}</i>` : ''}${load} × ${fmtNum(s.reps)}${Number(s.partials) > 0 ? html`<small>+${s.partials} P</small>` : ''}${drops}</span>`;
@@ -4933,6 +5448,478 @@ Actions['prog-filter'] = (el) => { S.ui.prog.filter = el.dataset.v; S.ui.prog.li
 Actions['prog-more'] = () => { S.ui.prog.listLimit = Math.max(PROGRESS_PAGE, Number(S.ui.prog.listLimit) || 0) + PROGRESS_PAGE; renderView('stats'); };
 Actions['prog-metric'] = (el) => { S.ui.prog.metric = el.dataset.v; haptic(); renderView('stats'); };
 Actions['prog-range'] = (el) => { S.ui.prog.range = el.dataset.v; haptic(); renderView('stats'); };
+
+/* ---------- Wochenstand (Wochenvergleich ohne e1RM) -------------------------- */
+function progressTopSwitch(active) {
+  return html`
+    <div class="wr-top-switch">
+      ${segmented({
+        act: 'prog-view',
+        value: active,
+        label: 'Darstellung im Fortschritt',
+        options: [
+          { value: 'week', label: 'Wochenstand' },
+          { value: 'exercise', label: 'Übungen' }
+        ]
+      })}
+    </div>`;
+}
+
+function fmtSigned(n, digits = 0, suffix = '') {
+  const num = Number(n) || 0;
+  const sign = num > 0 ? '+' : num < 0 ? '−' : '±';
+  return `${sign}${fmtNum(Math.abs(num), digits)}${suffix}`;
+}
+
+function fmtVolValue(v, unit) {
+  return unit === 'pin' ? `${fmtNum(v, 0)} Vol.` : `${fmtNum(v, 0)} kg`;
+}
+
+function wrPlanIcon(status) {
+  switch (status) {
+    case 'done': return icon('check');
+    case 'catchup': return icon('refresh');
+    case 'sick': return icon('sick');
+    case 'skip': return icon('skip');
+    case 'missed': return icon('alert');
+    case 'extra': return icon('plus');
+    default: return icon('calendar');
+  }
+}
+
+function weekReviewMarkup() {
+  const ui = S.ui.prog;
+  const review = computeWeekReview({
+    sessions: S.sessions,
+    exercises: S.exercises,
+    machines: S.machines,
+    splits: S.splits,
+    volumeTargets: S.volumeTargets,
+    today: todayIso(),
+    weekMonday: ui.weekMonday,
+    compareMode: ui.compareMode,
+    compareMonday: ui.compareMonday
+  });
+
+  if (review.compareMode === 'week' && !ui.compareMonday && review.compareMonday) {
+    ui.compareMonday = review.compareMonday;
+  }
+
+  const weekOptions = review.availableWeeks.slice();
+  if (!weekOptions.some((w) => w.monday === review.targetMonday)) {
+    weekOptions.push({
+      monday: review.targetMonday,
+      sunday: review.targetSunday,
+      week: review.targetWeek,
+      year: review.targetYear,
+      range: review.targetRange,
+      workouts: review.totals.workouts,
+      isCurrent: review.isCurrentWeek
+    });
+    weekOptions.sort((a, b) => b.monday.localeCompare(a.monday));
+  }
+  const multiYear = new Set(weekOptions.map((w) => w.year)).size > 1;
+  const compareOptions = review.availableWeeks.filter((w) => w.workouts > 0 && w.monday !== review.targetMonday);
+  const cmpMultiYear = new Set(compareOptions.map((w) => w.year)).size > 1;
+
+  const controlsCard = html`
+    <section class="card wr-ctrl" aria-label="Woche und Vergleich auswählen">
+      <div class="wr-ctrl-row">
+        <button type="button" class="icon-btn icon-btn--soft" data-act="wr-shift" data-dir="-1" aria-label="Vorherige Woche">${icon('chevron-left')}</button>
+        <div class="select-wrap wr-week-select-wrap">
+          <select class="input wr-select" id="wr-week" data-change="wr-week" aria-label="Woche auswählen">
+            ${weekOptions.map((w) => html`
+              <option value="${w.monday}" ${w.monday === review.targetMonday ? raw('selected') : ''}>
+                KW ${w.week}${multiYear ? `/${String(w.year).slice(-2)}` : ''} · ${w.range}${w.isCurrent ? ' · Aktuell' : ''}
+              </option>`)}
+          </select>
+          ${icon('chevron-down', 'select-chevron')}
+        </div>
+        <button type="button" class="icon-btn icon-btn--soft" data-act="wr-shift" data-dir="1" aria-label="Nächste Woche" ${review.isCurrentWeek ? raw('disabled') : ''}>${icon('chevron-right')}</button>
+      </div>
+
+      ${!review.isCurrentWeek ? html`
+        <div class="wr-ctrl-today">
+          <button type="button" class="pill-btn pill-btn--accent" data-act="wr-today">${icon('undo')}Zur aktuellen Woche</button>
+        </div>` : ''}
+
+      <div class="wr-ctrl-mode">
+        ${segmented({
+          act: 'wr-mode',
+          value: review.compareMode,
+          small: true,
+          label: 'Vergleichen mit',
+          options: [
+            { value: 'prev', label: 'Vorwoche' },
+            { value: 'avg4', label: 'Ø 4 Wo.' },
+            { value: 'week', label: 'KW wählen' }
+          ]
+        })}
+      </div>
+
+      ${review.compareMode === 'week' ? html`
+        <div class="wr-cmp-pick">
+          <label class="wr-cmp-lbl" for="wr-compare-week">Vergleich</label>
+          ${compareOptions.length ? html`
+            <div class="select-wrap wr-cmp-select-wrap">
+              <select class="input wr-select" id="wr-compare-week" data-change="wr-compare-week" aria-label="Vergleichswoche auswählen">
+                ${compareOptions.map((w) => html`
+                  <option value="${w.monday}" ${w.monday === review.compareMonday ? raw('selected') : ''}>
+                    KW ${w.week}${cmpMultiYear ? `/${String(w.year).slice(-2)}` : ''} · ${w.range} (${plural(w.workouts, 'Einh.', 'Einh.')})
+                  </option>`)}
+              </select>
+              ${icon('chevron-down', 'select-chevron')}
+            </div>` : html`<span class="wr-cmp-empty">Noch keine weitere Trainingswoche vorhanden</span>`}
+        </div>` : ''}
+    </section>`;
+
+  const planOpen = isFoldOpen('wr-plan');
+  const planSummary = review.plan.plannedCount > 0
+    ? `${review.plan.doneCount} von ${review.plan.plannedCount} Einheiten`
+    : plural(review.totals.workouts, 'Einheit', 'Einheiten');
+  const planBadge = review.plan.catchupItems.length
+    ? html`<span class="badge badge--accent">${icon('refresh')}${review.plan.catchupItems.some((c) => /nachgeholt/.test(c.note)) ? 'Nachgeholt' : 'Verschoben'}</span>`
+    : '';
+  const planCard = review.plan.items.length ? html`
+    <section class="card wr-plan-card" aria-labelledby="wr-plan-title">
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="wr-plan" aria-expanded="${planOpen ? 'true' : 'false'}" aria-controls="fold-wr-plan">
+        <span class="fold-btn-text">
+          <h2 class="card-title" id="wr-plan-title">Wochenplan</h2>
+          <p class="card-sub">${planSummary}${!planOpen && review.plan.catchupItems.length ? ` · ${review.plan.catchupItems.length} angepasst` : ''}</p>
+        </span>
+        <span class="fold-toggle-end">
+          ${planBadge}
+          ${icon('chevron-down', 'fold-chevron')}
+        </span>
+      </button>
+      ${planOpen ? html`
+        <div class="card-body" id="fold-wr-plan">
+          <div class="wr-plan-list">
+            ${review.plan.items.map((p) => html`
+              <div class="${cls('wr-plan-item', `is-${p.status}`)}">
+                <span class="wr-plan-ico" aria-hidden="true">${wrPlanIcon(p.status)}</span>
+                <span class="wr-plan-text">
+                  <b>${p.name}</b>
+                  <span class="wr-plan-note">${p.note}</span>
+                </span>
+              </div>`)}
+          </div>
+          ${review.plan.catchupItems.length ? html`
+            <p class="wr-plan-hint">
+              ${review.plan.catchupItems.map((c) => `„${c.name}“ (${c.note})`).join(' · ')} – zählt normal im Vergleich.
+            </p>` : ''}
+        </div>` : ''}
+    </section>` : '';
+
+  const t = review.totals;
+  if (!t.workouts) {
+    return html`
+      ${controlsCard}
+      <div class="card">
+        ${emptyState({
+          iconName: 'chart',
+          title: `Keine Einheiten in KW ${review.targetWeek}`,
+          text: review.isCurrentWeek
+            ? 'Sobald du diese Woche trainiert hast, siehst du hier deinen aktiven Vergleich bei Gewicht, Wiederholungen und Volumen.'
+            : 'In dieser Kalenderwoche wurden keine Trainingseinheiten gespeichert.'
+        })}
+      </div>
+      ${planCard}`;
+  }
+
+  // Hero-Karte: Volumen-KPI & Sätze-KPI
+  let volVal = `${fmtNum(t.totalWeekKg, 0)} kg`;
+  let volSub = 'Gesamtvolumen dieser Woche';
+  let volCls = '';
+  if (t.comparedCount > 0 && (t.compKgCur > 0 || t.compKgBase > 0)) {
+    volVal = fmtSigned(t.compKgDelta, 0, ' kg');
+    volCls = t.compKgDelta > 0 ? 'delta-up' : t.compKgDelta < 0 ? 'delta-down' : '';
+    const pctStr = t.compKgPct !== null ? `${fmtSigned(t.compKgPct, 1, ' %')} · ` : '';
+    volSub = `${pctStr}${fmtNum(t.compKgCur, 0)} vs. ${fmtNum(t.compKgBase, 0)} kg`;
+  } else if (t.comparedCount > 0 && (t.compPinCur > 0 || t.compPinBase > 0)) {
+    volVal = t.compPinPct !== null ? fmtSigned(t.compPinPct, 1, ' %') : '±0 %';
+    volCls = t.compPinDelta > 0 ? 'delta-up' : t.compPinDelta < 0 ? 'delta-down' : '';
+    volSub = `Pin-Volumen · ${fmtNum(t.compPinCur, 0)} vs. ${fmtNum(t.compPinBase, 0)}`;
+  }
+
+  const setsSub = t.comparedCount > 0
+    ? [
+        t.compSetsDelta === 0 ? 'Gleiche Satzzahl' : `${fmtSigned(t.compSetsDelta, 1)} Sätze vs. Vergl.`,
+        t.heavierCount > 0 ? `${t.heavierCount}× schwerer` : ''
+      ].filter(Boolean).join(' · ')
+    : `${plural(t.workouts, 'Einheit', 'Einheiten')}${t.weightPrCount > 0 ? ` · ${t.weightPrCount}× Bestlast` : ''}`;
+
+  const upPct = t.comparedCount > 0 ? (t.upCount / t.comparedCount) * 100 : 0;
+  const samePct = t.comparedCount > 0 ? (t.sameCount / t.comparedCount) * 100 : 0;
+  const downPct = t.comparedCount > 0 ? Math.max(0, 100 - upPct - samePct) : 0;
+
+  const heroCard = html`
+    <section class="card wr-hero" aria-labelledby="wr-hero-title">
+      <div class="wr-hero-top">
+        <span class="wr-week-pill num">KW ${review.targetWeek} · ${review.targetRange}</span>
+        <span class="wr-vs-pill">vs. ${review.compareLabel}</span>
+      </div>
+      <h2 class="wr-verdict" id="wr-hero-title">${review.headline}</h2>
+      <p class="wr-sub">${review.subline}</p>
+
+      ${t.comparedCount > 0 ? html`
+        <div class="wr-ratio-wrap">
+          <div class="wr-ratio" role="img" aria-label="${t.upCount} stärker, ${t.sameCount} stabil, ${t.downCount} schwächer">
+            ${upPct > 0 ? html`<i class="wr-ratio-seg is-up" style="width:${upPct.toFixed(2)}%"></i>` : ''}
+            ${samePct > 0 ? html`<i class="wr-ratio-seg is-same" style="width:${samePct.toFixed(2)}%"></i>` : ''}
+            ${downPct > 0 ? html`<i class="wr-ratio-seg is-down" style="width:${downPct.toFixed(2)}%"></i>` : ''}
+          </div>
+          <div class="wr-legend num">
+            <span class="wr-leg"><i class="is-up"></i>${t.upCount} stärker</span>
+            <span class="wr-leg"><i class="is-same"></i>${t.sameCount} stabil</span>
+            <span class="wr-leg"><i class="is-down"></i>${t.downCount} schwächer</span>
+            ${t.newCount > 0 ? html`<span class="wr-leg-muted">· ${t.newCount} neu</span>` : ''}
+            ${t.noBaselineCount > 0 ? html`<span class="wr-leg-muted">· ${t.noBaselineCount} ohne Vergl.</span>` : ''}
+          </div>
+        </div>` : ''}
+
+      <div class="wr-kpis num">
+        <div class="wr-kpi">
+          <p class="wr-kpi-lbl">${t.comparedCount > 0 ? 'Volumen (vergleichbar)' : 'Wochen-Volumen'}</p>
+          <p class="${cls('wr-kpi-val', volCls)}">${volVal}</p>
+          <p class="wr-kpi-sub">${volSub}</p>
+        </div>
+        <div class="wr-kpi">
+          <p class="wr-kpi-lbl">Arbeitssätze</p>
+          <p class="wr-kpi-val">${t.totalWeekSets}<small> Sätze</small></p>
+          <p class="wr-kpi-sub">${setsSub}</p>
+        </div>
+      </div>
+    </section>`;
+
+  const musclesOpen = isFoldOpen('wr-muscles');
+  const topMuscle = review.muscleRows.length
+    ? review.muscleRows.reduce((best, r) => (r.curSets > best.curSets ? r : best), review.muscleRows[0])
+    : null;
+  const musclesCard = review.muscleRows.length ? html`
+    <section class="card wr-muscles-card" aria-labelledby="wr-muscles-title">
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="wr-muscles" aria-expanded="${musclesOpen ? 'true' : 'false'}" aria-controls="fold-wr-muscles">
+        <span class="fold-btn-text">
+          <h2 class="card-title" id="wr-muscles-title">Volumen nach Muskelgruppe</h2>
+          <p class="card-sub">${musclesOpen
+            ? `Arbeitssätze · vs. ${review.compareLabel}`
+            : `${plural(review.muscleRows.length, 'Muskelgruppe', 'Muskelgruppen')}${topMuscle && topMuscle.curSets > 0 ? ` · Top: ${topMuscle.name} (${fmtNum(topMuscle.curSets, 1)} S.)` : ''}`}</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${musclesOpen ? html`
+        <div class="card-body" id="fold-wr-muscles">
+          <div class="wr-mrows">
+            ${review.muscleRows.map((r) => {
+              const curPct = clamp((r.curSets / review.maxMuscleSets) * 100, 0, 100);
+              const basePct = clamp((r.baseSets / review.maxMuscleSets) * 100, 0, 100);
+              const deltaText = r.delta === 0 ? '±0' : fmtSigned(r.delta, 1);
+              return html`
+                <div class="wr-mrow">
+                  <div class="wr-mhead">
+                    <span class="wr-mname-wrap">
+                      <span class="wr-mname">${r.name}</span>
+                      ${r.pending ? html`<span class="wr-mpend">Einheit offen</span>` : ''}
+                    </span>
+                    <span class="wr-mvals num">
+                      <b>${fmtNum(r.curSets, 1)}</b>
+                      <span class="wr-mbase">vs. ${fmtNum(r.baseSets, 1)}</span>
+                      <em class="${cls('wr-mdelta', r.delta > 0 && 'is-up', r.delta < 0 && !r.pending && 'is-down')}">${deltaText}</em>
+                    </span>
+                  </div>
+                  <div class="wr-mtrack" aria-hidden="true">
+                    ${curPct > 0 ? html`<i class="wr-mfill" style="width:${curPct.toFixed(1)}%"></i>` : ''}
+                    ${r.baseSets > 0 ? html`<i class="wr-mtick" style="left:${basePct.toFixed(1)}%"></i>` : ''}
+                  </div>
+                </div>`;
+            })}
+          </div>
+          <div class="wr-mlegend">
+            <span><i class="wr-mleg-bar"></i>KW ${review.targetWeek}</span>
+            <span><i class="wr-mleg-tick"></i>${review.compareLabel}</span>
+          </div>
+        </div>` : ''}
+    </section>` : '';
+
+  const exFilter = ui.exFilter || 'all';
+  const totalExercises = review.sessionGroups.reduce((n, g) => n + g.items.length, 0);
+  const filteredGroups = review.sessionGroups
+    .map((g) => ({
+      ...g,
+      items: exFilter === 'all' ? g.items : g.items.filter((it) => it.status === exFilter)
+    }))
+    .filter((g) => g.items.length > 0);
+
+  const filterChips = [
+    { v: 'all', label: `Alle (${totalExercises})` },
+    { v: 'up', label: `↑ Stärker (${t.upCount})` },
+    { v: 'down', label: `↓ Schwächer (${t.downCount})` },
+    { v: 'same', label: `= Stabil (${t.sameCount})` }
+  ];
+
+  const exOpen = isFoldOpen('wr-exercises');
+  const exCard = html`
+    <section class="card wr-ex-card" aria-labelledby="wr-ex-title">
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="wr-exercises" aria-expanded="${exOpen ? 'true' : 'false'}" aria-controls="fold-wr-exercises">
+        <span class="fold-btn-text">
+          <h2 class="card-title" id="wr-ex-title">Übungen im Vergleich</h2>
+          <p class="card-sub">${exOpen
+            ? `${plural(totalExercises, 'Übung', 'Übungen')} in KW ${review.targetWeek}`
+            : `${plural(totalExercises, 'Übung', 'Übungen')} · ${t.upCount}↑ ${t.sameCount}= ${t.downCount}↓`}</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${exOpen ? html`
+        <div class="card-body wr-ex-card-body" id="fold-wr-exercises">
+          <div class="chips wr-filters" role="group" aria-label="Übungen filtern">
+            ${filterChips.map((f) => html`
+              <button type="button" class="${cls('chip', exFilter === f.v && 'is-active')}" data-act="wr-filter" data-v="${f.v}"
+                      aria-pressed="${exFilter === f.v ? 'true' : 'false'}">${f.label}</button>`)}
+          </div>
+
+          ${filteredGroups.length ? filteredGroups.map((g) => {
+            const grpClosed = ui.grpClosed.has(g.sessionId);
+            return html`
+              <div class="${cls('wr-grp', grpClosed && 'is-closed')}" data-key="grp-${g.sessionId}">
+                <button type="button" class="wr-grp-head" data-act="wr-grp-toggle" data-grp="${g.sessionId}" aria-expanded="${grpClosed ? 'false' : 'true'}">
+                  <span class="wr-grp-info">
+                    <span class="wr-grp-title">${g.splitName}</span>
+                    <span class="wr-grp-date num">${g.wdLabel} · ${fmtDate(g.date, 'short')}${g.catchupLabel ? ` · ${g.catchupLabel}` : ''}</span>
+                  </span>
+                  ${icon('chevron-down', 'wr-grp-chevron')}
+                </button>
+                ${grpClosed ? '' : html`
+                  <div class="wr-ex-list">
+                    ${g.items.map((it) => {
+                      const open = ui.exOpen.has(it.key);
+                      const subText = it.base
+                        ? `${it.base.topLabel} → ${it.cur.topLabel}${it.baseSource.isFallback ? ` · vs. ${it.baseSource.sourceLabel}` : ''}`
+                        : `${it.cur.topLabel} · ${plural(it.cur.setCount, 'Satz', 'Sätze')}`;
+                      return html`
+                        <div class="${cls('wr-ex', open && 'is-open')}" data-key="${it.key}">
+                          <button type="button" class="wr-ex-head" data-act="wr-toggle" data-wr-key="${it.key}" aria-expanded="${open ? 'true' : 'false'}">
+                            <span class="wr-ex-main">
+                              <span class="wr-ex-title-row">
+                                <span class="wr-ex-name">${it.exerciseName}</span>
+                                ${it.isWeightPR ? html`<span class="pr-badge">${icon('trophy')}Bestlast</span>` : ''}
+                              </span>
+                              <span class="wr-ex-sub num">${subText}</span>
+                            </span>
+                            <span class="wr-ex-end">
+                              <span class="${cls('wr-badge num', `is-${it.status}`)}">
+                                ${it.status === 'up' ? icon('arrow-up') : it.status === 'down' ? icon('arrow-down') : ''}${it.badge}
+                              </span>
+                              ${icon('chevron-down', 'wr-chevron')}
+                            </span>
+                          </button>
+                          <div class="wr-ex-body-wrap" ${open ? '' : raw('inert')}>
+                            <div class="wr-ex-body">
+                              <p class="wr-ex-mach">${it.machineName} · ${unitLabel(it.unit)}</p>
+                              <div class="wr-ex-block">
+                                <span class="wr-ex-lbl">KW ${review.targetWeek} (${fmtVolValue(it.cur.totalVolume, it.unit)})</span>
+                                <div class="pills">${it.cur.sets.map((s) => setPill(s, it.unit))}</div>
+                              </div>
+                              ${it.base ? html`
+                                <div class="wr-ex-block">
+                                  <span class="wr-ex-lbl">Vergleich: ${it.baseSource.sourceLabel}${it.baseSource.sourceDate ? ` (${fmtDate(it.baseSource.sourceDate, 'short')})` : ''} · ${fmtVolValue(it.base.totalVolume, it.unit)}</span>
+                                  ${it.base.sets.length
+                                    ? html`<div class="pills">${it.base.sets.map((s) => setPill(s, it.unit))}</div>`
+                                    : html`<p class="wr-ex-avg num">Schnitt über ${it.baseSource.sampleWeeks} aktive Wochen: Ø ${fmtNum(it.base.setCount, 1)} Sätze · Ø ${fmtNum(it.base.totalEffReps, 1)} Wdh. gesamt</p>`}
+                                </div>
+                                ${it.cmp ? html`
+                                  <p class="wr-ex-voldelta num">
+                                    Volumen-Unterschied:
+                                    <b class="${it.cmp.volDiff > 0 ? 'delta-up' : it.cmp.volDiff < 0 ? 'delta-down' : ''}">
+                                      ${fmtSigned(it.cmp.volDiff, 0, it.unit === 'pin' ? '' : ' kg')} (${fmtSigned(it.cmp.volPct, 1, ' %')})
+                                    </b>
+                                  </p>` : ''}` : ''}
+                              <button type="button" class="text-btn wr-ex-link" data-act="wr-open-ex" data-ex="${it.exerciseId}" data-mach="${it.machineId}">
+                                ${icon('chart')}Übungsverlauf öffnen
+                              </button>
+                            </div>
+                          </div>
+                        </div>`;
+                    })}
+                  </div>`}
+              </div>`;
+          }) : html`<p class="hint" style="padding:12px 0">Keine Übungen in diesem Filter.</p>`}
+
+          <div class="wr-info">${infoNote('wr-logic', 'Jede Übung wird an demselben Gerät anhand von echtem Gewicht, Wiederholungen (inkl. Partials) und Volumen verglichen. Nachgeholte Einheiten werden automatisch ihrem geplanten Split zugeordnet.', 'So vergleicht der Wochenstand')}</div>
+        </div>` : ''}
+    </section>`;
+
+  return html`${controlsCard}${heroCard}${planCard}${musclesCard}${exCard}`;
+}
+
+Actions['prog-view'] = (el) => {
+  const v = el.dataset.v === 'exercise' ? 'exercise' : 'week';
+  if (S.ui.prog.view === v) return;
+  S.ui.prog.view = v;
+  haptic();
+  renderView('stats');
+};
+Actions['wr-shift'] = (el) => {
+  const dir = Number(el.dataset.dir) || 0;
+  const curMon = mondayOf(todayIso());
+  const base = S.ui.prog.weekMonday || curMon;
+  const next = addDays(base, 7 * dir);
+  if (next > curMon) return;
+  S.ui.prog.weekMonday = next === curMon ? null : next;
+  S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
+  haptic();
+  renderView('stats');
+};
+Actions['wr-today'] = () => {
+  S.ui.prog.weekMonday = null;
+  S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
+  haptic();
+  renderView('stats');
+};
+Changes['wr-week'] = (el) => {
+  const curMon = mondayOf(todayIso());
+  S.ui.prog.weekMonday = el.value === curMon ? null : el.value;
+  S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
+  renderView('stats');
+};
+Actions['wr-mode'] = (el) => {
+  const v = el.dataset.v;
+  if (!['prev', 'avg4', 'week'].includes(v) || S.ui.prog.compareMode === v) return;
+  S.ui.prog.compareMode = v;
+  haptic();
+  renderView('stats');
+};
+Changes['wr-compare-week'] = (el) => {
+  S.ui.prog.compareMonday = el.value || null;
+  renderView('stats');
+};
+Actions['wr-filter'] = (el) => {
+  S.ui.prog.exFilter = el.dataset.v || 'all';
+  haptic();
+  renderView('stats');
+};
+Actions['wr-toggle'] = (el) => {
+  const key = el.dataset.wrKey;
+  if (!key) return;
+  if (S.ui.prog.exOpen.has(key)) S.ui.prog.exOpen.delete(key);
+  else S.ui.prog.exOpen.add(key);
+  haptic();
+  renderView('stats');
+};
+Actions['wr-open-ex'] = (el) => {
+  const exId = el.dataset.ex;
+  const machId = el.dataset.mach;
+  if (!exId) return;
+  S.ui.prog.view = 'exercise';
+  S.ui.prog.exerciseId = exId;
+  S.ui.prog.filter = machId || 'AUTO';
+  S.ui.prog.listLimit = PROGRESS_PAGE;
+  haptic();
+  renderView('stats');
+  window.scrollTo(0, 0);
+};
 
 /* ==========================================================================
 /* ==========================================================================
@@ -5476,27 +6463,33 @@ function libraryMarkup() {
 function libExercise(ex) {
   const open = S.ui.libOpen.has(ex.id);
   const machines = Idx.machinesOf(ex.id);
+  const secLabel = ex.secondaryCategories && ex.secondaryCategories.length ? ` · +0,5× ${ex.secondaryCategories.join(', ')}` : '';
   return html`
     <div class="${cls('lib-ex', open && 'is-open')}" data-key="${ex.id}">
       <button type="button" class="row" data-act="lib-toggle" data-id="${ex.id}" aria-expanded="${open ? 'true' : 'false'}">
         <span class="row-text">
           <span class="row-title">${ex.name}</span>
-          <span class="row-sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${plural(machines.length, 'Gerät', 'Geräte')} · ${machines.map((m) => m.name).join(', ')}</span>
+          <span class="row-sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${plural(machines.length, 'Gerät', 'Geräte')} · ${machines.map((m) => m.name).join(', ')}${secLabel}</span>
         </span>
         <span class="row-end">${icon('chevron-down', 'log-chevron')}</span>
       </button>
       <div class="lib-body-wrap" ${open ? '' : raw('inert')}>
         <div class="lib-body">
-          ${machines.map((m) => html`
+          ${machines.map((m) => {
+            const bw = resolveBwConfig(ex, m);
+            const noteText = m.setupNote || (bw.enabled ? `Mit Körpergewicht (${fmtNum(bw.pct, 1)} %)` : 'Keine Einstellung notiert');
+            return html`
             <button type="button" class="mach-row" data-act="lib-machine" data-id="${m.id}" aria-label="Gerät ${m.name} bearbeiten">
               ${icon('weight')}
               <span class="mach-main">
                 <span class="mach-name">${m.name}</span>
-                <span class="mach-note">${m.setupNote || 'Keine Einstellung notiert'}</span>
+                <span class="mach-note">${noteText}</span>
               </span>
+              ${bw.enabled ? html`<span class="badge badge--accent">${bw.pct !== 100 ? `KG ${fmtNum(bw.pct, 1)}%` : 'KG'}</span>` : ''}
               <span class="badge">${unitLabel(m.unit)}</span>
               ${icon('chevron-right')}
-            </button>`)}
+            </button>`;
+          })}
           <div class="lib-actions">
             <button type="button" class="btn btn--sm btn--soft" data-act="lib-add-machine" data-id="${ex.id}">${icon('plus')}Gerät</button>
             <button type="button" class="btn btn--sm btn--soft" data-act="lib-edit-ex" data-id="${ex.id}">${icon('pencil')}Übung bearbeiten</button>
@@ -5555,16 +6548,31 @@ Actions['theme'] = (el) => {
 /** Auswahl unter Daten: jede Kachel ist eine kleine Vorschau in ihren eigenen Farben. */
 function themePickerMarkup() {
   const cur = document.documentElement.getAttribute('data-theme') || THEMES[0].id;
+  const active = THEMES.find((t) => t.id === cur) || THEMES[0];
+  const open = isFoldOpen('data-theme');
   return html`
-    <div class="card themes" role="radiogroup" aria-label="Farbschema">
-      ${THEMES.map((t) => html`
-        <button type="button" class="${cls('theme-opt', t.id === cur && 'is-active')}" role="radio" aria-checked="${t.id === cur ? 'true' : 'false'}"
-                data-act="theme" data-id="${t.id}" data-theme="${t.id}" data-key="theme-${t.id}">
-          <span class="theme-prev" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="theme-name">${t.name}${t.id === cur ? icon('check') : ''}</span>
-          <span class="theme-sub">${t.note}</span>
-        </button>`)}
-    </div>`;
+    <section class="card" aria-labelledby="data-theme-title">
+      <button type="button" class="card-head fold-toggle fold-theme-head" data-act="fold-card" data-fold="data-theme" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-data-theme">
+        <span class="fold-btn-text">
+          <h3 class="card-title fold-theme-title" id="data-theme-title">
+            <span class="fold-theme-dot" aria-hidden="true"></span>
+            <span>${active.name}</span>
+          </h3>
+          <p class="card-sub">${active.note} · ${THEMES.length} Farbschemata</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${open ? html`
+        <div class="themes themes--inside" id="fold-data-theme" role="radiogroup" aria-label="Farbschema">
+          ${THEMES.map((t) => html`
+            <button type="button" class="${cls('theme-opt', t.id === cur && 'is-active')}" role="radio" aria-checked="${t.id === cur ? 'true' : 'false'}"
+                    data-act="theme" data-id="${t.id}" data-theme="${t.id}" data-key="theme-${t.id}">
+              <span class="theme-prev" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="theme-name">${t.name}${t.id === cur ? icon('check') : ''}</span>
+              <span class="theme-sub">${t.note}</span>
+            </button>`)}
+        </div>` : ''}
+    </section>`;
 }
 
 const App = {
@@ -5793,7 +6801,7 @@ function downloadTextFile(filename, text, mime = 'application/json') {
 /* ---------- Android-App (WebView-Hülle) ------------------------------------------------
    In einer selbst gebauten Android-App (WebView) gibt es weder Downloads noch Teilen-Menü noch
    „Speichern unter“, und die Kamera nur, wenn die App sie freigibt. Stellt die App die Brücke
-   window.IronlogNative bereit (siehe android/README.md), speichert IRONLOG darüber direkt als Datei.
+   window.IronlogNative bereit, speichert IRONLOG darüber direkt als Datei.
    ------------------------------------------------------------------------------------------ */
 /** Android-WebView erkennt man am „; wv)“ im User-Agent (Chrome-Tabs/TWA haben das nicht). */
 const isAndroidWebView = () => /;\s*wv\)/.test(navigator.userAgent) || Boolean(window.IronlogNative);
@@ -5878,7 +6886,7 @@ function openBackupSaveSheet({ json, filename, title = 'Backup sichern', subtitl
         <button type="button" class="btn btn--soft" data-bk="copy-no">Noch nicht</button>
       </div>` : ''}
     ${inWebView && !native ? html`
-      <div class="notice notice--warn" style="margin-bottom:12px">${icon('info')}<div class="notice-text"><b>Android-App ohne Speicher-Brücke</b><span>Diese App-Hülle kann keine Dateien herunterladen. Nutze „Als Text kopieren“ – oder öffne IRONLOG im Browser (ethgg.github.io/IRONLOG2). Dein App-Entwickler kann die Brücke aus android/README.md einbauen.</span></div></div>` : ''}
+      <div class="notice notice--warn" style="margin-bottom:12px">${icon('info')}<div class="notice-text"><b>Android-App ohne Speicher-Brücke</b><span>Diese App-Hülle kann keine Dateien herunterladen. Nutze „Als Text kopieren“ – oder öffne IRONLOG im Browser (ethgg.github.io/IRONLOG2). Dein App-Entwickler kann dafür eine Speicher-Brücke einbauen.</span></div></div>` : ''}
     <div class="btn-stack" style="margin-top:${st.status || st.pendingDownload || st.pendingCopy ? '14px' : '0'}">
       ${native ? html`<button type="button" class="btn btn--primary btn--lg" data-bk="native" ${st.nativeBusy ? raw('disabled') : ''}>${icon('file')}${st.nativeBusy ? 'Speicherort wählen …' : 'Als Datei speichern'}</button>` : ''}
       ${!native && canSavePicker() ? html`<button type="button" class="btn btn--primary btn--lg" data-bk="save">${icon('file')}Speichern unter …</button>` : ''}
@@ -6135,7 +7143,13 @@ async function startImport(text) {
   S.ui.historyOpen.clear();
   S.ui.planOpen.clear();
   S.ui.libOpen.clear();
+  S.ui.folds.clear();
   S.ui.prog.exerciseId = null;
+  S.ui.prog.weekMonday = null;
+  S.ui.prog.compareMonday = null;
+  S.ui.prog.exFilter = 'all';
+  S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
   S.ui.nutri.open.clear();
   Sheets.closeAll();
   switchTab('workout');
@@ -6350,7 +7364,13 @@ Actions['factory-reset'] = async () => {
   S.ui.historyOpen.clear();
   S.ui.planOpen.clear();
   S.ui.libOpen.clear();
+  S.ui.folds.clear();
   S.ui.prog.exerciseId = null;
+  S.ui.prog.weekMonday = null;
+  S.ui.prog.compareMonday = null;
+  S.ui.prog.exFilter = 'all';
+  S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
   switchTab('workout');
   toast('IRONLOG wurde zurückgesetzt');
 };
@@ -6970,26 +7990,29 @@ function forecastHint(fc, trend) {
 }
 
 /* ---------- Energiebilanz-Engine ---------------------------------------------------------
-   Schätzt den realen Tagesverbrauch aus Gewichtstrend und gegessenen Kalorien und trennt ihn in
+   Schätzt den realen Tagesverbrauch aus kumulativer Energiebilanz und Körpergewicht und trennt ihn in
      Ruhe  = Grundumsatz + Alltagsbewegung + Verdauung (BMR + NEAT + TEF)
      Training = Ruhe + Trainingsverbrauch einer Einheit (EAT)
-   Robust gegen Wasser-/Glykogenschwankungen:
-     · Gewicht als exponentiell geglätteter Trend (EWMA), Tagesschritte auf ±0,15 kg begrenzt
-     · nur Tage mit echter Ernährungserfassung (> 800 kcal) zählen; Lücken werden nicht als 0 kcal gerechnet
-     · der Ruhe-Verbrauch wird mit einem gedämpften 1D-Kalman-Filter Tag für Tag nachgeführt – neuere Tage
-       zählen mehr, mit jedem vollständigen Tag steigt die Genauigkeit
+   Robust auch bei unregelmäßigen Wiegezeiten (±Wasser-/Mageninhalt) und Lücken:
+     · Kumulative Bilanz-Regression über alle Wiegungen statt störanfälliger Tag-zu-Tag-Differenzen
+     · Huber-Gewichtung dämpft einzelne Wiege-Ausreißer (z. B. Abend- vs. Morgenmessung) automatisch
+     · Weiche Zeitgewichtung statt harter Fensterkante verhindert Sprünge beim Herausfallen alter Tage
+     · Bei wenigen Daten sanfte bayessche Mischung mit dem Körperdaten-Anker (BMR × 1,2)
    Alles rein informativ: Ziele werden weder vorgeschlagen noch geändert. Keine neuen Speicherfelder.
    ------------------------------------------------------------------------------------------ */
 const ENERGY = {
   alphaTrend: 0.25,        // Anzeige-Trend (≈ 7 Tage)
-  alphaEnergy: 0.12,       // Trend für die Energiebilanz (ruhiger)
+  alphaEnergy: 0.12,       // Trend für die Energiebilanz (behalten für Abwärtskompatibilität)
   maxKgPerDay: 0.15,       // plausibler Gewebe-Wandel je Tag (≈ ±1.150 kcal)
   minKcalDay: 800,         // darunter gilt ein Tag als unvollständig erfasst
   window: 28,              // Auswertungsfenster
-  lookback: 56,            // Vorlauf für den Gewichtstrend
+  lookback: 56,            // Rückblick für Gewichtstrend und kumulative Bilanz
+  recencyTau: 24,          // Zeitkonstante (Tage) für sanft abklingendes Gewicht älterer Wiegungen
+  minScaleSigma: 0.28,     // Mindest-Messrauschen der Waage (kg) bei wechselnden Wiegezeiten
   warmupDays: 4,           // die ersten Tage nach der ersten Messung: Trend noch nicht eingeschwungen
   kalmanR: 350 * 350,      // Messrauschen eines Tages (kcal²)
   kalmanQ: 15 * 15,        // erlaubte Drift des Ruhe-Verbrauchs je Tag (kcal²)
+  priorSd: 300,            // Unsicherheit des Körperdaten-Startwerts (kcal)
   defaultKg: 75            // falls (noch) kein Gewicht für die Trainingsschätzung vorliegt
 };
 
@@ -7458,10 +8481,8 @@ function estimateTdee(all, kcalByDate, today, sessions = [], profile = null, win
   result.sessions = sessionCount;
   result.eatAvg = Math.round(eatAvg);
 
-  let flooredObs = 0;
   const finish = (rest, sd, n, intakeAvg, source) => {
-    // Untergrenze greift, wenn das Ergebnis darunter läge ODER die Mehrzahl der Tage auf sie angehoben wurde
-    const floored = rest < floor - 0.5 || (n > 0 && flooredObs > n / 2);
+    const floored = rest < floor - 0.5;
     rest = Math.max(rest, floor);
     result.floored = floored;
     const days = windowDays;
@@ -7481,15 +8502,12 @@ function estimateTdee(all, kcalByDate, today, sessions = [], profile = null, win
   };
 
   const priorRest = anchor ? anchor.bmr * 1.2 : null;
-  // „Genug Wiegungen“ wird am selben Zeitraum gemessen, über den der Trend läuft – sonst kippt die Schätzung bei
-  // seltenem Wiegen (alle 10–14 Tage) je nach Tag zwischen Startwert und Daten hin und her.
+  // „Genug Wiegungen“ wird am längeren Rückblick gemessen – verhindert Hin-und-Her-Kippen bei seltenem Wiegen
   const lookFrom = addDays(today, -(ENERGY.lookback - 1));
   const lookPts = kgs.filter((w) => w.date >= lookFrom && w.date <= today);
   const tooFewWeights = lookPts.length < 3 || (dayIndex(lookPts[lookPts.length - 1].date) - dayIndex(lookPts[0].date)) < 7;
   if (winPts.length) result.spanDays = dayIndex(winPts[winPts.length - 1].date) - dayIndex(winPts[0].date);
 
-  // Beobachtungen nur, wenn genug Wiegungen für einen Trend da sind
-  const obs = [];
   let intakeSum = 0;
   let intakeDays = 0;
   for (let d = from; d <= yesterday; d = addDays(d, 1)) {
@@ -7497,34 +8515,39 @@ function estimateTdee(all, kcalByDate, today, sessions = [], profile = null, win
     if (intake > ENERGY.minKcalDay) { result.trackedDays++; intakeSum += intake; intakeDays++; }
   }
   const intakeAvg = intakeDays ? intakeSum / intakeDays : null;
-  if (!tooFewWeights) {
-    const series = weightTrendSeries(kgs, ENERGY.alphaEnergy, addDays(today, -(ENERGY.lookback - 1)), today);
-    const display = weightTrendSeries(kgs, ENERGY.alphaTrend, addDays(today, -(ENERGY.lookback - 1)), today);
+
+  // Zusammenhängenden Erfassungszeitraum bestimmen (einzelne fehlende Tage ≤ 6 werden sauber überbrückt;
+  // längere ungetrackte Pausen ≥ 7 Tage schneiden davor ab, damit nichts Ungetracktes verzerrt).
+  let trackStart = null;
+  let gapRun = 0;
+  for (let d = yesterday; d >= lookFrom; d = addDays(d, -1)) {
+    const intake = kcalByDate.get(d);
+    if (intake > ENERGY.minKcalDay) {
+      trackStart = d;
+      gapRun = 0;
+    } else if (trackStart !== null) {
+      gapRun += 1;
+      if (gapRun >= 7) break;
+    }
+  }
+
+  let regPts = [];
+  if (!tooFewWeights && trackStart !== null) {
+    const display = weightTrendSeries(kgs, ENERGY.alphaTrend, lookFrom, today);
     const tNow = display.map.get(today);
     const tWeek = display.map.get(addDays(today, -7));
     result.trendKg = tNow === undefined ? null : Math.round(tNow * 10) / 10;
     result.slopePerWeek = tNow !== undefined && tWeek !== undefined ? tNow - tWeek : null;
-    const usableFrom = addDays(series.first, ENERGY.warmupDays);
-    const lastDay = series.last < yesterday ? series.last : yesterday;
-    for (let d = from; d <= lastDay; d = addDays(d, 1)) {
-      const intake = kcalByDate.get(d);
-      if (!(intake > ENERGY.minKcalDay) || d < usableFrom) continue;
-      const t0 = series.map.get(addDays(d, -1));
-      const t1 = series.map.get(d);
-      if (t0 === undefined || t1 === undefined) continue;
-      let dKg = clamp(t1 - t0, -ENERGY.maxKgPerDay, ENERGY.maxKgPerDay);
-      // Taillen-Check: Gewicht steigt, Taille nicht → überwiegend Wasser/Glykogen, Anstieg halbieren
-      if (dKg > 0 && waistSteady(all, d) === true) dKg *= 0.5;
-      const total = intake - dKg * KCAL_PER_KG;
-      const ex = eat.get(d);
-      obs.push({ date: d, rest: total - (ex ? ex.kcal : 0) });
-    }
+    regPts = lookPts.filter((w) => w.date >= trackStart);
   }
-  result.validDays = obs.length;
 
-  // Mit Startwert (Körperdaten) fließt jede einzelne Beobachtung gedämpft ein – kein harter Wechsel bei 7 Tagen.
-  // Ohne Startwert braucht es mindestens 7 Beobachtungen.
-  if (!obs.length || (priorRest === null && obs.length < 7)) {
+  const regSpanDays = regPts.length >= 2 ? dayIndex(regPts[regPts.length - 1].date) - dayIndex(regPts[0].date) : 0;
+  const validDays = regPts.length >= 2 ? Math.min(result.trackedDays, Math.max(1, regSpanDays)) : 0;
+  result.validDays = validDays;
+
+  // Ohne Körperdaten braucht es mind. 7 erfasste Tage im Fenster und mind. 2 Wiegungen im getrackten Zeitraum.
+  // Mit Körperdaten fließen schon wenige Tage bayessch gedämpft ein.
+  if (tooFewWeights || regPts.length < 2 || !validDays || (priorRest === null && result.trackedDays < 7)) {
     if (priorRest !== null) return finish(priorRest, 400, 0, intakeAvg, 'prior');
     result.reason = tooFewWeights
       ? `Für die Schätzung: mind. 3 Wiegungen über 7 Tage – oder Größe & Geschlecht angeben`
@@ -7534,21 +8557,98 @@ function estimateTdee(all, kcalByDate, today, sessions = [], profile = null, win
     return result;
   }
 
-  // Bayessch gedämpft (1D-Kalman): Start beim physiologischen Prior, dann übernehmen die echten Tage
-  let x = priorRest !== null ? priorRest : meanOf(obs.slice(0, Math.min(7, obs.length)).map((o) => clamp(o.rest, 800, 6000)));
-  let P = priorRest !== null ? 300 * 300 : 500 * 500;
-  let prev = obs[0].date;
-  for (const o of obs) {
-    const gap = Math.max(1, dayIndex(o.date) - dayIndex(prev));
-    P += ENERGY.kalmanQ * gap;
-    if (floor && o.rest < floor) flooredObs++;
-    const z = clamp(o.rest, Math.max(600, floor), 7000);
-    const K = P / (P + ENERGY.kalmanR);
-    x += K * (z - x);
-    P *= 1 - K;
-    prev = o.date;
+  // Kumulative Energiebilanz: S(d) − 7700·W(d) ≈ const + R·(d − d0)
+  // Weil direkt alle Wiegungen gegen die aufsummierten genauen Kalorien gefittet werden,
+  // heben sich schwankende Wiegezeiten (±Wasser/Mageninhalt) zuverlässig heraus statt als Sprung zu wirken.
+  const d0 = regPts[0].date;
+  const dLast = regPts[regPts.length - 1].date;
+  const regEat = eatByDate(sessions, kgs, d0, yesterday);
+  let regSum = 0;
+  let regCount = 0;
+  for (let d = d0; d < dLast; d = addDays(d, 1)) {
+    const inc = kcalByDate.get(d);
+    if (inc > ENERGY.minKcalDay) { regSum += inc; regCount++; }
   }
-  return finish(x, Math.sqrt(P), obs.length, intakeAvg, 'data');
+  const fillIntake = regCount ? regSum / regCount : (intakeAvg || 0);
+  const S = new Map([[d0, 0]]);
+  let cum = 0;
+  let netSum = 0;
+  for (let d = d0; d < dLast; d = addDays(d, 1)) {
+    const inc = kcalByDate.get(d);
+    const cal = inc > ENERGY.minKcalDay ? inc : fillIntake;
+    const ex = regEat.get(d);
+    const net = cal - (ex ? ex.kcal : 0);
+    cum += net;
+    netSum += net;
+    S.set(addDays(d, 1), cum);
+  }
+
+  const rows = regPts.map((w) => {
+    const x = dayIndex(w.date) - dayIndex(d0);
+    return { x, y: (S.get(w.date) || 0) - KCAL_PER_KG * w.kg, w: Math.exp(-(regSpanDays - x) / ENERGY.recencyTau) };
+  });
+
+  // Huber-IRLS: einzelne Ausreißer durch spätes/frühes Wiegen bekommen automatisch weniger Gewicht
+  let h = rows.map(() => 1);
+  let a = 0;
+  let b = priorRest !== null ? priorRest : (fillIntake || 2200);
+  for (let it = 0; it < 8; it++) {
+    let sw = 0; let sx = 0; let sy = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const ui = rows[i].w * h[i];
+      sw += ui; sx += ui * rows[i].x; sy += ui * rows[i].y;
+    }
+    const mx = sx / sw;
+    const my = sy / sw;
+    let num = 0; let den = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const ui = rows[i].w * h[i];
+      const dx = rows[i].x - mx;
+      num += ui * dx * (rows[i].y - my);
+      den += ui * dx * dx;
+    }
+    if (den > 0) b = num / den;
+    a = my - b * mx;
+    const absRes = rows.map((r) => Math.abs(r.y - (a + b * r.x))).sort((p, q) => p - q);
+    const mad = absRes[Math.floor(absRes.length / 2)] / 0.6745;
+    const delta = 1.345 * Math.max(ENERGY.minScaleSigma * KCAL_PER_KG, mad);
+    h = rows.map((r) => {
+      const e = Math.abs(r.y - (a + b * r.x));
+      return e <= delta ? 1 : delta / e;
+    });
+  }
+
+  // Taillen-Check nur auf den Netto-Gesamttrend anwenden (vermeidet Aufwärts-Verzerrung durch Wiege-Schwankungen)
+  const fittedKgPerDay = (netSum / regSpanDays - b) / KCAL_PER_KG;
+  let slopeRest = b;
+  if (fittedKgPerDay > 0 && waistSteady(all, yesterday) === true) {
+    slopeRest += 0.5 * fittedKgPerDay * KCAL_PER_KG;
+  }
+
+  let sw = 0; let sx = 0;
+  for (let i = 0; i < rows.length; i++) { const ui = rows[i].w * h[i]; sw += ui; sx += ui * rows[i].x; }
+  const mx = sx / sw;
+  let ssx = 0; let numVar = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const ui = rows[i].w * h[i];
+    const dx = rows[i].x - mx;
+    ssx += ui * dx * dx;
+    numVar += ui * ui * dx * dx;
+  }
+  const absResKg = rows.map((r) => Math.abs(r.y - (a + b * r.x)) / KCAL_PER_KG).sort((p, q) => p - q);
+  const sigmaKg = Math.max(ENERGY.minScaleSigma, absResKg[Math.floor(absResKg.length / 2)] / 0.6745);
+  const varData = ssx > 0 ? Math.pow(sigmaKg * KCAL_PER_KG, 2) * (numVar / (ssx * ssx)) : Infinity;
+  const dataRest = clamp(slopeRest, 600, 7000);
+
+  let rest = dataRest;
+  let sd = Number.isFinite(varData) ? Math.sqrt(varData) : 400;
+  if (priorRest !== null) {
+    const varPrior = ENERGY.priorSd * ENERGY.priorSd;
+    const wData = Number.isFinite(varData) ? varPrior / (varPrior + varData) : 0;
+    rest = priorRest + wData * (dataRest - priorRest);
+    sd = Math.sqrt(Number.isFinite(varData) ? 1 / (1 / varPrior + 1 / varData) : varPrior);
+  }
+  return finish(rest, sd, validDays, intakeAvg, 'data');
 }
 
 /** Eiweiß je kg Körpergewicht (null ohne Gewicht). */
@@ -8548,7 +9648,6 @@ function nutriTrackMarkup() {
       <button type="button" class="${cls('npower-btn', dailyStat.dueCount > 0 && dailyStat.doneCount === dailyStat.dueCount && 'is-done')}" data-act="nutri-dailies">
         ${icon('check-circle')}Daily${dailyStat.dueCount ? html` <span class="${cls('badge num', dailyStat.doneCount === dailyStat.dueCount && 'badge--accent')}">${dailyStat.doneCount}/${dailyStat.dueCount}</span>` : ''}
       </button>
-      <button type="button" class="npower-btn" data-act="nutri-templates">${icon('bookmark')}Vorlagen${Nutri.templates.length ? html` <span class="badge num">${Nutri.templates.length}</span>` : ''}</button>
       <button type="button" class="npower-btn" data-act="nutri-matcher">${icon('sparkle')}Restbudget-Matcher</button>
     </div>
 
@@ -9804,7 +10903,7 @@ function openScanner({ mode = 'track', date = nutriDate(), onPick = null } = {})
           const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
           const wv = /;\s*wv\)/.test(navigator.userAgent);
           setStatus(wv
-            ? 'Die Android-App gibt die Kamera nicht frei – bitte die Nummer eintippen. (Für den Scanner braucht die App die Kamera-Freigabe aus android/README.md.)'
+            ? 'Die Android-App gibt die Kamera nicht frei – bitte die Nummer eintippen. (Für den Scanner braucht die App eine Kamera-Freigabe.)'
             : denied ? (App.isIos
               ? 'Kamera nicht erlaubt. In den iPhone-Einstellungen unter „Safari › Kamera“ auf „Fragen“ oder „Erlauben“ stellen und IRONLOG neu öffnen – oder die Nummer eintippen.'
               : 'Kein Kamerazugriff erlaubt – bitte die Nummer eintippen oder den Zugriff in den Einstellungen erlauben.')
@@ -10401,45 +11500,56 @@ function nutriChartMarkup(days) {
 function nutriDayListMarkup(days) {
   const tracked = days.filter((d) => d.tracked).reverse();
   if (!tracked.length) return '';
+  const open = isFoldOpen('nutri-days');
   const limit = S.ui.nutri.listLimit || 30;
   const shown = tracked.slice(0, limit);
+  const latest = tracked[0];
   return html`
     <section class="card nlog-card" aria-labelledby="nlog-title">
-      <div class="card-head"><div><h2 class="card-title" id="nlog-title">Tageswerte</h2><p class="card-sub">Antippen für Details</p></div></div>
-      <div class="nlog-list">
-        ${shown.map((d) => {
-          const open = S.ui.nutri.open.has(d.date);
-          const t = d.totals;
-          const g = d.goal || {};
-          const [, mm, dd] = d.date.split('-');
-          const entries = Nutri.entriesOn(d.date);
-          const doneDailies = Nutri.doneDailiesOn(d.date);
-          const dailyTag = doneDailies.length === 1 ? doneDailies[0].name : (doneDailies.length > 1 ? `${doneDailies.length} Daily` : '');
-          return html`
-            <div class="${cls('log nlog', open && 'is-open')}" data-key="${d.date}">
-              <button type="button" class="log-head" data-act="nutri-log-toggle" data-id="${d.date}" aria-expanded="${open ? 'true' : 'false'}">
-                <span class="log-date"><b class="num">${Number(dd)}</b><i>${MONTHS_SHORT[Number(mm) - 1]}</i></span>
-                <span class="log-main">
-                  <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span>${dailyTag ? html`<span class="nlog-creatine" aria-label="${doneDailies.map((x) => x.name).join(', ')} erledigt">${icon('check')}${dailyTag}</span>` : ''}</span>
-                  <span class="log-sub num">${fmtN('kcal', t.kcal)}${g.kcal ? ` / ${fmtN('kcal', g.kcal)}` : ''} kcal · ${fmtN('protein', t.protein)}${g.protein ? ` / ${fmtN('protein', g.protein)}` : ''} g Eiweiß</span>
-                </span>
-                ${icon('chevron-down', 'log-chevron')}
-              </button>
-              <div class="log-body-wrap" ${open ? '' : raw('inert')}>
-                <div class="log-body">
-                  <div class="nlog-macros num">
-                    ${NUTRI_KEYS.map((k) => html`<span><em>${NUTRI_META[k].short}</em><b>${fmtN(k, t[k])}${g[k] ? html`<i> / ${fmtN(k, g[k])}</i>` : ''} ${NUTRI_META[k].unit}</b></span>`)}
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="nutri-days" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-nutri-days">
+        <span class="fold-btn-text">
+          <h2 class="card-title" id="nlog-title">Tageswerte</h2>
+          <p class="card-sub">${open
+            ? `${plural(tracked.length, 'Tag', 'Tage')} · Antippen für Details`
+            : `${plural(tracked.length, 'Tag', 'Tage')} · zuletzt ${fmtDate(latest.date, 'short')} (${fmtN('kcal', latest.totals.kcal)} kcal)`}</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${open ? html`
+        <div class="nlog-list" id="fold-nutri-days">
+          ${shown.map((d) => {
+            const dOpen = S.ui.nutri.open.has(d.date);
+            const t = d.totals;
+            const g = d.goal || {};
+            const [, mm, dd] = d.date.split('-');
+            const entries = Nutri.entriesOn(d.date);
+            const doneDailies = Nutri.doneDailiesOn(d.date);
+            const dailyTag = doneDailies.length === 1 ? doneDailies[0].name : (doneDailies.length > 1 ? `${doneDailies.length} Daily` : '');
+            return html`
+              <div class="${cls('log nlog', dOpen && 'is-open')}" data-key="${d.date}">
+                <button type="button" class="log-head" data-act="nutri-log-toggle" data-id="${d.date}" aria-expanded="${dOpen ? 'true' : 'false'}">
+                  <span class="log-date"><b class="num">${Number(dd)}</b><i>${MONTHS_SHORT[Number(mm) - 1]}</i></span>
+                  <span class="log-main">
+                    <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span>${dailyTag ? html`<span class="nlog-creatine" aria-label="${doneDailies.map((x) => x.name).join(', ')} erledigt">${icon('check')}${dailyTag}</span>` : ''}</span>
+                    <span class="log-sub num">${fmtN('kcal', t.kcal)}${g.kcal ? ` / ${fmtN('kcal', g.kcal)}` : ''} kcal · ${fmtN('protein', t.protein)}${g.protein ? ` / ${fmtN('protein', g.protein)}` : ''} g Eiweiß</span>
+                  </span>
+                  ${icon('chevron-down', 'log-chevron')}
+                </button>
+                <div class="log-body-wrap" ${dOpen ? '' : raw('inert')}>
+                  <div class="log-body">
+                    <div class="nlog-macros num">
+                      ${NUTRI_KEYS.map((k) => html`<span><em>${NUTRI_META[k].short}</em><b>${fmtN(k, t[k])}${g[k] ? html`<i> / ${fmtN(k, g[k])}</i>` : ''} ${NUTRI_META[k].unit}</b></span>`)}
+                    </div>
+                    <ul class="nlog-entries">
+                      ${entries.map((e) => html`<li><span class="num">${e.time}</span><span>${e.name}</span><span class="num">${e.quick ? '' : `${fmtG(e.grams)} · `}${fmtN('kcal', entryValues(e).kcal)} kcal</span></li>`)}
+                    </ul>
+                    <button type="button" class="btn btn--tonal" data-act="nutri-open-day" data-id="${d.date}">${icon('pencil')}Tag öffnen</button>
                   </div>
-                  <ul class="nlog-entries">
-                    ${entries.map((e) => html`<li><span class="num">${e.time}</span><span>${e.name}</span><span class="num">${e.quick ? '' : `${fmtG(e.grams)} · `}${fmtN('kcal', entryValues(e).kcal)} kcal</span></li>`)}
-                  </ul>
-                  <button type="button" class="btn btn--tonal" data-act="nutri-open-day" data-id="${d.date}">${icon('pencil')}Tag öffnen</button>
                 </div>
-              </div>
-            </div>`;
-        })}
-      </div>
-      ${tracked.length > shown.length ? html`<button type="button" class="btn btn--ghost btn--block" data-act="nutri-log-more">${plural(tracked.length - shown.length, 'weiterer Tag', 'weitere Tage')} anzeigen</button>` : ''}
+              </div>`;
+          })}
+        </div>
+        ${tracked.length > shown.length ? html`<button type="button" class="btn btn--ghost btn--block" data-act="nutri-log-more">${plural(tracked.length - shown.length, 'weiterer Tag', 'weitere Tage')} anzeigen</button>` : ''}` : ''}
     </section>`;
 }
 
@@ -10579,17 +11689,27 @@ function bodyMarkup() {
       ${S.ui.body.info ? html`
         <div class="binfo">
           ${tdee.ok && tdee.anchor ? html`<p class="hint bnote num">Grundumsatz ≈ ${fmtNum(tdee.anchor.bmr, 0)} kcal ${tdee.anchor.method === 'katch' ? `(Katch-McArdle · KFA ${fmtNum(tdee.anchor.bodyFat, 1)} %, Navy/RFM)` : '(Mifflin-St Jeor)'}</p>` : ''}
-          <p class="hint bnote">Verbrauch nur zur Orientierung (7.700 kcal ≈ 1 kg Körpermasse) – deine Ernährungsziele bleiben unverändert.</p>
+          <p class="hint bnote">Berechnet aus deiner gesamten Kalorienbilanz und dem Gewichtsverlauf (7.700 kcal ≈ 1 kg) – Ausreißer durch unterschiedliche Wiegezeiten werden automatisch gedämpft. Deine Ernährungsziele bleiben unverändert.</p>
         </div>` : ''}
     </section>
 
     <button type="button" class="btn btn--primary btn--lg btn--block" data-act="body-checkin">${icon('plus')}Neuer Check-in</button>
 
-    ${Object.keys(measureValues).length ? html`
-      <section class="card card-pad" aria-labelledby="bm-title">
-        <div class="nsec-head"><h2 class="card-title" id="bm-title">Aktuelle Maße</h2><span class="card-sub">cm · zum letzten Messwert</span></div>
-        ${bodyMeasureRows(measureValues, measureDeltas)}
-      </section>` : ''}
+    ${Object.keys(measureValues).length ? (() => {
+      const bmOpen = isFoldOpen('body-measures');
+      const bmCount = Object.keys(measureValues).length;
+      return html`
+        <section class="card" aria-labelledby="bm-title">
+          <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="body-measures" aria-expanded="${bmOpen ? 'true' : 'false'}" aria-controls="fold-body-measures">
+            <span class="fold-btn-text">
+              <h2 class="card-title" id="bm-title">Aktuelle Maße</h2>
+              <p class="card-sub">${bmOpen ? 'cm · zum letzten Messwert' : `${plural(bmCount, 'Messwert', 'Messwerte')} · cm · Antippen zum Öffnen`}</p>
+            </span>
+            ${icon('chevron-down', 'fold-chevron')}
+          </button>
+          ${bmOpen ? html`<div class="card-body fold-body-tight" id="fold-body-measures">${bodyMeasureRows(measureValues, measureDeltas)}</div>` : ''}
+        </section>`;
+    })() : ''}
 
     ${newest.length ? html`
       <section class="card nlog-card" aria-labelledby="bh-title">
@@ -10635,18 +11755,37 @@ function bodyMarkup() {
 
 function bodyVisualizationMarkup(today) {
   const viz = S.ui.body.viz || 'figure';
+  const open = isFoldOpen('body-viz');
+  const vizLabel = viz === 'heatmap' ? 'Heatmap' : 'Figur';
+  const model = bodyFigureModel(Nutri.weights, Nutri.profile);
+  const kgText = model.kg ? fmtKg(model.kg.value, 1) : '';
+  const sub = open
+    ? (viz === 'heatmap' ? 'Volumen nach Muskelgruppe' : 'Silhouette & Umfänge')
+    : `Figur & Heatmap${kgText ? ` · ${kgText}` : ''} · Antippen zum Öffnen`;
   return html`
-    <div class="body-viz-head">
-      <h2 class="section-title" style="padding:0">Körper-Analyse</h2>
-      <div class="body-viz-switch" role="group" aria-label="Darstellung wählen" style="--seg-n:2;--seg-i:${viz === 'heatmap' ? 1 : 0}">
-        <button type="button" class="${cls('body-viz-btn', viz === 'figure' && 'is-active')}" data-act="body-viz" data-v="figure">Figur</button>
-        <button type="button" class="${cls('body-viz-btn', viz === 'heatmap' && 'is-active')}" data-act="body-viz" data-v="heatmap">Muskel-Heatmap</button>
-      </div>
-    </div>
-    ${viz === 'heatmap' ? bodyHeatmapSection(today) : bodyFigureMarkup({ inStats: true })}`;
+    <section class="card" aria-labelledby="body-viz-title">
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="body-viz" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-body-viz">
+        <span class="fold-btn-text">
+          <h2 class="card-title" id="body-viz-title">Körper-Analyse</h2>
+          <p class="card-sub">${sub}</p>
+        </span>
+        <span class="fold-toggle-end">
+          <span class="badge">${vizLabel}</span>
+          ${icon('chevron-down', 'fold-chevron')}
+        </span>
+      </button>
+      ${open ? html`
+        <div class="card-body fold-viz-body" id="fold-body-viz">
+          <div class="body-viz-switch" role="group" aria-label="Darstellung wählen" style="--seg-n:2;--seg-i:${viz === 'heatmap' ? 1 : 0}">
+            <button type="button" class="${cls('body-viz-btn', viz === 'figure' && 'is-active')}" data-act="body-viz" data-v="figure">Figur</button>
+            <button type="button" class="${cls('body-viz-btn', viz === 'heatmap' && 'is-active')}" data-act="body-viz" data-v="heatmap">Muskel-Heatmap</button>
+          </div>
+          ${viz === 'heatmap' ? bodyHeatmapSection(today, { embedded: true }) : bodyFigureMarkup({ inStats: true, embedded: true })}
+        </div>` : ''}
+    </section>`;
 }
 
-function bodyHeatmapSection(today = todayIso()) {
+function bodyHeatmapSection(today = todayIso(), { embedded = false } = {}) {
   const data = computeMuscleHeatmap({
     sessions: S.sessions,
     exercises: S.exercises,
@@ -10655,12 +11794,25 @@ function bodyHeatmapSection(today = todayIso()) {
     today,
     range: S.ui.body.hmRange || 'week'
   });
-  return html`
-    <section class="card card-pad" aria-labelledby="hm-title">
+  const card = renderHeatmapCard(data, { range: S.ui.body.hmRange || 'week', selectedId: S.ui.body.hmMuscle || 'Brust' });
+  if (embedded) {
+    return html`
       <div class="nsec-head" style="margin-bottom:8px">
-        <h2 class="card-title" id="hm-title">Muskel-Heatmap</h2>
+        <h3 class="card-title" id="hm-title">Muskel-Heatmap</h3>
       </div>
-      ${renderHeatmapCard(data, { range: S.ui.body.hmRange || 'week', selectedId: S.ui.body.hmMuscle || 'Brust' })}
+      ${card}`;
+  }
+  const open = isFoldOpen('body-viz');
+  return html`
+    <section class="card" aria-labelledby="hm-title">
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="body-viz" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-body-viz">
+        <span class="fold-btn-text">
+          <h2 class="card-title" id="hm-title">Muskel-Heatmap</h2>
+          <p class="card-sub">${open ? 'Trainierte Muskelgruppen im Überblick' : 'Volumen nach Muskelgruppe · Antippen zum Öffnen'}</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${open ? html`<div class="card-body fold-viz-body" id="fold-body-viz">${card}</div>` : ''}
     </section>`;
 }
 
@@ -11097,7 +12249,7 @@ function energyTileMarkup(tdee, cssClass = 'btdee') {
 
 /** Kompakter Hinweis in der Ernährungs-Übersicht: Gewicht + Verbrauch, Details unter Statistik › Körper. */
 /** Figur in der Ernährungs-Übersicht: Silhouette nach den Maßen, Werte & Veränderung seit Start, Verbrauch. */
-function bodyFigureMarkup({ inStats = false } = {}) {
+function bodyFigureMarkup({ inStats = false, embedded = false } = {}) {
   const model = bodyFigureModel(Nutri.weights, Nutri.profile);
   const g = bodyFigureGeometry(model);
   const zones = bodyFigureZones(model);
@@ -11174,10 +12326,13 @@ function bodyFigureMarkup({ inStats = false } = {}) {
     const c = FIGURE_CLASSES[id];
     return html`<li class="${cls('bleg-row', !used.has(id) && 'is-unused')}"><i class="bleg-sw" style="${c.color ? `background:${c.color}` : ''}"></i>${c.label}</li>`;
   };
+  const wrapTag = embedded ? 'div' : 'section';
+  const wrapAttr = embedded ? '' : ' aria-labelledby="bfig-title"';
+  const hTag = embedded ? 'h3' : 'h2';
   return html`
-    <section class="${cls('card card-pad bfig', anyZone && 'has-zones')}" aria-labelledby="bfig-title">
+    <${raw(wrapTag)} class="${cls(embedded ? 'bfig bfig--embedded' : 'card card-pad bfig', anyZone && 'has-zones')}"${raw(wrapAttr)}>
       <div class="nsec-head">
-        <h2 class="card-title" id="bfig-title">${inStats ? 'Figur' : 'Körper'}</h2>
+        <${raw(hTag)} class="card-title" id="bfig-title">${inStats ? 'Figur' : 'Körper'}</${raw(hTag)}>
         <span class="bfig-head-actions">
           <button type="button" class="${cls('info-btn', S.ui.body.figInfo && 'is-open')}" data-act="body-fig-info" aria-expanded="${S.ui.body.figInfo ? 'true' : 'false'}" aria-label="Hinweise zur Figur">${icon('info')}</button>
           ${inStats
@@ -11211,7 +12366,7 @@ function bodyFigureMarkup({ inStats = false } = {}) {
       ${inStats ? '' : html`<p class="row-sub num nw-tdee">${tdee.ok
         ? html`Verbrauch gesamt ≈ ${fmtNum(tdee.tdee, 0)} kcal<br>Training ${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'} kcal / Ruhe ${fmtNum(tdee.rest, 0)} kcal<br>${energyBasisText(tdee)}`
         : (tdee.reason || '')}</p>`}
-    </section>`;
+    </${raw(wrapTag)}>`;
 }
 Actions['body-fig-info'] = () => { S.ui.body.figInfo = !S.ui.body.figInfo; renderView(S.ui.tab === 'stats' ? 'stats' : 'nutrition'); };
 Actions['body-info'] = () => { S.ui.body.info = !S.ui.body.info; renderView('stats'); };
@@ -11948,9 +13103,32 @@ Actions['hm-range'] = (el) => {
   renderView('stats');
 };
 
+function isFoldOpen(id) {
+  return S.ui.folds.has(id);
+}
+
+Actions['fold-card'] = (el) => {
+  const id = el.dataset.fold;
+  if (!id) return;
+  if (S.ui.folds.has(id)) S.ui.folds.delete(id);
+  else S.ui.folds.add(id);
+  haptic();
+  renderView(S.ui.tab || 'stats');
+};
+
+Actions['wr-grp-toggle'] = (el) => {
+  const id = el.dataset.grp;
+  if (!id) return;
+  if (S.ui.prog.grpClosed.has(id)) S.ui.prog.grpClosed.delete(id);
+  else S.ui.prog.grpClosed.add(id);
+  haptic();
+  renderView('stats');
+};
+
 Actions['goto-heatmap'] = () => {
   S.ui.statsTab = 'body';
   S.ui.body.viz = 'heatmap';
+  S.ui.folds.add('body-viz');
   haptic();
   renderView('stats');
   window.scrollTo(0, 0);
@@ -12275,102 +13453,6 @@ Actions['nutri-dailies'] = () => {
   });
 };
 
-Actions['nutri-templates'] = () => {
-  const date = nutriDate();
-  const entries = Nutri.entriesOn(date);
-
-  const renderTplBody = () => html`
-    <div class="tpl-list">
-      ${entries.length ? html`
-        <div class="matcher-card" style="border-color:var(--accent-line)">
-          <div class="matcher-main">
-            <span class="matcher-title">${date === todayIso() ? 'Heutige Einträge' : fmtDate(date, 'day')} als Vorlage</span>
-            <span class="matcher-sub num">${plural(entries.length, 'Position', 'Positionen')} · ${fmtNum(sumEntries(entries).kcal, 0)} kcal</span>
-          </div>
-          <button type="button" class="btn btn--primary btn--sm" data-tpl-save>Speichern</button>
-        </div>` : ''}
-
-      ${Nutri.templates.length ? Nutri.templates.map((t) => {
-        const tot = templateTotals(t);
-        return html`
-          <div class="tpl-row" data-key="${t.id}">
-            <div class="tpl-main">
-              <span class="tpl-title">${t.name}</span>
-              <span class="tpl-sub num">${plural(t.items.length, 'Zutat', 'Zutaten')} · ${fmtNum(tot.kcal, 0)} kcal · ${fmtNum(tot.protein, 1)} g E</span>
-            </div>
-            <button type="button" class="btn btn--tonal btn--sm" data-tpl-log="${t.id}">Eintragen</button>
-            <button type="button" class="icon-btn" data-tpl-del="${t.id}" aria-label="${t.name} löschen">${icon('trash')}</button>
-          </div>`;
-      }) : html`<div class="card">${emptyState({ iconName: 'bookmark', title: 'Noch keine Vorlagen', text: 'Trage eine Mahlzeit ein und speichere sie hier als 1-Tipp-Vorlage.' })}</div>`}
-    </div>`;
-
-  Sheets.open({
-    title: 'Mahlzeiten-Vorlagen',
-    subtitle: 'Ganze Mahlzeiten mit einem Tipp buchen',
-    body: renderTplBody(),
-    onMount(el, handle) {
-      const refresh = () => {
-        const b = el.querySelector('.panel-body');
-        if (b) patch(b, renderTplBody());
-      };
-      el.addEventListener('click', async (e) => {
-        if (e.target.closest('[data-tpl-save]')) {
-          const vals = await formSheet({
-            title: 'Vorlage benennen',
-            submitLabel: 'Vorlage speichern',
-            fields: [{ name: 'name', label: 'Name der Vorlage', value: `Mahlzeit ${fmtDate(date, 'short')}`, required: true }]
-          });
-          if (!vals || !vals.name) return;
-          const items = entries.map((x) => ({
-            name: x.name,
-            grams: x.grams,
-            per100: x.per100,
-            ...(x.foodId ? { foodId: x.foodId } : {}),
-            ...(x.quick ? { quick: true } : {})
-          }));
-          Nutri.saveTemplate({ id: uid('tpl'), name: vals.name, items, createdAt: Date.now() });
-          haptic('success');
-          toast('Vorlage gespeichert', { type: 'success' });
-          renderView('nutrition');
-          refresh();
-          return;
-        }
-        const logBtn = e.target.closest('[data-tpl-log]');
-        if (logBtn) {
-          const tpl = Nutri.templates.find((x) => x.id === logBtn.dataset.tplLog);
-          if (!tpl) return;
-          const time = nowHHMM();
-          const newEntries = tpl.items.map((it) => normNutriEntry({
-            id: uid('ne'),
-            date,
-            time,
-            foodId: it.foodId || null,
-            name: it.name,
-            grams: it.grams,
-            quick: Boolean(it.quick),
-            per100: it.per100
-          })).filter(Boolean);
-          if (newEntries.length) {
-            Nutri.saveEntries(newEntries);
-            haptic('success');
-            handle.close();
-            renderView('nutrition');
-            toast(`${tpl.name} eingetragen`, { type: 'success' });
-          }
-          return;
-        }
-        const delBtn = e.target.closest('[data-tpl-del]');
-        if (delBtn) {
-          Nutri.deleteTemplate(delBtn.dataset.tplDel);
-          haptic();
-          renderView('nutrition');
-          refresh();
-        }
-      });
-    }
-  });
-};
-
 Actions['nutri-matcher'] = () => {
   const date = nutriDate();
   const entries = Nutri.entriesOn(date);
@@ -12481,7 +13563,11 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros, normCreatineList,
     DAILY_CREATINE_ID, defaultDailies, normDailyItem, normDailyList, normDailyLog, isDailyDue, nextDailyDue, upcomingDailyDates, dailyScheduleLabel, calcMealStreak, applyBackup,
     detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets,
-    fmtSetShort, offToPrefill
+    fmtSetShort, offToPrefill, computeWeekReview, listAvailableWeeks,
+    normExercise, normMachine, DEFAULT_BW_PCT, DEFAULT_BW_CLOTHING_KG, BW_BELT_KG,
+    readBwFields, resolveBwConfig, calcBodyweightBase, calcBodyweightTotal, entryBwState,
+    createExercise, updateExercise, createMachine, updateMachine, completeSet, draftFromSession, cleanDraftSet,
+    weeklyVolume, sessionPRs, effectiveDraftSet, progressionGroups
   });
 } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

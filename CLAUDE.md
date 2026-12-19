@@ -2,6 +2,7 @@
 
 Gym- und Ernährungs-Tracker als **Offline-Web-App (PWA)** ohne Build-Schritt.
 Online: https://ethgg.github.io/IRONLOG2/ (GitHub Pages, Branch `main`, Wurzelordner).
+Quelle seit 5.0.0: Stand aus `Walter-Schalter/ironlog-test` (Repo des Freundes), plus Mahlzeiten-Vorlagen und `android/`.
 Besitzer: Erik (iPhone). Ein Freund nutzt die App auf **Android** (Chrome/Samsung Internet).
 
 ## Sprache und Zusammenarbeit
@@ -24,9 +25,9 @@ Besitzer: Erik (iPhone). Ein Freund nutzt die App auf **Android** (Chrome/Samsun
 | `js/app.js` | App: Zustand `S`, Ansichten `Views.*`, Aktionen `Actions['…']` (über `data-act`), Sheets |
 | `js/constants.js` | `APP_VERSION`, `APP_BUILD`, `THEMES`, `CHANGELOG` („Was ist neu?“ in der App) |
 | `js/storage.js` | IndexedDB `GymProgressDB` v1 |
-| `js/utils.js`, `workout-math.js`, `charts.js`, `heatmap.js`, `recap.js`, `macro-matcher.js`, `ui-motion.js` | Hilfen, Rechnen (e1RM, PR), Diagramme, Heatmap, Recap-Bild, Restbudget-Matcher, Animationen |
+| `js/utils.js`, `workout-math.js`, `charts.js`, `heatmap.js`, `recap.js`, `macro-matcher.js`, `ui-motion.js`, `week-review.js` | Hilfen, Rechnen (e1RM, PR, Wochentags-Erkennung), Diagramme, Heatmap, Recap-Bild, Restbudget-Matcher, Animationen, Wochenstand (Statistik › Fortschritt) |
 | `sw.js` | Service Worker: `BUILD` + vollständige `ASSETS`-Liste (Offline-Cache) |
-| `tests/` | `logic.test.mjs`, `features.test.mjs` (node --test, mit `harness.mjs`), `e2e.mjs` (Playwright, echtes Chromium). Eigene Prüfskripte als `tests/_*` (per `.gitignore` ausgeschlossen) |
+| `tests/` | `logic.test.mjs`, `features.test.mjs` (node --test, mit `harness.mjs`), `e2e.mjs` (Playwright, echtes Chromium). `fixtures/` = echte Datenbank und echtes Backup der alten App 4.4.1 (Umstiegs-Tests – nicht von Hand ändern). Eigene Prüfskripte als `tests/_*` (per `.gitignore` ausgeschlossen) |
 | `vendor/` | ZXing (Barcode-Scanner), lokal – keine CDNs |
 | `android/` | Hinweise/Code für die Android-Hülle – **nicht anfassen**, außer ausdrücklich gewünscht |
 

@@ -2,14 +2,27 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
-## 4.4.1 – 04.12.2026
-IRONLOG2 übernimmt den Stand aus `Walter-Schalter/ironlog-test` (dort 4.4.0) – mit einer Ausnahme, damit keine Funktion verloren geht:
-- Übernommen: Daily-Menü (eigene Haken mit Rhythmus, Creatine ist einer davon), Mahlzeiten-Serie, ruhigeres Design mit
-  Partnerfarben und mehrfarbigen Verläufen, umschlossene Tab-Kapsel, zugehörige Tests.
-- **Wieder ergänzt:** Mahlzeiten-Vorlagen (`Actions['nutri-templates']`, Knopf „Vorlagen“ neben „Daily“; Matcher darunter in voller Breite).
-  In ironlog-test war der Knopf entfernt, die Daten blieben aber im Backup. Browser-Test: Vorlage speichern und eintragen.
-- Build 4.4.1, weil „4.4.0-pulse“ in IRONLOG2 bereits mit anderem Inhalt online war (sonst lädt der Service Worker nicht neu).
-- Die eigenen IRONLOG2-Stände 4.3.0 (kräftigere Farben) und 4.4.0 (Einzel-Creatine) sind damit durch den Stand aus ironlog-test ersetzt.
+## 4.6.1 – 18.12.2026
+- **Sekundäre Muskelgruppen pro Übung:** Optional kannst du weitere Muskelgruppen angeben – sie zählen mit 0,5 Sätzen (Fractional Sets) ins Wochenvolumen.
+- **Korrektur bei Körpergewicht-Übungen:** Alte Sätze (nur Zusatzgewicht) und neue Sätze mit Gesamtgewicht werden nicht mehr direkt verglichen – keine falschen PRs nach dem Einschalten, Wochenstand und Verlauf springen nicht mehr. Alte Werte siehst du im Verlauf als eigene Linie.
+- **Mehr Schutz für deine Daten:** Ist der Ersatzspeicher beschädigt, wird er nicht mehr überschrieben – du bekommst stattdessen eine Meldung.
+- **Aufgeräumt:** ungenutzter android-Ordner entfernt.
+
+## 4.6.0 – 11.12.2026
+- **Körpergewicht automatisch mitrechnen (Klimmzüge, Dips, Push-Ups):** An jeder Übung und jedem Gerät (auch nachträglich beim Bearbeiten) lässt sich „Körpergewicht mitrechnen“ aktivieren – mit frei eintragbarem Prozent-Anteil (Standard 100 %), Kleidungs-Zuschlag (Standard 1,5 kg) und optionalem Gürtel (+1 kg).
+- **Alle 3 Werte im Training auf einen Blick:** Du tippst nur noch dein Zusatzgewicht (`+ kg`) ein; Basis (vom Gewicht am Trainingstag aus *Körper*), Zusatz und Gesamtgewicht werden direkt am Satz angezeigt und sauber für Volumen, Bestwerte & Wochenstand gerechnet.
+
+## 4.5.1 – 11.12.2026
+- **Aufgeräumte Übersicht in allen Tabs (einklappbare Detailkarten):** Detailkarten wie Wochenplan, Muskelgruppen-Volumen, Konsistenz & Symmetrie, Bestwerte, Geräte-Verlauf, Aktuelle Maße, Körper-Analyse (Figur & Heatmap), Tageswerte unter Ernährung sowie das Farbschema unter Daten starten jetzt eingeklappt mit kompakter Zusammenfassung und öffnen sich bei Bedarf mit einem Tipp.
+
+## 4.5.0 – 11.12.2026
+- **Statistik › Fortschritt – „Wochenstand“:** Neuer aktiver Wochenvergleich für echte Trainingswerte (Gewicht, Wiederholungen inkl. Partials und Volumen – ohne geschätztes 1RM). Standardmäßig als Hauptansicht unter Fortschritt, jederzeit umschaltbar auf den gewohnten Übungsverlauf.
+- **3 Vergleichs-Modi:** Vergleich gegen die **Vorwoche** (mit automatischem Rückfall auf die letzte Einheit davor bei Pause/Krankheit), den **Ø der letzten 4 aktiven Wochen** oder jede beliebige **Kalenderwoche** (z. B. KW 16 vs. KW 50).
+- **Nachhol-Erkennung:** Wenn eine geplante Einheit an einem anderen Wochentag nachgeholt wird (z. B. Montag-Push am Mittwoch), erkennt der Wochenstand das automatisch („Mi nachgeholt“) und vergleicht sauber mit dem passenden Split.
+- **Übersichtlicher Aufbau:** Wochen-Puls mit Stärker/Stabil/Schwächer-Balken und Volumen-Delta, Plan-Status, Muskelgruppen-Balken mit Vergleichs-Marker sowie filterbare, aufklappbare Übungsdetails.
+
+## 4.4.1 – 08.12.2026
+- **Geschätzter Tagesverbrauch deutlich ruhiger & genauer:** Statt empfindlicher Tag-zu-Tag-Differenzen wird nun die gesamte kumulative Kalorienbilanz per robuster Ausgleichsrechnung (Huber-Ausreißerschutz + weiche Zeitgewichtung) auf alle Wiegungen gelegt – einzelne frühe oder späte Wiegezeiten führen nicht mehr zu 200+ kcal Sprüngen.
 
 ## 4.4.0 – 04.12.2026
 - **Ernährung – Daily-Menü (statt Vorlagen & Einzel-Creatine):** Eigene Haken (z. B. Creatine, Omega 3, Vitamin D) mit eigenem Rhythmus anlegen (täglich, alle X Tage oder ausgewählte Wochentage); geplante Tage laufen automatisch weiter und werden erst am fälligen Tag zum Abhaken freigegeben.

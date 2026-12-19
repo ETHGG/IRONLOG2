@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.4.1';
-export const APP_BUILD = '4.4.1-pulse';
+export const APP_VERSION = '4.6.1';
+export const APP_BUILD = '4.6.1-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -57,11 +57,45 @@ export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
   {
-    v: '4.4.1',
-    date: '2026-12-04',
+    v: '4.6.1',
+    date: '2026-12-18',
     items: [
-      'Gleicher Stand wie die Version deines Trainingspartners: Daily-Menü mit eigenem Rhythmus, Mahlzeiten-Serie, ruhigeres Design mit Partnerfarben und die umschlossene Tab-Leiste.',
-      'Mahlzeiten-Vorlagen sind wieder da: unter Ernährung neben „Daily“ – Tag als Vorlage speichern und mit einem Tipp wieder eintragen.'
+      'Sekundäre Muskelgruppen pro Übung: Optional kannst du weitere Muskelgruppen angeben – sie zählen mit 0,5 Sätzen (Fractional Sets) ins Wochenvolumen.',
+      'Korrektur bei Körpergewicht-Übungen: Alte Sätze (nur Zusatzgewicht) und neue Sätze mit Gesamtgewicht werden nicht mehr direkt verglichen – keine falschen PRs nach dem Einschalten, Wochenstand und Verlauf springen nicht mehr. Alte Werte siehst du im Verlauf als eigene Linie.',
+      'Mehr Schutz für deine Daten: Ist der Ersatzspeicher beschädigt, wird er nicht mehr überschrieben – du bekommst stattdessen eine Meldung.',
+      'Aufgeräumt: ungenutzter android-Ordner entfernt.'
+    ]
+  },
+  {
+    v: '4.6.0',
+    date: '2026-12-11',
+    items: [
+      'Körpergewicht automatisch mitrechnen (Klimmzüge, Dips, Push-Ups): Lässt sich an jeder Übung und jedem Gerät (auch nachträglich beim Bearbeiten) aktivieren – mit frei eintragbarem Prozent-Anteil (Standard 100 %), realistischem Kleidungs-Zuschlag (Standard 1,5 kg) und optionalem Gürtel (+1 kg).',
+      'Alle 3 Werte im Training sichtbar: Im Satz trägst du nur noch das Zusatzgewicht (+ kg) ein; Basis, Zusatz und Gesamtgewicht stehen direkt darunter und zählen sauber für Volumen, Bestwerte & Wochenstand.'
+    ]
+  },
+  {
+    v: '4.5.1',
+    date: '2026-12-11',
+    items: [
+      'Aufgeräumte Übersicht in allen Tabs: Detailkarten wie Wochenplan, Muskelgruppen-Volumen, Konsistenz & Symmetrie, Bestwerte, Geräte-Verlauf, Aktuelle Maße, Körper-Analyse (Figur & Heatmap), Tageswerte (Ernährung) sowie das Farbschema (Daten) starten jetzt eingeklappt mit kompakter Zusammenfassung und öffnen sich auf Antippen.',
+      'Im Wochenstand lassen sich zusätzlich einzelne Trainingstage unter „Übungen im Vergleich“ auf- und zuklappen.'
+    ]
+  },
+  {
+    v: '4.5.0',
+    date: '2026-12-11',
+    items: [
+      'Statistik › Fortschritt – neuer „Wochenstand“: Zeigt jederzeit den aktiven Wochenvergleich für Gewicht, Wiederholungen und Volumen (ohne e1RM) – umschaltbar zwischen Vorwoche, Ø 4 Wochen und jeder beliebigen Kalenderwoche (z. B. KW 16 vs. KW 50).',
+      'Nachhol-Erkennung: Wenn eine geplante Einheit verschoben oder später in der Woche nachgeholt wird (z. B. Montag-Push am Mittwoch), wird sie automatisch als „nachgeholt“ erkannt und sauber mit ihrem regulären Vorgänger verglichen.',
+      'Visueller Aufbau mit Wochen-Puls, Plan-Status, Muskelgruppen-Volumenbalken und aufklappbaren Übungsdetails.'
+    ]
+  },
+  {
+    v: '4.4.1',
+    date: '2026-12-08',
+    items: [
+      'Geschätzter Tagesverbrauch deutlich genauer & ruhiger: Rechnet jetzt über die gesamte kumulative Kalorienbilanz statt anfälliger Tagessprünge und dämpft Ausreißer durch unterschiedliche Wiegezeiten automatisch.'
     ]
   },
   {

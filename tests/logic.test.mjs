@@ -1609,5 +1609,393 @@ describe('Daily-Menü & Mahlzeiten-Serie', () => {
       count: 1, activeToday: true, best: 4
     });
   });
+
+  test('Verbrauch bleibt bei unregelmäßigen Wiegezeiten, Abend-Ausreißern und Kalorienwechseln stabil', () => {
+    // Szenario 1: Wahrer Verbrauch = 2450 kcal, Essen = 2200 kcal (−0,23 kg/Woche),
+    // gemischt morgens/abends gewogen (±0,7 kg Rauschen), manche Tage ausgelassen + Ausreißer (+1,1 kg) am Schluss
+    const kcal = new Map();
+    const rawW = [];
+    const offsets = [-0.6, 0.5, -0.4, 0.7, -0.3, 0.4, -0.5, 0.6, -0.2, 0.3];
+    for (let i = 42; i >= 0; i--) {
+      const d = app.addDays(TODAY, -i);
+      kcal.set(d, 2200);
+      if (i % 4 === 1) continue;
+      const trueKg = 82 - (42 - i) * (250 / 7700);
+      const noise = offsets[i % offsets.length] + (i === 0 ? 1.1 : i === 2 ? -0.6 : 0);
+      rawW.push({ id: `n${i}`, date: d, kg: Math.round((trueKg + noise) * 10) / 10, createdAt: i });
+    }
+    const weights = app.normWeightList(rawW);
+    const seq = [];
+    for (let back = 5; back >= 0; back--) {
+      const day = app.addDays(TODAY, -back);
+      const r = app.estimateTdee(weights.filter((w) => w.date <= day), kcal, day, [], { heightCm: 180, sex: 'm' });
+      assert.equal(r.ok, true);
+      assert.equal(r.source, 'data');
+      seq.push(r.tdee);
+    }
+    // Kein Sprung um 200+ kcal innerhalb von 5 Tagen trotz starker Wiege-Schwankungen
+    assert.ok(Math.max(...seq) - Math.min(...seq) <= 100, `Spanne über 5 Tage: ${seq.join(', ')}`);
+    near(seq[seq.length - 1], 2450, 120);
+
+    // Szenario 2: Kalorienwechsel mitten im Zeitraum (erst 2000 kcal, dann 2800 kcal bei passendem Gewichtsverlauf)
+    const kcalShift = new Map();
+    const shiftW = [];
+    let kg = 80;
+    for (let i = 34; i >= 0; i--) {
+      const d = app.addDays(TODAY, -i);
+      const intake = i > 17 ? 2000 : 2800;
+      kcalShift.set(d, intake);
+      shiftW.push({ id: `s${i}`, date: d, kg: Math.round(kg * 10) / 10, createdAt: i });
+      kg += (intake - 2450) / 7700;
+    }
+    const rShift = app.estimateTdee(app.normWeightList(shiftW), kcalShift, TODAY, [], { heightCm: 180, sex: 'm' });
+    near(rShift.tdee, 2450, 40);
+  });
 });
 
+describe('Körpergewicht-Übungen (Integration, Backup & Wochenstand)', () => {
+  test('Bestehende Übungen nachträglich bearbeiten, Push-Ups mit %, Sätze mit Basis+Zusatz+Gesamt, Backup & Wochenstand', () => {
+    const snap = {
+      exercises: JSON.parse(JSON.stringify(app.S.exercises)),
+      machines: JSON.parse(JSON.stringify(app.S.machines)),
+      splits: JSON.parse(JSON.stringify(app.S.splits)),
+      sessions: JSON.parse(JSON.stringify(app.S.sessions)),
+      weights: JSON.parse(JSON.stringify(app.Nutri.weights)),
+      draft: app.S.draft ? JSON.parse(JSON.stringify(app.S.draft)) : null,
+      drafts: JSON.parse(JSON.stringify(app.S.drafts))
+    };
+    try {
+      app.Nutri.weights = app.normWeightList([
+        { id: 'bw1', date: '2026-11-23', kg: 80, createdAt: 1 },
+        { id: 'bw2', date: TODAY, kg: 80, createdAt: 2 }
+      ]);
+
+      // Bestehende Übung ohne BW anlegen und nachträglich aktivieren (wie vorhandene Klimmzüge)
+      const pull = app.createExercise({ name: 'Klimmzüge', category: 'Rücken', machineName: 'Klimmzugstange', unit: 'kg' });
+      const pullMach = app.S.machines.find((m) => m.exerciseId === pull.id);
+      assert.equal(app.resolveBwConfig(pull, pullMach).enabled, false);
+
+      app.updateExercise(pull.id, { name: 'Klimmzüge', category: 'Rücken', bodyweight: true, bwPct: '100', bwClothingKg: '1,5', bwBelt: true });
+      const pullCfg = app.resolveBwConfig(pull, pullMach);
+      assert.equal(pullCfg.enabled, true);
+      assert.equal(pullCfg.pct, 100);
+      assert.equal(pullCfg.clothingKg, 1.5);
+      assert.equal(pullCfg.belt, true);
+
+      // Zweites Gerät derselben Übung ohne Körpergewicht (Assistierte Klimmzüge)
+      const assisted = app.createMachine(pull.id, { name: 'Assistiert (Maschine)', unit: 'pin', bodyweight: false });
+      assert.equal(app.resolveBwConfig(pull, assisted).enabled, false);
+
+      // Push-Ups mit variabler Prozentangabe (65 % von 81,5 kg = 53 kg Basis)
+      const push = app.createExercise({ name: 'Push-Ups', category: 'Brust', machineName: 'Boden', unit: 'kg', bodyweight: true, bwPct: '65', bwClothingKg: '1,5', bwBelt: false });
+      const pushMach = app.S.machines.find((m) => m.exerciseId === push.id);
+
+      // Entwurf im Training: Satz 1 mit +10 kg, Satz 2 ohne Eingabe (= 0 kg Zusatz)
+      app.S.draft = {
+        splitId: 'day_mon_push',
+        splitName: 'Montag – Push',
+        isRest: false,
+        date: TODAY,
+        entries: [{
+          entryId: 'ent_push',
+          exerciseId: push.id,
+          machineId: pushMach.id,
+          collapsed: false,
+          sets: [
+            { sid: 's1', weight: '10', reps: '12', type: 'normal', partials: 0, drops: [], completed: false },
+            { sid: 's2', weight: '', reps: '15', type: 'normal', partials: 0, drops: [], completed: false }
+          ]
+        }]
+      };
+      const bwState = app.entryBwState(app.S.draft.entries[0], TODAY);
+      assert.equal(bwState.hasBodyKg, true);
+      assert.equal(bwState.baseKg, 53);
+
+      assert.equal(app.completeSet(app.S.draft.entries[0], 0).ok, true);
+      assert.equal(app.completeSet(app.S.draft.entries[0], 1).ok, true);
+      assert.equal(app.S.draft.entries[0].sets[1].weight, '0');
+
+      const saved = app.finishDraft('all');
+      assert.ok(saved);
+      const savedPush = saved.entries.find((e) => e.exerciseId === push.id);
+      assert.equal(savedPush.sets[0].weight, 63);
+      assert.equal(savedPush.sets[0].bwBase, 53);
+      assert.equal(savedPush.sets[0].bwExtra, 10);
+      assert.equal(savedPush.sets[1].weight, 53);
+      assert.equal(savedPush.sets[1].bwBase, 53);
+      assert.equal(savedPush.sets[1].bwExtra, 0);
+
+      // Backup-Roundtrip behält Übungs-BW-Einstellungen und Satz-Details
+      const json = JSON.stringify(app.buildBackupPayload());
+      const parsed = app.parseBackup(json);
+      assert.equal(parsed.ok, true);
+      const bkPush = parsed.data.exercises.find((e) => e.id === push.id);
+      assert.equal(bkPush.bodyweight, true);
+      assert.equal(bkPush.bwPct, 65);
+      const bkSess = parsed.data.sessions.find((s) => s.id === saved.id);
+      assert.equal(bkSess.entries[0].sets[0].bwBase, 53);
+      assert.equal(bkSess.entries[0].sets[0].bwExtra, 10);
+
+      // Beim Bearbeiten werden reine Zusatzgewichte und historische Basis wiederhergestellt
+      const reopened = app.draftFromSession(saved);
+      assert.equal(reopened.entries[0].bwBaseSnapshot, 53);
+      assert.equal(reopened.entries[0].sets[0].weight, '10');
+      assert.equal(reopened.entries[0].sets[1].weight, '0');
+
+      // Alte Einheit vor 4.6.0 (ohne bwBase) behält Rohwert beim Bearbeiten (kein doppeltes Körpergewicht)
+      const legacySess = app.normSession({
+        id: 'legacy_pull', date: '2026-11-23', splitId: 'day_tue_pull', splitName: 'Dienstag – Pull', isRestDay: false,
+        entries: [{ exerciseId: pull.id, machineId: pullMach.id, sets: [{ weight: 90, reps: 8, type: 'normal', partials: 0, drops: [] }] }]
+      });
+      const legacyDraft = app.draftFromSession(legacySess);
+      assert.equal(legacyDraft.entries[0].bwLegacyRaw, true);
+      assert.equal(legacyDraft.entries[0].sets[0].weight, '90');
+      assert.equal(app.entryBwState(legacyDraft.entries[0], '2026-11-23').hasBodyKg, false);
+
+      // Wochenstand: alte Einheit ohne bwBase (nur eingegebenes Gewicht) wird nicht direkt mit Gesamtlast verglichen (ab 4.6.1)
+      const pullCurr = app.normSession({
+        id: 'curr_pull', date: TODAY, splitId: 'day_tue_pull', splitName: 'Dienstag – Pull', isRestDay: false,
+        entries: [{ exerciseId: pull.id, machineId: pullMach.id, sets: [{ weight: 92.5, bwBase: 82.5, bwExtra: 10, reps: 8, type: 'normal', partials: 0, drops: [] }] }]
+      });
+      const rev = app.computeWeekReview({
+        sessions: [pullCurr, legacySess],
+        exercises: app.S.exercises,
+        machines: app.S.machines,
+        splits: app.S.splits,
+        today: TODAY,
+        compareMode: 'prev'
+      });
+      const cmp = rev.sessionGroups.flatMap((g) => g.items).find((x) => x.exerciseId === pull.id);
+      assert.ok(cmp);
+      assert.equal(cmp.cur.maxWeight, 92.5);
+      assert.equal(cmp.base, null);
+      assert.equal(cmp.status, 'new');
+      assert.equal(cmp.isWeightPR, false);
+    } finally {
+      app.S.exercises = snap.exercises;
+      app.S.machines = snap.machines;
+      app.S.splits = snap.splits;
+      app.S.sessions = snap.sessions;
+      app.Nutri.weights = snap.weights;
+      app.S.draft = snap.draft;
+      app.S.drafts = snap.drafts;
+      app.Idx.touch();
+    }
+  });
+});
+
+describe('Körpergewicht-Übungen: alte Sätze (nur Zusatz) und neue Sätze (Gesamt) werden nicht direkt verglichen', () => {
+  // Alte Einheiten vor 4.6.0: set.weight = nur Zusatzgewicht, kein bwBase. Neue: set.weight = Gesamt mit bwBase/bwExtra.
+  const oldSess = (id, date, w, reps = 8) => app.normSession({
+    id, date, splitId: 'sp_bw', splitName: 'Pull', isRestDay: false,
+    entries: [{ exerciseId: 'ex_bw', machineId: 'm_bw', sets: [{ weight: w, reps, completed: true, type: 'normal', partials: 0, drops: [] }] }]
+  });
+  const newSet = (extra, reps = 8, base = 81.5) => ({ weight: base + extra, bwBase: base, bwExtra: extra, reps, completed: true, type: 'normal', partials: 0, drops: [] });
+  const newSess = (id, date, sets) => app.normSession({
+    id, date, splitId: 'sp_bw', splitName: 'Pull', isRestDay: false,
+    entries: [{ exerciseId: 'ex_bw', machineId: 'm_bw', sets }]
+  });
+
+  test('PR-Erkennung: erster Satz mit Gesamtgewicht ist kein PR, nur weil vorher nur Zusatzgewicht gespeichert war', () => {
+    const hist = [oldSess('o1', '2026-11-16', 10), oldSess('o2', '2026-11-23', 10)];
+    const r = app.detectSetPR({ sessions: hist, exerciseId: 'ex_bw', machineId: 'm_bw', set: newSet(10) });
+    assert.equal(r.isPR, false);
+    // Danach vergleichen neue Sätze untereinander: mehr Wiederholungen mit Gesamtgewicht = PR
+    const hist2 = hist.concat([newSess('n1', '2026-11-25', [newSet(10)])]);
+    assert.equal(app.detectSetPR({ sessions: hist2, exerciseId: 'ex_bw', machineId: 'm_bw', set: newSet(10) }).isPR, false);
+    assert.equal(app.detectSetPR({ sessions: hist2, exerciseId: 'ex_bw', machineId: 'm_bw', set: newSet(12.5) }).isPR, true);
+    // Alte Sätze ohne bwBase (z. B. Bearbeiten einer alten Einheit) vergleichen weiter nur mit alten Sätzen
+    assert.equal(app.detectSetPR({ sessions: hist2, exerciseId: 'ex_bw', machineId: 'm_bw', set: { weight: '12,5', reps: '8', type: 'normal' } }).isPR, true);
+    assert.equal(app.detectSetPR({ sessions: hist2, exerciseId: 'ex_bw', machineId: 'm_bw', set: { weight: '10', reps: '8', type: 'normal' } }).isPR, false);
+  });
+
+  test('laufendes Training: Satz mit Körpergewicht-Basis trägt die Basis in die PR-Prüfung', () => {
+    const eff = app.effectiveDraftSet({ weight: '10', reps: '8', type: 'normal' }, 81.5);
+    assert.equal(eff.weight, 91.5);
+    assert.equal(eff.bwBase, 81.5);
+    assert.equal(eff.bwExtra, 10);
+    const hist = [oldSess('o1', '2026-11-16', 10), oldSess('o2', '2026-11-23', 10)];
+    assert.equal(app.detectSetPR({ sessions: hist, exerciseId: 'ex_bw', machineId: 'm_bw', set: eff }).isPR, false);
+    // Ohne Basis (kein Körpergewicht eingetragen) bleibt der Satz unverändert
+    const plain = { weight: '10', reps: '8' };
+    assert.equal(app.effectiveDraftSet(plain, null), plain);
+  });
+
+  test('Recap (sessionPRs), Wochenstand und Verlauf springen beim Wechsel nicht', () => {
+    const o1 = oldSess('o1', '2026-11-16', 10);
+    const o2 = oldSess('o2', '2026-11-23', 10);
+    const cur = newSess('n1', TODAY, [newSet(10), newSet(10, 7)]);
+    const all = [cur, o2, o1];
+    same(app.sessionPRs(all, cur), []);
+
+    const rev = app.computeWeekReview({ sessions: all, exercises: [], machines: [], splits: [], today: TODAY, compareMode: 'prev' });
+    const item = rev.sessionGroups.flatMap((g) => g.items).find((x) => x.exerciseId === 'ex_bw');
+    assert.ok(item);
+    assert.equal(item.isWeightPR, false);
+    assert.notEqual(item.status, 'up');
+    assert.equal(item.base, null);
+
+    // Verlauf: alte Punkte (nur Zusatz) als eigene Linie, neue Punkte bleiben unter der Geräte-ID
+    const saved = app.S.sessions;
+    try {
+      app.S.sessions = all;
+      const groups = app.progressionGroups('ex_bw');
+      const main = groups.find((g) => g.machineId === 'm_bw');
+      const legacy = groups.find((g) => g.machineId !== 'm_bw');
+      assert.ok(main && legacy);
+      same(main.points.map((p) => p.maxWeight), [91.5]);
+      same(legacy.points.map((p) => p.maxWeight), [10, 10]);
+    } finally {
+      app.S.sessions = saved;
+    }
+  });
+});
+
+describe('Sekundäre Muskelgruppen (Normalisierung, CRUD, Wochenvolumen & Backup)', () => {
+  test('normExercise, createExercise, updateExercise, Backup und weeklyVolume verarbeiten secondaryCategories sauber', async () => {
+    const app = await loadApp();
+    const snap = {
+      exercises: [...app.S.exercises],
+      machines: [...app.S.machines],
+      splits: [...app.S.splits],
+      sessions: [...app.S.sessions]
+    };
+    try {
+      if (!app.S.splits.length) {
+        app.S.splits = [app.normSplit({ id: 'day_mon_push', name: 'Push', order: 0, isRest: false, items: [] })];
+      }
+      // 1. normExercise filtert Duplikate, Primär-Kategorie und ungültige IDs; leeres Array entfällt komplett
+      const cleanEmpty = app.normExercise({ id: 'ex_a', name: 'Bankdrücken', category: 'Brust', secondaryCategories: ['Brust', 'Ungültig'] });
+      assert.equal('secondaryCategories' in cleanEmpty, false);
+
+      const cleanValid = app.normExercise({ id: 'ex_b', name: 'Schrägbank', category: 'Brust', secondaryCategories: ['Brust', 'Trizeps', 'Trizeps', 'Schultern', 'Sonstiges'] });
+      assert.deepEqual(Array.from(cleanValid.secondaryCategories), ['Trizeps', 'Schultern']);
+
+      // 2. createExercise & updateExercise aktualisieren und entfernen Überschneidungen bei Primär-Wechsel
+      const ex = app.createExercise({
+        name: 'Dips',
+        category: 'Brust',
+        secondaryCategories: ['Trizeps', 'Schultern', 'Brust']
+      });
+      assert.deepEqual(Array.from(ex.secondaryCategories), ['Trizeps', 'Schultern']);
+
+      app.updateExercise(ex.id, { name: 'Dips', category: 'Trizeps' });
+      assert.deepEqual(Array.from(app.Idx.ex(ex.id).secondaryCategories), ['Schultern']);
+
+      app.updateExercise(ex.id, { name: 'Dips', category: 'Trizeps', secondaryCategories: [] });
+      assert.equal('secondaryCategories' in app.Idx.ex(ex.id), false);
+
+      // 3. weeklyVolume zählt +0,5× je Sekundärmuskel, behält aber reale Sätze für total
+      app.updateExercise(ex.id, { name: 'Dips', category: 'Brust', secondaryCategories: ['Trizeps', 'Schultern'] });
+      const mach = app.Idx.machinesOf(ex.id)[0];
+      const today = app.todayIso();
+      app.S.sessions = [app.normSession({
+        id: 'sess_sec_vol',
+        date: today,
+        splitId: 'day_mon_push',
+        splitName: 'Push',
+        isRestDay: false,
+        entries: [{
+          exerciseId: ex.id,
+          machineId: mach.id,
+          sets: [
+            { weight: 20, reps: 10, type: 'normal', partials: 0, drops: [] },
+            { weight: 20, reps: 10, type: 'normal', partials: 0, drops: [] },
+            { weight: 20, reps: 10, type: 'normal', partials: 0, drops: [] }
+          ]
+        }]
+      })];
+      const vol = app.weeklyVolume();
+      assert.equal(vol.total, 3);
+      assert.equal(vol.rows.find((r) => r.id === 'Brust').count, 3);
+      assert.equal(vol.rows.find((r) => r.id === 'Trizeps').count, 1.5);
+      assert.equal(vol.rows.find((r) => r.id === 'Schultern').count, 1.5);
+
+      // 4. Backup-Roundtrip behält secondaryCategories verlustfrei
+      const parsed = app.parseBackup(JSON.stringify(app.buildBackupPayload()));
+      assert.equal(parsed.ok, true, parsed.error);
+      const bkEx = parsed.data.exercises.find((e) => e.id === ex.id);
+      assert.deepEqual(Array.from(bkEx.secondaryCategories), ['Trizeps', 'Schultern']);
+    } finally {
+      app.S.exercises = snap.exercises;
+      app.S.machines = snap.machines;
+      app.S.splits = snap.splits;
+      app.S.sessions = snap.sessions;
+      app.Idx.touch();
+    }
+  });
+});
+
+describe('Ersatzspeicher (localStorage-Modus): beschädigte Einträge werden nicht überschrieben', () => {
+  test('putOne/putMany/deleteOne/deleteMany werfen bei unlesbarem Eintrag einen Fehler, getAll bleibt wie bisher', async () => {
+    const mem = new Map();
+    const prevLs = globalThis.localStorage;
+    globalThis.localStorage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k)
+    };
+    const { Storage } = await import('../js/storage.js');
+    const prevMode = Storage.mode;
+    try {
+      Storage.mode = 'ls';
+      Storage.revBroken = true;
+      // Normalfall: lesbare Liste wird ergänzt, fehlende Liste neu angelegt
+      await Storage.putOne('sessions', { id: 'a', v: 1 });
+      await Storage.putMany('sessions', [{ id: 'b' }, { id: 'a', v: 2 }]);
+      await Storage.deleteOne('sessions', 'b');
+      same(await Storage.getAll('sessions'), [{ id: 'a', v: 2 }]);
+      await Storage.deleteMany('sessions', ['a']);
+      same(await Storage.getAll('sessions'), []);
+
+      // Beschädigt: der Rohinhalt bleibt erhalten, jede schreibende Methode meldet einen Fehler
+      const broken = '[{"id":"x","weight":80},{"id":"y"';
+      mem.set('ironlog_sessions', broken);
+      await assert.rejects(() => Storage.putOne('sessions', { id: 'z' }));
+      await assert.rejects(() => Storage.putMany('sessions', [{ id: 'z' }]));
+      await assert.rejects(() => Storage.deleteOne('sessions', 'x'));
+      await assert.rejects(() => Storage.deleteMany('sessions', ['x']));
+      assert.equal(mem.get('ironlog_sessions'), broken);
+      // getAll unverändert: liefert bei kaputtem JSON eine leere Liste
+      same(await Storage.getAll('sessions'), []);
+
+      // Fehler kommt über Storage.bg bei onWriteError an
+      const errors = [];
+      Storage.onWriteError = (e) => errors.push(e);
+      await Storage.bg(Storage.putOne('sessions', { id: 'z' }));
+      assert.equal(errors.length, 1);
+      assert.equal(mem.get('ironlog_sessions'), broken);
+    } finally {
+      Storage.mode = prevMode;
+      Storage.onWriteError = null;
+      globalThis.localStorage = prevLs;
+    }
+  });
+});
+
+describe('Umstieg 4.4.1 → 5.0: Backup der alten IRONLOG2-App bleibt einspielbar', () => {
+  // Erzeugt mit der echten Logik von IRONLOG2 4.4.1-pulse aus einer Datenbank der echten alten App (tests/fixtures/)
+  const raw = readFileSync(new URL('./fixtures/backup-ironlog2-4.4.1.json', import.meta.url), 'utf8');
+  const old = JSON.parse(raw);
+  test('Format IRONLOG_GYM_TRACKER v10 wird erkannt, nichts geht verloren', () => {
+    assert.equal(old.app, 'IRONLOG_GYM_TRACKER'); assert.equal(old.version, 10);
+    const r = app.parseBackup(raw);
+    assert.equal(r.ok, true, r.error);
+    const d = r.data; const n = d.nutrition;
+    assert.equal(d.sessions.length, 3, 'alle Trainings');
+    assert.equal(d.exercises.length, old.data.exercises.length, 'alle Übungen');
+    assert.equal(d.machines.length, old.data.machines.length, 'alle Geräte');
+    assert.equal(d.splits.length, old.data.splits.length, 'alle Trainingstage');
+    assert.equal(n.entries.length, old.data.nutrition.entries.length, 'alle Ernährungseinträge');
+    assert.equal(n.foods.length, 2);
+    same(n.goals.map((g) => g.kcal), [2500]);
+    assert.equal(n.weights.length, 2, 'alle Check-ins');
+    const first = n.weights.find((w) => w.id === 'bw1');
+    assert.equal(first.m.forearmL_r, 30.5); assert.equal(first.m.calfR_t, 40.5);
+    same(n.profile, { heightCm: 182, sex: 'm' });
+    assert.equal(n.templates.length, 1); assert.equal(n.templates[0].name, 'Shake nach dem Training');
+    same(n.creatine, old.data.nutrition.creatine);
+    same(n.dailyLog.daily_creatine, old.data.nutrition.dailyLog.daily_creatine);
+    assert.equal(r.dropped, 0, 'nichts verworfen');
+  });
+});

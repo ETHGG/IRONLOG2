@@ -284,6 +284,51 @@ await check('Großes Backup in der Android-App: Kopieren in Teilen, Zusammensetz
   assert.match(await top(p).locator('.confirm-list, [data-choice]').first().innerText(), /\S/, 'Backup wurde erkannt');
 }, { userAgent: WEBVIEW_UA });
 
+await check('Umstieg: Datenbank der alten IRONLOG2-App 4.4.1 wird von der neuen App vollständig übernommen', async (p) => {
+  // tests/fixtures/db-ironlog2-4.4.1.json: Rohinhalt der IndexedDB, erzeugt von der echten App 4.4.1-pulse
+  const dump = JSON.parse(await readFile(join(root, 'tests/fixtures/db-ironlog2-4.4.1.json'), 'utf8'));
+  await open(p);
+  await p.evaluate((d) => new Promise((res, rej) => {
+    const rq = indexedDB.open('GymProgressDB', 1);
+    rq.onsuccess = () => {
+      const db = rq.result; const tx = db.transaction(Object.keys(d.stores), 'readwrite');
+      for (const [name, rows] of Object.entries(d.stores)) { const st = tx.objectStore(name); st.clear(); for (const row of rows) st.put(row); }
+      tx.oncomplete = () => { db.close(); res(); }; tx.onerror = rej;
+    };
+    rq.onerror = rej;
+    for (const [k, v] of Object.entries(d.localStorage)) if (k !== 'ironlog_rev') localStorage.setItem(k, v);
+  }), dump);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(500); await closeChangelog(p);
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'rot', 'Farbschema bleibt');
+  // Trainings: alle drei im Verlauf
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="stats-tab"][data-v="history"]'); await p.waitForTimeout(400);
+  assert.equal(await p.locator('#view-stats .log.is-workout').count(), 3, 'alle Trainings im Verlauf');
+  // Körper: letzter Check-in, Größe, Unterarm/Wade links/rechts
+  await p.click('[data-act="stats-tab"][data-v="body"]'); await p.waitForTimeout(400);
+  assert.match(await p.locator('#view-stats').innerText(), /83,2/, 'letztes Gewicht');
+  assert.equal(await p.locator('[data-change="body-height"]').inputValue(), '182');
+  // Ernährung: Einträge aller Tage in der Übersicht, Vorlage und Creatine/Daily von heute
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(300);
+  assert.match(await p.locator('[data-act="nutri-dailies"]').innerText(), /1\/1/, 'Creatine heute abgehakt');
+  await p.locator('[data-act="nutri-templates"]').click(); await p.waitForTimeout(300);
+  assert.match(await top(p).locator('.tpl-row').first().innerText(), /Shake nach dem Training/, 'Vorlage da');
+  for (let i = 0; i < 3 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
+  await p.click('[data-act="nutri-tab"][data-v="overview"]'); await p.waitForTimeout(400);
+  const txt = await p.locator('#view-nutrition').innerText();
+  assert.ok(await p.locator('#view-nutrition .log-head').count() >= 3, 'drei Tage mit Einträgen');
+  assert.match(txt, /Creatine/, 'Creatine-Tage im Verlauf');
+  // Ein Backup aus der neuen App enthält wieder alles
+  const n = await p.evaluate(() => new Promise((res) => {
+    const rq = indexedDB.open('GymProgressDB', 1);
+    rq.onsuccess = () => { const tx = rq.result.transaction(['sessions', 'meta'], 'readonly'); const out = {};
+      tx.objectStore('sessions').count().onsuccess = (e) => { out.sessions = e.target.result; };
+      tx.objectStore('meta').get('nutriLog').onsuccess = (e) => { out.entries = e.target.result.value.length; };
+      tx.oncomplete = () => res(out); };
+  }));
+  assert.deepEqual(n, { sessions: 3, entries: 4 }, 'Datenbank unverändert vollständig');
+});
+
 await check('Körperprofil: Größe & Geschlecht bleiben gespeichert, Verbrauch erscheint', async (p) => {
   await open(p);
   await putMeta(p, [['seenChangelogV2', true], ['bodyWeights', [{ id: 'w1', date: '2026-01-01', kg: 80 }]]]);
@@ -299,6 +344,8 @@ await check('Körperprofil: Größe & Geschlecht bleiben gespeichert, Verbrauch 
   await p.locator('[data-act="stats-tab"][data-v="body"]').click(); await p.waitForTimeout(300);
   assert.equal(await p.locator('[data-change="body-height"]').inputValue(), '180');
   assert.equal(await p.locator('[data-change="body-sex"]').inputValue(), 'm');
+  assert.equal(await p.locator('.bfig').count(), 0);
+  await p.locator('[data-act="fold-card"][data-fold="body-viz"]').click(); await p.waitForTimeout(250);
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT, fullPage: false });
   await p.waitForSelector('.bfig .bfig-stroke path');
   assert.equal(await p.locator('#bh-list').count(), 0);                       // Check-ins eingeklappt
@@ -665,6 +712,8 @@ await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neul
   await closeChangelog(p);
   await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(250);
   const opts = p.locator('.theme-opt');
+  assert.equal(await opts.count(), 0);
+  await p.locator('[data-act="fold-card"][data-fold="data-theme"]').click(); await p.waitForTimeout(250);
   assert.equal(await opts.count(), 9);
   assert.equal(await p.locator('.theme-opt[aria-checked="true"]').getAttribute('data-id'), 'graphit', 'Standard ist Graphit');
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'Auswahl passt in die Breite');
@@ -851,12 +900,14 @@ await check('Unterarm und Unterschenkel: im Check-in erfassen (L/R, entspannt/an
   const saved = await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('bodyWeights'); g.onsuccess = () => res(g.result.value[0].m); }; }));
   assert.deepEqual(saved, { forearmL_r: 31, forearmL_t: 32.8, forearmR_r: 31.5, forearmR_t: 32.4, calfL_r: 41, calfL_t: 42.6, calfR_r: 40.5, calfR_t: 41 });
   // Figur: Werte je Seite und vier Farbzonen (zwei Unterarme, zwei Unterschenkel)
+  await p.locator('[data-act="fold-card"][data-fold="body-viz"]').click(); await p.waitForTimeout(250);
   const fig = (await p.locator('.bfig-svg').textContent()).replace(/\s+/g, ' ');
   assert.match(fig, /Unterarm L 31 cm ?R 31,5 cm/);
   assert.match(fig, /Unterschenkel L 41 cm ?R 40,5 cm/);
   assert.equal(await p.locator('.bfig-zones rect').count(), 4);
   assert.equal(await p.evaluate(() => { const s = document.querySelector('.bfig-svg').getBoundingClientRect(); return [...document.querySelectorAll('.bfig-svg text')].every((t) => { const r = t.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.bottom <= s.bottom + 1; }); }), true, 'Beschriftung bleibt im Bild');
   // Tabelle „Aktuelle Maße“
+  await p.locator('[data-act="fold-card"][data-fold="body-measures"]').click(); await p.waitForTimeout(250);
   const table = (await p.locator('.bm-table').first().innerText()).replace(/\u00AD/g, '').replace(/\s+/g, ' ');   // weiche Trennstelle in „Unter­schenkel“
   assert.match(table, /Unterarm links 31 32,8 Unterarm rechts 31,5 32,4/);
   assert.match(table, /Unterschenkel links 41 42,6 Unterschenkel rechts 40,5 41/);
@@ -1223,17 +1274,6 @@ await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Daily &
   await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
   assert.ok(await p.locator('.nrow').count() >= 1);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-  // 4) Mahlzeiten-Vorlagen (neben dem Daily-Menü erhalten): Tag als Vorlage speichern und wieder eintragen
-  for (let i = 0; i < 3 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
-  const rowsBefore = await p.locator('.nrow').count();
-  await p.locator('[data-act="nutri-templates"]').click(); await p.waitForTimeout(300);
-  await top(p).locator('[data-tpl-save]').click(); await p.waitForTimeout(300);
-  await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(350);
-  assert.equal(await top(p).locator('.tpl-row').count(), 1, 'Vorlage gespeichert');
-  await top(p).locator('[data-tpl-log]').first().click(); await p.waitForTimeout(400);
-  for (let i = 0; i < 3 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
-  assert.equal(await p.locator('.nrow').count(), rowsBefore * 2, 'Vorlage eingetragen');
-  assert.match(await p.locator('[data-act="nutri-templates"]').innerText(), /Vorlagen\s*1/);
 });
 
 await check('Kalorien mit Tausenderpunkt: Tagesziel „2.500“ und Schnell-Eintrag „1.200“ werden wie in der Vorschau gespeichert', async (p) => {
@@ -1253,12 +1293,12 @@ await check('Kalorien mit Tausenderpunkt: Tagesziel „2.500“ und Schnell-Eint
   assert.match(await p.locator('.nmeter-goal').first().innerText(), /2\.500 kcal/);
 });
 
-await check('Ernährung: Daily-Menü neben Vorlagen (Alle 2 Tage sperrt Zwischentag) & Mahlzeiten-Serie zählt mit', async (p) => {
+await check('Ernährung: Daily-Menü ersetzt Vorlagen (Alle 2 Tage sperrt Zwischentag) & Mahlzeiten-Serie zählt mit', async (p) => {
   await open(p); await closeChangelog(p);
   await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
 
-  // Einzel-Creatine-Zeile ist im Daily-Menü aufgegangen; Vorlagen-Knopf bleibt (keine Funktion geht verloren)
-  assert.equal(await p.locator('[data-act="nutri-templates"]').count(), 1);
+  // Vorlagen-Knopf und Einzel-Creatine-Zeile sind entfernt; Daily-Knopf & Serien-Symbol stehen bereit
+  assert.equal(await p.locator('[data-act="nutri-templates"]').count(), 0);
   assert.equal(await p.locator('.ncreatine').count(), 0);
   assert.equal(await p.locator('.nstreak').innerText(), '0');
   assert.match(await p.locator('[data-act="nutri-dailies"]').innerText(), /Daily\s+0\/1/);
@@ -1302,6 +1342,238 @@ await check('Ernährung: Daily-Menü neben Vorlagen (Alle 2 Tage sperrt Zwischen
   await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(300);
   assert.equal(await p.locator('.nstreak.is-today').innerText(), '1');
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+});
+
+await check('Statistik › Fortschritt: Wochenstand mit Nachhol-Erkennung, Vorwoche/Ø4Wo/KW-Vergleich, Wechsel zu Übungen & Kontrast', async (p) => {
+  await open(p); await closeChangelog(p);
+  await p.evaluate(() => new Promise((res, rej) => {
+    const rq = indexedDB.open('GymProgressDB', 1);
+    rq.onsuccess = () => {
+      const db = rq.result;
+      const tx = db.transaction(['splits', 'sessions', 'meta'], 'readwrite');
+      tx.objectStore('splits').getAll().onsuccess = (e) => {
+        const splits = e.target.result;
+        const push = splits.find((s) => /Push/.test(s.name));
+        const pull = splits.find((s) => /Pull/.test(s.name));
+        const toIsoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const now = new Date();
+        const wd = now.getDay() || 7;
+        const curMon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (wd - 1), 12);
+        const shift = (base, days) => toIsoLocal(new Date(base.getFullYear(), base.getMonth(), base.getDate() + days, 12));
+        const kw16Mon = '2026-04-13';
+
+        const mk = (id, date, sp, entries) => ({ id, date, timestamp: new Date(`${date}T12:00:00Z`).getTime(), splitId: sp.id, splitName: sp.name, isRestDay: false, entries });
+        const pushItems = push.items.slice(0, 3);
+        const sess = [
+          // KW 16 (Vergleichswoche)
+          mk('e2e_kw16', kw16Mon, push, [
+            { exerciseId: pushItems[0].exerciseId, machineId: pushItems[0].defaultMachineId, sets: [{ weight: 8, reps: 10 }, { weight: 8, reps: 10 }] },
+            { exerciseId: pushItems[2].exerciseId, machineId: pushItems[2].defaultMachineId, sets: [{ weight: 50, reps: 10 }, { weight: 50, reps: 10 }] }
+          ]),
+          // Vorwoche
+          mk('e2e_prev_push', shift(curMon, -7), push, [
+            { exerciseId: pushItems[0].exerciseId, machineId: pushItems[0].defaultMachineId, sets: [{ weight: 10, reps: 8 }, { weight: 10, reps: 8 }] },
+            { exerciseId: pushItems[1].exerciseId, machineId: pushItems[1].defaultMachineId, sets: [{ weight: 10, reps: 10 }, { weight: 10, reps: 10 }] },
+            { exerciseId: pushItems[2].exerciseId, machineId: pushItems[2].defaultMachineId, sets: [{ weight: 60, reps: 8 }, { weight: 60, reps: 8 }] }
+          ]),
+          mk('e2e_prev_pull', shift(curMon, -6), pull, [
+            { exerciseId: pull.items[0].exerciseId, machineId: pull.items[0].defaultMachineId, sets: [{ weight: 12, reps: 10 }, { weight: 12, reps: 10 }] }
+          ]),
+          // Aktuelle Woche: Montag geskippt, am Mittwoch nachgeholt
+          { id: 'e2e_cur_skip', date: shift(curMon, 0), timestamp: 100, splitId: push.id, splitName: push.name, isRestDay: true, skipKind: 'skip', entries: [] },
+          mk('e2e_cur_wed', shift(curMon, 2), push, [
+            { exerciseId: pushItems[0].exerciseId, machineId: pushItems[0].defaultMachineId, sets: [{ weight: 10, reps: 9 }, { weight: 10, reps: 9 }] },
+            { exerciseId: pushItems[1].exerciseId, machineId: pushItems[1].defaultMachineId, sets: [{ weight: 10, reps: 9 }, { weight: 10, reps: 9 }] },
+            { exerciseId: pushItems[2].exerciseId, machineId: pushItems[2].defaultMachineId, sets: [{ weight: 65, reps: 8 }, { weight: 65, reps: 8 }] }
+          ])
+        ];
+        for (const s of sess) tx.objectStore('sessions').put(s);
+        tx.objectStore('meta').put({ key: 'seenChangelogV2', value: true });
+      };
+      tx.oncomplete = () => { db.close(); res(); };
+      tx.onerror = rej;
+    };
+    rq.onerror = rej;
+  }));
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(200);
+  await p.click('[data-act="stats-tab"][data-v="progress"]'); await p.waitForTimeout(300);
+
+  // Standardansicht ist Wochenstand (ohne e1RM-Hinweis); Detailkarten starten eingeklappt
+  assert.equal(await p.locator('[data-act="prog-view"][data-v="week"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await p.locator('#wr-hero-title').count(), 1);
+  assert.equal(await p.locator('.wr-plan-item').count(), 0);
+  assert.equal(await p.locator('.wr-mrow').count(), 0);
+  assert.equal(await p.locator('.wr-ex-head').count(), 0);
+  assert.equal(/1RM/i.test(await p.locator('#view-stats').innerText()), false, 'Wochenstand arbeitet ohne e1RM');
+
+  // Detailkarten aufklappen
+  await p.locator('[data-act="fold-card"][data-fold="wr-plan"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-act="fold-card"][data-fold="wr-muscles"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-act="fold-card"][data-fold="wr-exercises"]').click(); await p.waitForTimeout(250);
+
+  const txt = await p.locator('#view-stats').innerText();
+  assert.match(txt, /Mi nachgeholt/);
+  assert.match(txt, /\+5 kg|\+2 Wdh\./);
+  assert.equal(/1RM/i.test(txt), false, 'Wochenstand arbeitet ohne e1RM');
+  assert.ok(await p.locator('.wr-mrow').count() >= 1);
+
+  // Übungszeile aufklappen & Session-Gruppe ein-/ausklappen
+  await p.locator('.wr-ex-head').first().click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.wr-ex.is-open').count(), 1);
+  assert.match(await p.locator('.wr-ex.is-open .wr-ex-voldelta').innerText(), /Volumen-Unterschied/);
+  const firstGrp = p.locator('[data-act="wr-grp-toggle"]').first();
+  await firstGrp.click(); await p.waitForTimeout(200);
+  assert.equal(await firstGrp.getAttribute('aria-expanded'), 'false');
+  await firstGrp.click(); await p.waitForTimeout(200);
+  assert.equal(await firstGrp.getAttribute('aria-expanded'), 'true');
+
+  // Ø 4 Wo. und KW wählen (KW 16)
+  await p.click('[data-act="wr-mode"][data-v="avg4"]'); await p.waitForTimeout(200);
+  assert.match(await p.locator('.wr-vs-pill').innerText(), /Ø 4 Wo\./);
+  await p.click('[data-act="wr-mode"][data-v="week"]'); await p.waitForTimeout(200);
+  await p.selectOption('#wr-compare-week', '2026-04-13'); await p.waitForTimeout(200);
+  assert.match(await p.locator('.wr-vs-pill').innerText(), /KW 16/);
+
+  // Kontrast auf befülltem Wochenstand in allen 9 Farbschemata prüfen (nach 170-ms-Farbübergang)
+  for (const t of ['graphit', 'ozean', 'violett', 'limette', 'rot', 'gelb', 'orange', 'papier', 'sand']) {
+    await p.evaluate((id) => {
+      if (id === 'graphit') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', id);
+      if (id === 'papier' || id === 'sand') document.documentElement.setAttribute('data-kind', 'light');
+      else document.documentElement.removeAttribute('data-kind');
+    }, t);
+    await p.waitForTimeout(350);
+    assert.deepEqual(await p.evaluate(domContrast, '#view-stats'), [], `Wochenstand Kontrast ${t}`);
+  }
+  await p.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.removeAttribute('data-kind'); });
+  await p.waitForTimeout(350);
+
+  // Umschalten auf Übungsdiagramm bleibt voll erhalten; Bestwerte & Verlauf einklappbar
+  await p.click('[data-act="prog-view"][data-v="exercise"]'); await p.waitForTimeout(250);
+  assert.equal(await p.locator('#prog-ex').count(), 1);
+  assert.equal(await p.locator('#prog-chart').count(), 1);
+  assert.equal(await p.locator('#fold-prog-bests').count(), 0);
+  assert.equal(await p.locator('#fold-prog-hist').count(), 0);
+  await p.locator('[data-act="fold-card"][data-fold="prog-bests"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-act="fold-card"][data-fold="prog-hist"]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('#fold-prog-bests').count(), 1);
+  assert.equal(await p.locator('#fold-prog-hist').count(), 1);
+
+  // Statistik › Übersicht: Muskelgruppen & Konsistenz starten eingeklappt und öffnen sich sauber
+  await p.click('[data-act="stats-tab"][data-v="overview"]'); await p.waitForTimeout(250);
+  assert.equal(await p.locator('#fold-week-muscles').count(), 0);
+  assert.equal(await p.locator('#fold-stats-telem').count(), 0);
+  await p.locator('[data-act="fold-card"][data-fold="week-muscles"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-act="fold-card"][data-fold="stats-telem"]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('#fold-week-muscles').count(), 1);
+  assert.equal(await p.locator('#fold-stats-telem').count(), 1);
+
+  // Schmale Breite 320px ohne Überlauf
+  await p.setViewportSize({ width: 320, height: 700 });
+  await p.click('[data-act="stats-tab"][data-v="progress"]'); await p.waitForTimeout(200);
+  await p.click('[data-act="prog-view"][data-v="week"]'); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+});
+
+await check('Körpergewicht-Übungen: nachträglich bearbeiten, variable Prozente, Basis/Zusatz/Gesamt & Kontrast', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+
+  // 1. Körpergewicht (80 kg) unter Statistik › Körper eintragen
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="stats-tab"][data-v="body"]'); await p.waitForTimeout(300);
+  await p.click('[data-act="body-checkin"]'); await p.waitForTimeout(350);
+  await top(p).locator('#bc-kg').fill('80');
+  await top(p).locator('form button[type="submit"]').click(); await p.waitForTimeout(450);
+
+  // 2. Bestehende Übung nachträglich bearbeiten (100 % & 1,5 kg Standard, optional +1 kg Gürtel, keine Preset-%-Chips)
+  await p.click('.tab[data-tab="plan"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="plan-tab"][data-v="library"]'); await p.waitForTimeout(300);
+  await p.locator('[data-act="lib-toggle"]').first().click(); await p.waitForTimeout(300);
+  await p.locator('[data-act="lib-edit-ex"]').first().click(); await p.waitForTimeout(350);
+  await top(p).locator('input[name="bodyweight"]').check(); await p.waitForTimeout(150);
+  assert.equal(await top(p).locator('input[name="bwPct"]').inputValue(), '100');
+  assert.equal(await top(p).locator('input[name="bwClothingKg"]').inputValue(), '1,5');
+  assert.equal(await top(p).locator('.bw-subfields button').count(), 0, 'keine Preset-%-Knöpfe');
+  assert.match(await top(p).locator('[data-bw-preview]').innerText(), /81,5 kg/);
+  await top(p).locator('input[name="bwBelt"]').check(); await p.waitForTimeout(150);
+  assert.match(await top(p).locator('[data-bw-preview]').innerText(), /82,5 kg/);
+  await top(p).locator('form button[type="submit"]').click(); await p.waitForTimeout(350);
+
+  // 3. Neue Übung „Push-Ups“ mit freiem Prozentwert (65 % von 81,5 kg = 53 kg Basis)
+  await p.click('[data-act="lib-add-ex"]'); await p.waitForTimeout(350);
+  await top(p).locator('input[name="name"]').fill('Push-Ups');
+  await top(p).locator('input[name="bodyweight"]').check(); await p.waitForTimeout(150);
+  await top(p).locator('input[name="bwPct"]').fill('65'); await p.waitForTimeout(150);
+  assert.match(await top(p).locator('[data-bw-preview]').innerText(), /53 kg/);
+  await top(p).locator('form button[type="submit"]').click(); await p.waitForTimeout(350);
+
+  // 4. Im Training hinzufügen, Zusatzgewicht eintragen & alle 3 Werte + Kontrast in 9 Schemata prüfen
+  await p.click('.tab[data-tab="workout"]'); await p.waitForTimeout(300);
+  await p.click('[data-act="add-exercise"]'); await p.waitForTimeout(350);
+  await top(p).locator('[data-pick]').filter({ hasText: 'Push-Ups' }).first().click(); await p.waitForTimeout(350);
+
+  const card = p.locator('.ex-card').filter({ hasText: 'Push-Ups' }).first();
+  await card.scrollIntoViewIfNeeded();
+  assert.match(await card.locator('.bw-bar').innerText(), /Basis 53 kg/);
+  assert.match(await card.locator('.set-head').innerText(), /\+ KG|\+ kg/i);
+
+  const s0 = card.locator('.set').nth(0);
+  await s0.locator('[data-field="weight"]').fill('10');
+  await s0.locator('[data-field="reps"]').fill('12');
+  await p.waitForTimeout(250);
+  const bw0 = await s0.locator('.set-bw-line').innerText();
+  assert.match(bw0, /Basis 53[\s\S]*Zusatz \+10[\s\S]*Gesamt 63 kg/);
+  await s0.locator('.set-check').click(); await p.waitForTimeout(250);
+
+  const s1 = card.locator('.set').nth(1);
+  await s1.locator('[data-field="reps"]').fill('15');
+  await s1.locator('.set-check').click(); await p.waitForTimeout(300);
+  assert.equal(await s1.locator('[data-field="weight"]').inputValue(), '0');
+  const bw1 = await s1.locator('.set-bw-line').innerText();
+  assert.match(bw1, /Basis 53[\s\S]*Zusatz 0[\s\S]*Gesamt 53 kg/);
+
+  for (const t of ['graphit', 'ozean', 'violett', 'limette', 'rot', 'gelb', 'orange', 'papier', 'sand']) {
+    await p.evaluate((id) => {
+      if (id === 'graphit') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', id);
+      if (id === 'papier' || id === 'sand') document.documentElement.setAttribute('data-kind', 'light');
+      else document.documentElement.removeAttribute('data-kind');
+    }, t);
+    await p.waitForTimeout(350);
+    assert.deepEqual(await p.evaluate(domContrast, '#view-workout'), [], `BW-Training Kontrast ${t}`);
+  }
+  await p.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.removeAttribute('data-kind'); });
+  await p.waitForTimeout(350);
+
+  await p.setViewportSize({ width: 320, height: 700 });
+  await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(150);
+
+  // 5. Abschließen, im Verlauf alle 3 Werte prüfen & beim Bearbeiten reines Zusatzgewicht zurückerhalten
+  await p.click('[data-act="finish"]'); await p.waitForTimeout(450);
+  const finChoice = top(p).locator('[data-choice="checked"], [data-choice="all"]');
+  if (await finChoice.count()) { await finChoice.first().click(); await p.waitForTimeout(450); }
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="stats-tab"][data-v="history"]'); await p.waitForTimeout(300);
+  const wLog = p.locator('#view-stats .log.is-workout').first();
+  await wLog.locator('[data-act="log-toggle"]').click();
+  const openLog = p.locator('#view-stats .log.is-workout.is-open').first();
+  await openLog.waitFor();
+  await p.waitForTimeout(350);
+  const logTxt = await openLog.innerText();
+  assert.match(logTxt, /63 kg\s+\(53 \+10\)\s+× 12/);
+  assert.match(logTxt, /53 kg\s+\(53 \+0\)\s+× 15/);
+
+  await openLog.locator('[data-act="log-open"]').first().click(); await p.waitForTimeout(350);
+  const editCard = p.locator('#view-workout .ex-card').filter({ hasText: 'Push-Ups' }).first();
+  assert.match(await editCard.locator('.bw-bar').innerText(), /Basis 53 kg/);
+  assert.equal(await editCard.locator('.set').nth(0).locator('[data-field="weight"]').inputValue(), '10');
+  assert.equal(await editCard.locator('.set').nth(1).locator('[data-field="weight"]').inputValue(), '0');
 });
 
 await browser.close();
