@@ -9648,6 +9648,7 @@ function nutriTrackMarkup() {
       <button type="button" class="${cls('npower-btn', dailyStat.dueCount > 0 && dailyStat.doneCount === dailyStat.dueCount && 'is-done')}" data-act="nutri-dailies">
         ${icon('check-circle')}Daily${dailyStat.dueCount ? html` <span class="${cls('badge num', dailyStat.doneCount === dailyStat.dueCount && 'badge--accent')}">${dailyStat.doneCount}/${dailyStat.dueCount}</span>` : ''}
       </button>
+      <button type="button" class="npower-btn" data-act="nutri-templates">${icon('bookmark')}Vorlagen${Nutri.templates.length ? html` <span class="badge num">${Nutri.templates.length}</span>` : ''}</button>
       <button type="button" class="npower-btn" data-act="nutri-matcher">${icon('sparkle')}Restbudget-Matcher</button>
     </div>
 
@@ -13447,6 +13448,102 @@ Actions['nutri-dailies'] = () => {
         if (editBtn) {
           const item = Nutri.dailyItem(editBtn.dataset.dailyEdit);
           if (item) openDailyEditor(item, date, refresh);
+        }
+      });
+    }
+  });
+};
+
+Actions['nutri-templates'] = () => {
+  const date = nutriDate();
+  const entries = Nutri.entriesOn(date);
+
+  const renderTplBody = () => html`
+    <div class="tpl-list">
+      ${entries.length ? html`
+        <div class="matcher-card" style="border-color:var(--accent-line)">
+          <div class="matcher-main">
+            <span class="matcher-title">${date === todayIso() ? 'Heutige Einträge' : fmtDate(date, 'day')} als Vorlage</span>
+            <span class="matcher-sub num">${plural(entries.length, 'Position', 'Positionen')} · ${fmtNum(sumEntries(entries).kcal, 0)} kcal</span>
+          </div>
+          <button type="button" class="btn btn--primary btn--sm" data-tpl-save>Speichern</button>
+        </div>` : ''}
+
+      ${Nutri.templates.length ? Nutri.templates.map((t) => {
+        const tot = templateTotals(t);
+        return html`
+          <div class="tpl-row" data-key="${t.id}">
+            <div class="tpl-main">
+              <span class="tpl-title">${t.name}</span>
+              <span class="tpl-sub num">${plural(t.items.length, 'Zutat', 'Zutaten')} · ${fmtNum(tot.kcal, 0)} kcal · ${fmtNum(tot.protein, 1)} g E</span>
+            </div>
+            <button type="button" class="btn btn--tonal btn--sm" data-tpl-log="${t.id}">Eintragen</button>
+            <button type="button" class="icon-btn" data-tpl-del="${t.id}" aria-label="${t.name} löschen">${icon('trash')}</button>
+          </div>`;
+      }) : html`<div class="card">${emptyState({ iconName: 'bookmark', title: 'Noch keine Vorlagen', text: 'Trage eine Mahlzeit ein und speichere sie hier als 1-Tipp-Vorlage.' })}</div>`}
+    </div>`;
+
+  Sheets.open({
+    title: 'Mahlzeiten-Vorlagen',
+    subtitle: 'Ganze Mahlzeiten mit einem Tipp buchen',
+    body: renderTplBody(),
+    onMount(el, handle) {
+      const refresh = () => {
+        const b = el.querySelector('.panel-body');
+        if (b) patch(b, renderTplBody());
+      };
+      el.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-tpl-save]')) {
+          const vals = await formSheet({
+            title: 'Vorlage benennen',
+            submitLabel: 'Vorlage speichern',
+            fields: [{ name: 'name', label: 'Name der Vorlage', value: `Mahlzeit ${fmtDate(date, 'short')}`, required: true }]
+          });
+          if (!vals || !vals.name) return;
+          const items = entries.map((x) => ({
+            name: x.name,
+            grams: x.grams,
+            per100: x.per100,
+            ...(x.foodId ? { foodId: x.foodId } : {}),
+            ...(x.quick ? { quick: true } : {})
+          }));
+          Nutri.saveTemplate({ id: uid('tpl'), name: vals.name, items, createdAt: Date.now() });
+          haptic('success');
+          toast('Vorlage gespeichert', { type: 'success' });
+          renderView('nutrition');
+          refresh();
+          return;
+        }
+        const logBtn = e.target.closest('[data-tpl-log]');
+        if (logBtn) {
+          const tpl = Nutri.templates.find((x) => x.id === logBtn.dataset.tplLog);
+          if (!tpl) return;
+          const time = nowHHMM();
+          const newEntries = tpl.items.map((it) => normNutriEntry({
+            id: uid('ne'),
+            date,
+            time,
+            foodId: it.foodId || null,
+            name: it.name,
+            grams: it.grams,
+            quick: Boolean(it.quick),
+            per100: it.per100
+          })).filter(Boolean);
+          if (newEntries.length) {
+            Nutri.saveEntries(newEntries);
+            haptic('success');
+            handle.close();
+            renderView('nutrition');
+            toast(`${tpl.name} eingetragen`, { type: 'success' });
+          }
+          return;
+        }
+        const delBtn = e.target.closest('[data-tpl-del]');
+        if (delBtn) {
+          Nutri.deleteTemplate(delBtn.dataset.tplDel);
+          haptic();
+          renderView('nutrition');
+          refresh();
         }
       });
     }

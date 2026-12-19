@@ -315,9 +315,10 @@ await check('Umstieg: Datenbank der alten IRONLOG2-App 4.4.1 wird von der neuen 
   assert.match(await top(p).locator('.tpl-row').first().innerText(), /Shake nach dem Training/, 'Vorlage da');
   for (let i = 0; i < 3 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
   await p.click('[data-act="nutri-tab"][data-v="overview"]'); await p.waitForTimeout(400);
-  const txt = await p.locator('#view-nutrition').innerText();
-  assert.ok(await p.locator('#view-nutrition .log-head').count() >= 3, 'drei Tage mit Einträgen');
-  assert.match(txt, /Creatine/, 'Creatine-Tage im Verlauf');
+  assert.match(await p.locator('[data-fold="nutri-days"]').innerText(), /3 Tage/, 'drei Tage mit Einträgen');
+  await p.click('[data-fold="nutri-days"]'); await p.waitForTimeout(350);
+  assert.equal(await p.locator('#view-nutrition .nlog').count(), 3, 'drei Tage in der Liste');
+  assert.match(await p.locator('#view-nutrition .nlog-list').innerText(), /Creatine/, 'Creatine-Tage im Verlauf');
   // Ein Backup aus der neuen App enthält wieder alles
   const n = await p.evaluate(() => new Promise((res) => {
     const rq = indexedDB.open('GymProgressDB', 1);
@@ -1274,6 +1275,16 @@ await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Daily &
   await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
   assert.ok(await p.locator('.nrow').count() >= 1);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  // 4) Mahlzeiten-Vorlagen (neben dem Daily-Menü erhalten): Tag als Vorlage speichern und wieder eintragen
+  for (let i = 0; i < 3 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
+  const rowsBefore = await p.locator('.nrow').count();
+  await p.locator('[data-act="nutri-templates"]').click(); await p.waitForTimeout(300);
+  await top(p).locator('[data-tpl-save]').click(); await p.waitForTimeout(300);
+  await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(350);
+  assert.equal(await top(p).locator('.tpl-row').count(), 1, 'Vorlage gespeichert');
+  await top(p).locator('[data-tpl-log]').first().click(); await p.waitForTimeout(400);
+  for (let i = 0; i < 3 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
+  assert.equal(await p.locator('.nrow').count(), rowsBefore * 2, 'Vorlage eingetragen');
 });
 
 await check('Kalorien mit Tausenderpunkt: Tagesziel „2.500“ und Schnell-Eintrag „1.200“ werden wie in der Vorschau gespeichert', async (p) => {
@@ -1293,12 +1304,12 @@ await check('Kalorien mit Tausenderpunkt: Tagesziel „2.500“ und Schnell-Eint
   assert.match(await p.locator('.nmeter-goal').first().innerText(), /2\.500 kcal/);
 });
 
-await check('Ernährung: Daily-Menü ersetzt Vorlagen (Alle 2 Tage sperrt Zwischentag) & Mahlzeiten-Serie zählt mit', async (p) => {
+await check('Ernährung: Daily-Menü neben Vorlagen (Alle 2 Tage sperrt Zwischentag) & Mahlzeiten-Serie zählt mit', async (p) => {
   await open(p); await closeChangelog(p);
   await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
 
-  // Vorlagen-Knopf und Einzel-Creatine-Zeile sind entfernt; Daily-Knopf & Serien-Symbol stehen bereit
-  assert.equal(await p.locator('[data-act="nutri-templates"]').count(), 0);
+  // Einzel-Creatine-Zeile ist im Daily-Menü aufgegangen; der Vorlagen-Knopf bleibt (keine Funktion geht verloren)
+  assert.equal(await p.locator('[data-act="nutri-templates"]').count(), 1);
   assert.equal(await p.locator('.ncreatine').count(), 0);
   assert.equal(await p.locator('.nstreak').innerText(), '0');
   assert.match(await p.locator('[data-act="nutri-dailies"]').innerText(), /Daily\s+0\/1/);

@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.6.1';
-export const APP_BUILD = '4.6.1-pulse';
+export const APP_VERSION = '5.0.0';
+export const APP_BUILD = '5.0.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,15 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '5.0.0',
+    date: '2026-12-19',
+    items: [
+      'IRONLOG2 hat jetzt den Stand der Test-Version deines Trainingspartners: Wochenstand mit Vergleich, Körpergewicht bei Klimmzügen & Co. mitrechnen, sekundäre Muskelgruppen, einklappbare Karten, genauerer Verbrauch.',
+      'Deine Daten bleiben: Trainings, Übungen, Ernährung, Körpermaße, Vorlagen, Creatine/Daily und Farbschema werden beim ersten Start unverändert übernommen.',
+      'Mahlzeiten-Vorlagen bleiben erhalten – unter Ernährung neben „Daily“.'
+    ]
+  },
   {
     v: '4.6.1',
     date: '2026-12-18',

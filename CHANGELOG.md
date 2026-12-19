@@ -2,6 +2,27 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 5.0.0 – 19.12.2026
+**Umstieg:** IRONLOG2 übernimmt den kompletten Stand aus `Walter-Schalter/ironlog-test` (4.6.1-pulse).
+Sicherung des alten Stands (4.4.1-pulse): Zweig `sicherung/vor-ironlog-test-2026-12-19` (Tags lassen sich aus der
+Arbeitsumgebung nicht pushen) und `IRONLOG2-vor-umstieg.zip`.
+
+- **Übernommen:** alle Dateien, Ordner und Tests aus ironlog-test – u. a. Wochenstand mit Vergleich (`js/week-review.js`),
+  Körpergewicht-Übungen, sekundäre Muskelgruppen, einklappbare Detailkarten, genauere Verbrauchs-Berechnung,
+  Daily-Menü, Mahlzeiten-Serie, Körperfigur mit Unterarm/Wade (links/rechts, einklappbare Legende).
+- **Daten / Migration:** keine nötig. IndexedDB `GymProgressDB` v1 (Stores exercises, machines, splits, sessions, meta),
+  alle Meta-Schlüssel und das Backup-Format `IRONLOG_GYM_TRACKER` v10 sind in beiden Ständen gleich; alte Creatine-Haken
+  (`nutriCreatine`) liest die neue App ins Daily-Menü ein.
+  Belegt mit echten Daten der alten App 4.4.1 (`tests/fixtures/`): Browser-Test „alte Datenbank → neue App → alles da“
+  und Logik-Test „altes Backup → einspielbar, nichts verworfen“.
+- **Entscheidungen:**
+  - Mahlzeiten-Vorlagen (in ironlog-test entfernt) wieder eingebaut – Regel „keine Funktion darf verloren gehen“, Daten lagen ohnehin im Backup.
+  - `android/` behalten (ironlog-test hatte ihn entfernt; laut CLAUDE.md nicht anfassen). `CLAUDE.md`, `.claude/`, `.github/workflows` und
+    `.gitignore` aus IRONLOG2 behalten, `CLAUDE.md` an den neuen Aufbau angepasst.
+  - Weggefallen aus IRONLOG2: eigenes Design 4.3.0 („kräftigere Farben“) und die Einzel-Creatine-Zeile 4.4.0 – beides ist in ironlog-test durch
+    dessen Design bzw. das Daily-Menü ersetzt.
+  - Neue Hauptversion 5.0.0-pulse, damit installierte Service Worker sicher neu laden.
+
 ## 4.6.1 – 18.12.2026
 - **Sekundäre Muskelgruppen pro Übung:** Optional kannst du weitere Muskelgruppen angeben – sie zählen mit 0,5 Sätzen (Fractional Sets) ins Wochenvolumen.
 - **Korrektur bei Körpergewicht-Übungen:** Alte Sätze (nur Zusatzgewicht) und neue Sätze mit Gesamtgewicht werden nicht mehr direkt verglichen – keine falschen PRs nach dem Einschalten, Wochenstand und Verlauf springen nicht mehr. Alte Werte siehst du im Verlauf als eigene Linie.

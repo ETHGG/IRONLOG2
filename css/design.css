@@ -335,3 +335,6 @@ button.row:active, label.row:active { background: var(--surface-2); }
 
 /* „+0“ bei Teilwiederholungen: etwas kräftiger, damit es auf jedem Schema lesbar bleibt */
 .set-partial.is-zero { color: var(--ink-3); }
+
+/* Ernährung: Daily · Vorlagen in einer Zeile, Restbudget-Matcher darunter über die volle Breite */
+.npower-bar > .npower-btn:nth-child(3) { grid-column: 1 / -1; }
