@@ -287,6 +287,8 @@ await check('Großes Backup in der Android-App: Kopieren in Teilen, Zusammensetz
 await check('Umstieg: Datenbank der alten IRONLOG2-App 4.4.1 wird von der neuen App vollständig übernommen', async (p) => {
   // tests/fixtures/db-ironlog2-4.4.1.json: Rohinhalt der IndexedDB, erzeugt von der echten App 4.4.1-pulse
   const dump = JSON.parse(await readFile(join(root, 'tests/fixtures/db-ironlog2-4.4.1.json'), 'utf8'));
+  // Testuhr auf den Tag der Testdaten stellen: „Creatine heute abgehakt“ gilt nur am 19.12.2026.
+  await p.clock.setFixedTime(new Date('2026-12-19T12:00:00+01:00'));
   await open(p);
   await p.evaluate((d) => new Promise((res, rej) => {
     const rq = indexedDB.open('GymProgressDB', 1);
